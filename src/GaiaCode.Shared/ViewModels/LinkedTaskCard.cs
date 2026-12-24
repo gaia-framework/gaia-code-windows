@@ -28,8 +28,10 @@ public sealed class LinkedTaskCard
         var files = (review?.Files ?? []).OfType<CodeChange>().ToArray();
         FileHeading = $"Changed files ({files.Length})";
         Files = string.Join("\n", files.Select(item => $"{item.Status}   {item.Path}"));
+        var status = new ReviewChecks(review);
+        CheckSummary = status.Heading;
         Checks = (review?.Checks ?? []).OfType<CodeCheck>().Select(item => new LinkedCheck(
-            $"{item.Name}  ·  {item.Status}", item.Output switch
+            $"{item.Name}  ·  {(item.Status is "passed" or "failed" ? item.Status : "incomplete")}", item.Output switch
             {
                 null or "" => "No output recorded.",
                 { Length: > 8000 } output => "…" + output[^8000..],
@@ -60,7 +62,7 @@ public sealed class LinkedTaskCard
     public bool HasMessage => Message.Length > 0;
     public bool HasSummary => Summary.Length > 0;
     public bool HasFiles => Files.Length > 0;
-    public bool NoChecks => ShowReview && Checks.Length == 0;
+    public string CheckSummary { get; }
     public bool ShowReview { get; }
     public bool CanOpen { get; }
     public bool CanRetry { get; }

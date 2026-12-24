@@ -29,7 +29,7 @@ public sealed partial class Workbench : Window
     private bool initializedLayout;
     private CodeModelChoice modelChoice => ViewModel.ModelChoice;
     private bool requiresRefresh;
-    private (string? Id, long? Version, string? Target, string? Model, string? Base, string Text, Guid Key)? lastTurn;
+    private (string? Id, long? Version, string? Target, string? Model, string? Base, string Text, bool Debug, Guid Key)? lastTurn;
 
     public Workbench()
     {
@@ -38,6 +38,7 @@ public sealed partial class Workbench : Window
         LineNumbers.Bind(Source);
         timer.Tick += Poll;
         shellTimer.Tick += PollConsole;
+        DebugPanel.Requested += DebugRequested;
         Scope.ItemsSource = ReviewModel.Scopes;
         Scope.SelectedIndex = 0;
         Patch.StageRequested += StageRequested;
@@ -60,7 +61,6 @@ public sealed partial class Workbench : Window
         Workspace.OpenPaneLength = Math.Min(275, args.NewSize.Width);
         if (!initializedLayout || wasNarrow != narrow) Workspace.IsPaneOpen = !narrow;
         initializedLayout = true;
-        Rerun.Content = args.NewSize.Width < 600 ? "Rerun" : "Rerun checks";
         LayoutPanes();
     }
 
@@ -93,8 +93,10 @@ public sealed partial class Workbench : Window
             if (!closed)
                 await new ContentDialog
                 {
-                    Title = "Local Agent updates", Content = WindowsAgentStatus.UpdateCheckResult(result),
-                    XamlRoot = Frame.XamlRoot, CloseButtonText = "Done"
+                    Title = "Local Agent updates",
+                    Content = WindowsAgentStatus.UpdateCheckResult(result),
+                    XamlRoot = Frame.XamlRoot,
+                    CloseButtonText = "Done"
                 }.ShowAsync();
         });
 
@@ -303,9 +305,15 @@ public sealed partial class Workbench : Window
         RoutinesButton.IsEnabled = available;
         HostedChecks.IsEnabled = !busy;
         bool discoverable = available && !dirty;
+        UpdateReviewChecks();
+        RangeFrom.IsEnabled = RangeTo.IsEnabled = discoverable;
+        CompareRange.IsEnabled = discoverable && RangeFrom.SelectedItem is SavedRevision start &&
+            RangeTo.SelectedItem is SavedRevision end && start.Value != end.Value;
+        Merge.Visibility = Show(access?.MergePreview == true && CanUseTerminal && opened != null && detail?.Review != null);
+        Merge.IsEnabled = discoverable && !stale;
         LinkedButton.IsEnabled = discoverable;
         bool interactive = Interactive;
-        Stop.IsEnabled = Rerun.IsEnabled = Target.IsEnabled = ModelPicker.IsEnabled = Prompt.IsEnabled = Comment.IsEnabled =
+        AgentDebug.IsEnabled = Stop.IsEnabled = Rerun.IsEnabled = Target.IsEnabled = ModelPicker.IsEnabled = Prompt.IsEnabled = Comment.IsEnabled =
             Commit.IsEnabled = Push.IsEnabled = ShowReview.IsEnabled = discoverable;
         Recover.IsEnabled = InspectRetained.IsEnabled = Archive.IsEnabled = Worktree.IsEnabled = CheckWorkspace.IsEnabled = discoverable;
         Commit.IsEnabled = Push.IsEnabled = discoverable && !stale;
@@ -314,8 +322,10 @@ public sealed partial class Workbench : Window
         UpdateFileControls(interactive && discoverable);
         Execute.IsEnabled = Command.IsEnabled = CanUseTerminal && discoverable;
         Source.IsReadOnly = stale || !interactive || opened == null || !available;
-        Save.IsEnabled = !stale && available && interactive && dirty;
-        Discard.IsEnabled = dirty && !busy;
+        Save.IsEnabled = !stale && available && interactive && dirty && (mergeDraft == null ||
+            access?.MergePreview == true && CanUseTerminal && !MergeResolution.HasMarkers(Source.Text));
+        Save.Content = mergeDraft == null ? "Save" : "Save merge";
+        Discard.IsEnabled = (dirty || mergeDraft != null) && !busy;
         UpdateTerminal();
     }
 
@@ -368,7 +378,7 @@ public sealed partial class Workbench : Window
             if (dirty || changed) ResetFiles();
             Accept(nextDetail);
             if (HasLocalWorktree && access.WorktreeStatus) await VerifyLocalAsync();
-            if (previousScope != "branch" && review.Scope != previousScope && Scope.Visibility == Visibility.Visible)
+            if (previousScope is not ("branch" or "range") && review.Scope != previousScope && Scope.Visibility == Visibility.Visible)
             {
                 Scope.SelectedItem = ReviewModel.Scopes.First(item => item.Key == previousScope);
                 await ReadScopeAsync(previousScope);
@@ -418,6 +428,12 @@ public sealed partial class Workbench : Window
     private void TargetChanged(object sender, SelectionChangedEventArgs args)
     {
         UpdateSubmitButtons();
+        if (AgentDebug != null)
+        {
+            AgentDebug.IsChecked = false;
+            UpdateAgentDebug();
+        }
+
         if (TargetDescription != null)
             TargetDescription.Text = Target.SelectedItem switch
             {
@@ -452,8 +468,29 @@ public sealed partial class Workbench : Window
         if (narrow) Workspace.IsPaneOpen = false;
     }
 
+    private bool OffersAgentDebug
+    {
+        get
+        {
+            if (access?.CanCreate != true || detail is { CanContinue: false } or { CanQueue: true })
+                return false;
+
+            var id = detail == null ? (Target.SelectedItem as CodeTarget)?.Id : detail.TargetId;
+            return id != null && access.Targets?.Any(target => target.Id == id && target.AgentDebug) == true;
+        }
+    }
+
+    private void UpdateAgentDebug()
+    {
+        AgentDebug.Visibility = Show(OffersAgentDebug);
+        if (!OffersAgentDebug)
+            AgentDebug.IsChecked = false;
+    }
+
     private void ResetWorkspace()
     {
+        AgentDebug.IsChecked = false;
+        mergeDraft = null;
         opened = null;
         ViewModel.ClearSelection();
         ResetLocalStatus();
@@ -478,7 +515,12 @@ public sealed partial class Workbench : Window
         ViewModel.Accept(snapshot);
         if (Archived.IsChecked == true && !navigator.IsArchived(snapshot))
             Archived.IsChecked = false;
-        if (changed) ResetLocalStatus();
+        if (changed)
+        {
+            AgentDebug.IsChecked = false;
+            ResetLocalStatus();
+        }
+
         FilterSessions();
         Render();
     }
@@ -511,6 +553,8 @@ public sealed partial class Workbench : Window
         Queued.Visibility = Show(live?.QueuedPrompt != null);
         Worktree.Visibility = Show(HasLocalWorktree);
         ModelName.Text = live?.Model ?? chosen ?? access?.Model ?? "Server default";
+        UpdateAgentDebug();
+        RenderEvidence(live);
         Conversation.Visibility = Show(live != null);
         SideTab.Visibility = Show(live != null && access?.SideChat == true);
         RefreshPinButtons();
@@ -518,13 +562,17 @@ public sealed partial class Workbench : Window
         RoutinesButton.Visibility = Show(access?.CanRunRoutines == true);
         LinkedButton.Visibility = Show(access is { Available: true, Projects: true, CanReview: true });
         HostedChecks.Visibility = Show(access?.CanInspectCi(live) == true);
+        RebaseBranch.Visibility = Show(access?.CanRebase(live) == true);
         StartPanel.Visibility = Show(create && live == null);
         LayoutPanes();
         FilesTab.Visibility = Show(interactive);
-        TerminalTab.Visibility = Show(CanUseTerminal);
-        if ((!interactive && View.SelectedItem?.Text == "Files") || (!CanUseTerminal && View.SelectedItem?.Text == "Terminal"))
+        var showTerminal = CanUseTerminal || SupportsShell;
+        TerminalTab.Visibility = Show(showTerminal);
+        TerminalTab.Text = LocalDebugger ? "Debugger" : "Terminal";
+        if ((!interactive && View.SelectedItem?.Text == "Files") || (!showTerminal && View.SelectedItem == TerminalTab))
             View.SelectedItem = View.Items[0];
-        if (live == null || live.Review == null || priorReview != (live.Id, live.Version))
+        if (live == null || live.Review == null || priorReview != (live.Id, live.Version) ||
+            rangeOffered != OffersRange)
         {
             ResetReview(live);
             priorReview = live == null ? null : (live.Id, live.Version);
@@ -535,6 +583,7 @@ public sealed partial class Workbench : Window
         InspectRetained.Visibility = Show(access?.Allows(live, "snapshot") == true);
         Recover.Visibility = Show(access?.Allows(live, "recover") == true);
         Rerun.Visibility = Show(access?.Allows(live, "rerun") == true);
+        UpdateReviewChecks();
         Commit.Visibility = Show(access?.Allows(live, "commit") == true);
         Push.Visibility = Show(live?.Github != true && access?.Allows(live, "push") == true);
         Send.Visibility = Show(live == null ? create : live.CanContinue || live.CanQueue);
@@ -552,7 +601,7 @@ public sealed partial class Workbench : Window
         Review.Visibility = Show(active == "Review");
         Checks.Visibility = Show(active == "Checks");
         Editor.Visibility = Show(active == "Files");
-        Terminal.Visibility = Show(active == "Terminal");
+        Terminal.Visibility = Show(View.SelectedItem == TerminalTab);
         SidePane.Visibility = Show(active == "Ask");
         UpdateTerminal();
         Composer.Visibility = Show(access?.CanCreate == true && (detail == null ? access.Targets?.Length > 0 :

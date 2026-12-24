@@ -1,4 +1,5 @@
 using Gaia.Sdk.Code;
+using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -45,6 +46,7 @@ public sealed partial class Workbench
         var model = access.CanChooseModel(detail) ? ModelPicker.SelectedItem as string : null;
         if (model != null && access.SelectModel(model) != model) return;
         var prompt = Prompt.Text.Trim();
+        var debug = OffersAgentDebug && AgentDebug.IsChecked == true;
         await GuardedAsync(async () =>
         {
             string? expected = null;
@@ -54,14 +56,15 @@ public sealed partial class Workbench
                 if (!await ConfirmAsync("Start in a new worktree?", DescribeBranch(target, snapshot, model ?? access.Model), "Start")) return;
                 expected = snapshot.Base;
             }
-            var key = lastTurn is { } last && (last.Id, last.Version, last.Target, last.Model, last.Base, last.Text) ==
-                (detail?.Id, detail?.Version, target?.Id, model, expected, prompt) ? last.Key : Guid.NewGuid();
-            lastTurn = (detail?.Id, detail?.Version, target?.Id, model, expected, prompt, key);
+            var key = lastTurn is { } last && (last.Id, last.Version, last.Target, last.Model, last.Base, last.Text, last.Debug) ==
+                (detail?.Id, detail?.Version, target?.Id, model, expected, prompt, debug) ? last.Key : Guid.NewGuid();
+            lastTurn = (detail?.Id, detail?.Version, target?.Id, model, expected, prompt, debug, key);
             var next = detail switch
             {
-                { } prior => await connection!.Sessions.FollowUpAsync(prior.Id, key, prior.Version, prompt, model, prior.CanQueue ? prior.Attempt : null),
-                null when expected != null => await connection!.CreateLocalAsync(key, target!.Id, prompt, model, expected),
-                _ => await connection!.Sessions.CreateWithModelAsync(key, target!.Id, prompt, model)
+                { } prior => await connection!.Sessions.SubmitTurnAsync(prior.Id, key, prior.Version,
+                    prompt, model, prior.CanQueue ? prior.Attempt : null, debug),
+                null when expected != null => await connection!.CreateLocalTurnAsync(key, target!.Id, prompt, model, expected, debug),
+                _ => await connection!.Sessions.CreateTurnAsync(key, target!.Id, prompt, model, debug)
             };
             lastTurn = null;
             Prompt.Text = "";
@@ -133,6 +136,7 @@ public sealed partial class Workbench
 
     private void ResetFiles()
     {
+        mergeDraft = null;
         opened = null;
         ClearListing();
         Source.Text = FileStatus.Text = "";
@@ -165,6 +169,7 @@ public sealed partial class Workbench
     {
         if (!Interactive || connection == null || detail == null) return;
         var file = await connection.ReadAsync(detail.Id, path);
+        mergeDraft = null;
         opened = file;
         Paths.PlaceholderText = file.Path;
         ToolTipService.SetToolTip(Paths, file.Path);
@@ -184,7 +189,13 @@ public sealed partial class Workbench
     private void MeasureEdit()
     {
         dirty = opened != null && EditedText() != opened.Content;
-        FileStatus.Text = dirty ? "Unsaved changes" : "Up to date";
+        FileStatus.Text = (dirty, mergeDraft) switch
+        {
+            (false, null) => "Up to date",
+            (false, _) => "Merge · No changes",
+            (true, null) => "Unsaved changes",
+            _ => MergeResolution.HasMarkers(Source.Text) ? "Resolve conflict markers to save" : "Unsaved merge"
+        };
         UpdateControls();
     }
 
@@ -192,6 +203,7 @@ public sealed partial class Workbench
         => await GuardedAsync(async () =>
         {
             if (opened == null || !await ConfirmAsync("Discard file changes?", opened.Path, "Discard")) return;
+            mergeDraft = null;
             Source.Text = opened.Content;
             MeasureEdit();
         });
@@ -203,7 +215,12 @@ public sealed partial class Workbench
     {
         if (stale || !Interactive || connection == null || opened == null || detail == null || !dirty) return;
         var path = opened.Path;
-        var saved = await connection.SaveAsync(detail.Id, Guid.NewGuid(), detail.Version, opened, EditedText());
+        if (mergeDraft != null && (!CanUseTerminal || access?.MergePreview != true ||
+            MergeResolution.HasMarkers(Source.Text) || mergeDraft.Revision != opened.Revision || mergeDraft.Path != path)) return;
+        var saved = mergeDraft == null
+            ? await connection.SaveAsync(detail.Id, Guid.NewGuid(), detail.Version, opened, EditedText())
+            : await connection.Sessions.SaveMergeAsync(access!, detail, Guid.NewGuid(), mergeDraft, EditedText());
+        mergeDraft = null;
         Accept(saved);
         if (Interactive)
             await ReadFileAsync(path);

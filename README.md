@@ -18,7 +18,7 @@ The workspace panel supports a split or expanded view. In a narrow window, close
 
 The **Files** and **Terminal** tabs require a reviewable session and an interactive grant. File saves bind the session version and the original file digest. Copy unsaved edits before reloading a conflict. Closing a window leaves background agent tasks running.
 
-On targets advertising `shell`, choose **Terminal → Open shell**. The isolated snapshot has a five-minute lifetime and no network. The shell keeps its working directory and environment across lines. Enter sends one line. Ctrl+C interrupts when there's no selection in the input box. Use **Reconnect** after an interrupted connection. Input is never automatically repeated. **End shell** discards the copy. Use the editor for changes you intend to keep.
+On managed targets advertising `shell`, choose **Terminal → Open shell**. The isolated snapshot has a five-minute lifetime and no network. The shell keeps its working directory and environment across lines. Enter sends one line. Ctrl+C interrupts when there's no selection in the input box. Use **Reconnect** after an interrupted connection. Input is never automatically repeated. **End shell** discards the copy. Use the editor for changes you intend to keep.
 
 Managed targets without interactive shell support retain individually confirmed single commands in isolated containers with no network, bounded output and a 30-second limit.
 
@@ -63,6 +63,33 @@ Open [GaiaCode.sln](src/GaiaCode.sln) in Visual Studio and select **GaiaCode.Win
 | [GaiaCode.Smoke](Tests/GaiaCode.Smoke) | Opt-in native smoke checks and a synthetic calendar fixture. The app links the smoke partial classes only when `GaiaSmoke=true`. |
 | [Installer](Installer) | WiX packaging, extracted startup checks and the disposable guest lifecycle test. Build this after publishing the app. |
 
+## Check status
+
+The task shows results for its saved revision. **Checks passed** means every recorded check passed. **Checks failed** means at least one recorded check failed. Choose **View check output** to see failures first. **Checks incomplete** means at least one check lacks a final result and none reported failure. **No test results** means the revision has no recorded checks. Choose **Run checks** when available. GitHub checks for a pushed commit and an incomplete diff are reported separately.
+
+## Managed workspaces
+
+The following tools appear for paired, interactive managed reviews when the server grants the corresponding capability.
+
+- In **Review**, choose **Revision range** to compare the base, checkpoints, commit or current review. Pick different **From** and **To** revisions and choose **Compare**. The comparison is read-only.
+- In **Files**, open a text file and choose **Merge…**. Inspect the auto merge, current file, incoming file and common base. **Use in editor** transfers the selected version to the editor without writing to the server. Resolve the marked conflicts, review the result and choose **Save merge**. Saving checks the task version, current file revision and source branch tip. If the source changes, copy your draft before refreshing and comparing again.
+- In **Terminal**, choose **Extensions…** and inspect the approved image and command before choosing **Run extension**. The result belongs to that snapshot. Browser reports can include the viewport, content width, horizontal overflow, missing alt text and a JPEG capture. Treat output as untrusted.
+- For supported runtimes, open **Debugger** in the terminal. Local Agent targets can offer a **Debugger** tab with no shell input. See the isolated debugging instructions below.
+- On a clean, unpublished managed task branch, choose **Preview rebase**. Check the current head, old base and source tip. For each conflict, **Task** keeps the replayed commit and **Target** keeps the upstream version so far. One choice covers all paths in that conflict and may remove files. **Check choices** carries your decisions through additional conflict rounds. Review the complete list before choosing **Apply rebase**. Cancel to leave the task branch untouched. Verify the new revision and rerun checks before publishing.
+
+**Routines** shows the prerequisite ID and latest passing status. You can inspect recent runs while waiting for a prerequisite to pass. Reopen the dialog to fetch updated status.
+
+## Isolated debugging
+
+1. Open a managed shell, then choose **Debugger**. On approved Local Agent targets with debugger access, open **Debugger → Open debugger** instead. A local debugger lease grants no terminal input. The adapter list and run or test modes come from the host. A server advertising only the original debugger flag offers Python and Node.js.
+2. Choose an available adapter and enter the relative path of its entry point. Examples include `demo.py`, `Program.cs` and `App.tsx`. Enter up to 64 distinct breakpoint lines separated by commas. Conditional adapters accept simple comparisons such as `count > 2`. Separate comparisons with semicolons, leaving an empty item for an unconditional line.
+3. **Save setup** remembers the runtime, mode, entry point and lines for this server and task. The app protects this file with Windows user data protection. It never automatically executes a saved setup. Select **Start debugging** to run it.
+4. Inspect **Variables** and **Call stack** while paused. Choose an object to expand it, switch frames and threads, and watch variable paths such as `user.name`. Enter a watched path again to remove it. Use **Breakpoints** to update or clear points in a selected file, or enable pausing on exceptions when available.
+5. For Chromium, capture the current frame. Continue execution to enable clicks, then select a point in the preview. The client translates it to the isolated browser viewport. All controls depend on advertised capabilities.
+6. **Stop** ends the program. Ending the lease discards the isolated snapshot. Reconnect to inspect state after a lost response. The app never resends an uncertain debugger operation.
+
+Eligible tasks separately offer **Allow isolated debugging for this turn**. This shares runtime values and browser screenshots with the model. It starts off, cannot be queued and clears when a new task or version is received. Browser evidence returned by the server appears beneath the summary with its revision.
+
 ## Linked tasks
 
 Choose **Linked tasks** in the sidebar of a paired workspace with project support. Select two active tasks, optionally in the same Code project. An archived task becomes eligible when a newer session version appears. Each card shows the task, repository, host, branch, model and saved review. Expand the last agent summary, changed files or individual check output. For long output, the card shows the last 8,000 characters. Narrow windows stack the two cards.
@@ -75,7 +102,11 @@ Choose **Prepare handoff here** on the destination. Instructions start blank. Yo
 
 ## Local build
 
-Build with the .NET 10 Windows toolchain and the local NuGet feed containing Gaia.Sdk 4.12.0-pilot.3. This prerelease is local and unpublished. The app uses no project references to Assistant.
+Set `GAIA_SMOKE_CHECKS=1` for a fully offline WinUI check of all four test statuses, failure output navigation and the transition to a new revision without results. This writes `checks-failed.png` and `checks-missing.png` beside the smoke executable.
+
+For the managed workspace smoke test, set `GAIA_SMOKE_WORKSPACE=1` on a smoke build with no pairing variables. The app uses a short-lived loopback fixture, synthetic files and shell responses. It records `workspace-range.png`, `workspace-merge.png`, `workspace-evidence.png`, `workspace-rebase.png`, `workspace-apply.png`, `workspace-debugger.png`, `workspace-narrow.png` and `workspace-local-debugger.png` beside the executable. To verify only read operations against a disposable loopback managed QA workspace, also set `GAIA_SMOKE_API`, `GAIA_SMOKE_PAIR`, `GAIA_SMOKE_ID` and `GAIA_SMOKE_FILE` for a task with two saved revisions, approved extensions and a known conflict. This second mode uses a one-time pairing, checks the merge preview, compares revisions and disconnects.
+
+Build with the .NET 10 Windows toolchain and the local NuGet feed containing Gaia.Sdk 4.12.0-pilot.9. This prerelease is local and unpublished. The app uses no project references to Assistant.
 
 ```powershell
 $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
@@ -134,7 +165,7 @@ $msi = 'msi\GaiaCode-preview-x64.msi'
 ./Installer/New-LifecycleSandbox.ps1 -Destination $lab -Baseline "$lab\0.2.0\$msi" -BaselinePublished "$lab\0.2.0\publish" -Candidate "$lab\0.2.1\$msi" -CandidatePublished "$lab\0.2.1\publish" -RollbackFixture "$lab\rollback-fixture\$msi"
 ```
 
-Open the generated `Code.wsb` once on the same host. Networking and clipboard sharing are disabled. Only the dedicated results folder is writable from the guest. The test installs the baseline, upgrades, attempts a downgrade, exercises rollback after a failed health check and removes Code. It checks registration, the Start menu entry, installed file hashes, native startup and synthetic sibling files. The English installer log must identify the expected failure for both negative steps. Look for `PASS` in `results\result.txt` before closing Sandbox. An absent result or preparation alone leaves the installed lifecycle unverified. Keep the local MSI logs private. A separate test with the real Assistant and Local Agent installed is still needed to establish coexistence.
+Open the generated `Code.wsb` once on the same host. Networking, clipboard sharing and GPU virtualization are disabled. Only the dedicated results folder is writable from the guest. The test installs the baseline, upgrades, attempts a downgrade, exercises rollback after a failed health check and removes Code. It checks registration, the Start menu entry, installed file hashes, native startup and synthetic sibling files. The English installer log must identify the expected failure for both negative steps. Look for `PASS` in `results\result.txt` before closing Sandbox. An absent result or preparation alone leaves the installed lifecycle unverified. Keep the local MSI logs private. The companion Local Agent lifecycle suite tests independent removal with the Code MSI installed. This separate Code test uses synthetic sibling files and does not certify a simultaneous Assistant install.
 
 ## Interrupted connections and work
 

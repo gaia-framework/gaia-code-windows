@@ -1,0 +1,254 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using Gaia.Sdk.Code;
+using GaiaCode.ViewModels;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
+
+namespace GaiaCode.Views;
+
+public sealed partial class Workbench
+{
+    // Test-only peer. Listen on an ephemeral loopback port and never execute commands or write a checkout.
+    private sealed partial class ToolsFixture : IDisposable
+    {
+        private readonly TcpListener listener = new(IPAddress.Loopback, 0);
+        private readonly CancellationTokenSource stop = new(TimeSpan.FromSeconds(35));
+        private readonly CodeSession task = new("demo", "Improve the calendar layout", "Calendar", "gaia/demo",
+            "Managed", "Review", "review", 3, DateTimeOffset.UnixEpoch, "Updated the narrow layout and its tests.",
+            new("e85d7204e1a3", "diff --git a/src/main.js b/src/main.js\n--- a/src/main.js\n+++ b/src/main.js\n@@ -1 +1 @@\n-const gap = 4;\n+const gap = 8;",
+                false, [new("Layout", "passed", "12 passed")], [new("src/main.js", "M")], "cffa0206a628"), "managed")
+        {
+            CommitRevision = "e85d7204e1a3",
+            CommitSha = "e85d7204e1a3",
+            Checkpoints = ["82fcaf33cee7"]
+        };
+        private readonly CodeExtension extension = new("layout", "managed", "Calendar · Phone layout", "tools@fixture", "capture phone", "pinned");
+        public int Saves { get; private set; }
+        public int Extensions { get; private set; }
+
+        public Uri Start()
+        {
+            listener.Start();
+            _ = ServeAsync(stop.Token);
+            return new Uri($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/api/v1");
+        }
+        public void Dispose()
+        {
+            stop.Cancel();
+            listener.Stop();
+            stop.Dispose();
+        }
+        private async Task ServeAsync(CancellationToken token)
+        {
+            try
+            {
+                while (!token.IsCancellationRequested)
+                {
+                    using var client = await listener.AcceptTcpClientAsync(token);
+                    using var stream = client.GetStream();
+                    using var reader = new StreamReader(stream, Encoding.ASCII);
+                    var route = (await reader.ReadLineAsync(token))!.Split(' ')[1];
+                    int length = 0;
+                    var chunked = false;
+                    while (await reader.ReadLineAsync(token) is { Length: > 0 } header)
+                    {
+                        if (header.Equals("Transfer-Encoding: chunked", StringComparison.OrdinalIgnoreCase)) chunked = true;
+                        if (header.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                            length = int.Parse(header.Split(':')[1]);
+                    }
+                    var content = new StringBuilder();
+                    do
+                    {
+                        if (chunked) length = Convert.ToInt32(await reader.ReadLineAsync(token), 16);
+                        if (length == 0) break;
+                        if (length > 8192 - content.Length) throw new InvalidDataException();
+                        var block = new char[length];
+                        await reader.ReadBlockAsync(block, token);
+                        content.Append(block);
+                        if (chunked) await reader.ReadLineAsync(token);
+                    } while (chunked);
+                    using var payload = JsonDocument.Parse(content.Length > 0 ? content.ToString() : "{}");
+                    var reply = Respond(route, payload.RootElement);
+                    byte[] body = JsonSerializer.SerializeToUtf8Bytes(reply, JsonSerializerOptions.Web);
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes(
+                        $"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\n\r\n"), token);
+                    await stream.WriteAsync(body, token);
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        }
+
+        private object Respond(string route, JsonElement payload)
+        {
+            var endpoint = route.Split('?')[0].Split('/')[^1];
+            switch (endpoint)
+            {
+                case "exchange": return new { token = "fixture", expiresAt = DateTimeOffset.UtcNow.AddMinutes(10) };
+                case "capabilities":
+                    return new CodeCapabilities(true, 1, true, true,
+                    [new("managed", "Calendar", "main", "Managed", Shell: true, Interactive: true) { AgentDebug = true }],
+                    Interactive: true, ReviewScopes: true)
+                    {
+                        Ranges = true,
+                        MergePreview = true,
+                        Rebase = true,
+                        Extensions = [extension]
+                    };
+                case "sessions": return new CodeSessionList([task]);
+                case "demo": return task;
+                case "tree": return new CodeTree(["src/main.js"]);
+                case "diff": return task.Review!;
+                case "file" when route.Contains("&merge=target"):
+                    return new CodeMergePreview("src/main.js", "blob", "const gap = 4;", "const gap = 8;",
+                        "const gap = 12;", "<<<<<<< Current\nconst gap = 8;\n=======\nconst gap = 12;\n>>>>>>> Incoming", 1, "source-tip");
+                case "file" when payload.TryGetProperty("mergeRevision", out var tip):
+                    if (tip.GetString() == "source-tip" && payload.GetProperty("content").GetString() == "const gap = 10;") Saves++;
+                    return task with { Version = 4 };
+                case "file": return new CodeFile("src/main.js", Saves == 0 ? "const gap = 8;" : "const gap = 10;", "blob");
+                case "terminal":
+                    if (payload.GetProperty("extensionRevision").GetString() == extension.Revision) Extensions++;
+                    return new CodeCommandResult("""
+                        {"url":"file:///work/calendar/index.html","title":"Calendar","viewport":"phone","width":390,"content":422,"missingAlt":2}
+                        """, 1, task with { Version = 4 });
+                case "shell":
+                    return ShellReply(payload);
+
+                case "rebase":
+                    return RebaseReply(payload);
+
+                default: return new { };
+            }
+        }
+    }
+
+    internal async Task VerifyManagedReadAsync(string pair)
+    {
+        var endpoint = new Uri(Environment.GetEnvironmentVariable("GAIA_SMOKE_API")!);
+        var id = Environment.GetEnvironmentVariable("GAIA_SMOKE_ID")!;
+        var path = Environment.GetEnvironmentVariable("GAIA_SMOKE_FILE")!;
+        Ensure(endpoint.IsLoopback);
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1380, 920));
+        AppWindow.Show(false);
+        await GuardedAsync(() => ConnectAsync(endpoint, pair));
+        timer.Stop();
+        try
+        {
+            if (detail?.Id != id) await OpenAsync(id);
+            Ensure(OffersRange && access!.AvailableExtensions(detail).Length > 0);
+            await GuardedAsync(async () =>
+            {
+                Scope.SelectedIndex = ReviewModel.Scopes.Length;
+                await ReadScopeAsync("range");
+            });
+            Ensure(review.Scope == "range" && review.Revision == detail!.Review!.Revision);
+            var current = await connection!.ReadAsync(id, path);
+            var preview = await connection.Sessions.PreviewMergeAsync(access!, detail!, current);
+            Ensure(preview.Conflicts > 0 && MergeResolution.HasMarkers(preview.Merged) && !dirty && mergeDraft == null);
+        }
+        finally { await DisconnectAsync(); }
+    }
+
+    private async Task VerifyJpegAsync(CodeCommandResult sample)
+    {
+        using var buffer = new InMemoryRandomAccessStream();
+        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, buffer);
+        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, 1, 1, 96, 96, new byte[] { 32, 110, 172, 255 });
+        await encoder.FlushAsync();
+        buffer.Seek(0);
+        using var reader = new DataReader(buffer.GetInputStreamAt(0));
+        await reader.LoadAsync((uint)buffer.Size);
+        var bytes = new byte[buffer.Size];
+        reader.ReadBytes(bytes);
+        string Evidence(string jpeg) => JsonSerializer.Serialize(new
+        {
+            title = "Fixture",
+            viewport = "desktop",
+            width = 1024,
+            content = 1024,
+            missingAlt = 0,
+            url = "file:///work/index.html",
+            jpeg
+        });
+        var result = await ExtensionReportAsync(sample with { Output = Evidence(Convert.ToBase64String(bytes)) }, "snapshot");
+        Ensure(result.Children.OfType<Image>().Single().Source != null);
+        var bad = await ExtensionReportAsync(sample with { Output = Evidence("/9j/AAH/2Q==") }, "snapshot");
+        Ensure(!bad.Children.OfType<Image>().Any());
+
+        var tagged = detail! with
+        {
+            Version = detail!.Version + 1,
+            DebugEvidence = [new("Before", "changed", Convert.ToBase64String(bytes))]
+        };
+        RenderEvidence(tagged);
+
+        for (int i = 0; i < 30 && DebugEvidence.Children.OfType<StackPanel>().Single().Children.Count < 2; i++)
+            await Task.Delay(50);
+
+        var image = DebugEvidence.Children.OfType<StackPanel>().Single().Children.OfType<Image>().Single();
+        Ensure(image.Source != null && DebugEvidence.Visibility == Visibility.Visible);
+        RenderEvidence(detail);
+        Ensure(DebugEvidence.Children.Count == 0 && DebugEvidence.Visibility == Visibility.Collapsed);
+    }
+
+    internal async Task VerifyToolsAsync()
+    {
+        using var fixture = new ToolsFixture();
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1380, 920));
+        AppWindow.Show(false);
+        await GuardedAsync(() => ConnectAsync(fixture.Start(), "fixture"));
+        timer.Stop();
+        Ensure(OffersRange && detail != null && access != null);
+        Ensure(AgentDebug.Visibility == Visibility.Visible && AgentDebug.IsChecked == false);
+        AgentDebug.IsChecked = true;
+        await GuardedAsync(async () =>
+        {
+            Scope.SelectedIndex = ReviewModel.Scopes.Length;
+            await ReadScopeAsync("range");
+        });
+        Ensure(review.Scope == "range" && review.Revision == detail!.Review!.Revision);
+        await CaptureAsync("workspace-range", ElementTheme.Light);
+
+        await GuardedAsync(async () =>
+        {
+            View.SelectedItem = FilesTab;
+            DisplayPanel();
+            await ReadFileAsync("src/main.js");
+        });
+        var preview = await connection!.Sessions.PreviewMergeAsync(access!, detail!, opened!);
+        var choice = "";
+        var dialog = MergeDialog(preview, value => choice = value);
+        var open = dialog.ShowAsync();
+        await CaptureAsync("workspace-merge", ElementTheme.Dark, dialog);
+        dialog.Hide();
+        await open;
+        Ensure(choice == preview.Merged && fixture.Saves == 0);
+        UseMergeDraft(preview, choice);
+        Ensure(dirty && !Save.IsEnabled);
+        Source.Text = "const gap = 10;";
+        MeasureEdit();
+        Ensure(Save.IsEnabled && fixture.Saves == 0);
+        await GuardedAsync(SaveFileAsync);
+        Ensure(!dirty && fixture.Saves == 1 && AgentDebug.IsChecked == false);
+        View.SelectedItem = TerminalTab;
+        DisplayPanel();
+        var extension = access!.AvailableExtensions(detail).Single();
+        var result = await connection.Sessions.RunExtensionAsync(access, detail!, Guid.NewGuid(), extension);
+        Ensure(fixture.Extensions == 1 && WorkspaceExtensions.Visibility == Visibility.Visible);
+        var report = await ExtensionReportAsync(result, detail!.Review!.Revision);
+        var receipt = ReadDialog(extension.Name, report);
+        open = receipt.ShowAsync();
+        await CaptureAsync("workspace-evidence", ElementTheme.Light, receipt);
+        receipt.Hide();
+        await open;
+        Ensure(report.Children.Count >= 4);
+        await VerifyJpegAsync(result);
+        await VerifyRebaseAsync(fixture);
+        await VerifyDebuggerAsync(fixture);
+        await DisconnectAsync();
+    }
+}

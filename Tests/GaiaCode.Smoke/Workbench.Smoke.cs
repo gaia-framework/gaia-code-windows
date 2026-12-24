@@ -6,6 +6,35 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    internal async Task VerifyCheckStatesAsync()
+    {
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1380, 900));
+        AppWindow.Show(false);
+        access = new(true, 1, false, true, [new("demo", "Calendar", "main", "QA")], ["rerun"]);
+        Entry.Visibility = Visibility.Collapsed;
+        Workspace.Visibility = Visibility.Visible;
+        var task = new CodeSession("demo", "Update calendar styles", "Calendar", "main", "QA",
+            "Review", "review", 1, DateTimeOffset.UtcNow, TargetId: "demo");
+        void ShowResult(string expected, params CodeCheck[] checks)
+        {
+            task = task with { Version = task.Version + 1, Review = new($"layout-{task.Version}", "", false, checks) };
+            Accept(task);
+            UpdateControls();
+            Ensure(CheckHeading.Text == expected && OutputHeading.Text == expected && CheckCard.Visibility == Visibility.Visible);
+        }
+        ShowResult("Checks passed", new CodeCheck("Layout", "passed", "12 passed"));
+        ShowResult("Checks incomplete", new CodeCheck("Layout", "unknown", null));
+        ShowResult("Checks failed", new CodeCheck("Unit", "passed", "12 passed"), new CodeCheck("Layout", "failed", "Phone layout overflows by 32px"));
+        await Task.Delay(400);
+        OpenCheckOutput(ViewOutput, new RoutedEventArgs());
+        await CaptureAsync("checks-failed", ElementTheme.Dark);
+        Ensure(Checks.Visibility == Visibility.Visible && Results.Text.StartsWith("Layout · failed"));
+        ShowResult("No test results");
+        await CaptureAsync("checks-missing", ElementTheme.Light);
+        Ensure(RunFromChecks.Content as string == "Run checks" && ViewOutput.Visibility == Visibility.Collapsed && Results.Text == "");
+        Ensure(connection == null);
+    }
+
     internal async Task<string> VerifyLiveAsync()
     {
         var code = Environment.GetEnvironmentVariable("GAIA_SMOKE_PAIR")!;
@@ -165,7 +194,7 @@ public sealed partial class Workbench
                 }
             }
             Ensure(detail?.Review != null && review.Revision == detail.Review.Revision);
-            Ensure(Results.Text.Length > 0);
+            Ensure(Results.Text.Length > 0 || ViewModel.Conversation.Checks.Outcome == GaiaCode.ViewModels.CheckOutcome.Missing);
             if (Environment.GetEnvironmentVariable("GAIA_SMOKE_ARCHIVE") == "1")
             {
                 Ensure(access is { Projects: true, Archive: true } && !navigator.IsArchived(detail!));

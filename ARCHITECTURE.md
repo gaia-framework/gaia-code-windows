@@ -20,9 +20,23 @@ Open [GaiaCode.sln](src/GaiaCode.sln) with the .NET 10 and WinUI 3 toolchain. Th
 3. Use the Code operations in Gaia.Sdk for authenticated server traffic. Keep the SDK independent of WinUI. Local grants require separate host approval. An offline review never acquires a writer.
 4. Reconcile a server response against its task and revision before showing results. Read recovery may retry a fetch. Never silently repeat a terminal command, push or other write after a lost reply.
 
+## Managed review tools
+
+[WorkspaceReview](src/GaiaCode.Shared/ViewModels/WorkspaceReview.cs) builds ordered revision choices and recognizes the server’s conflict markers. [Workbench.ReviewTools](src/GaiaCode.WinUI/Views/Workbench/Workbench.ReviewTools.cs) reads previews and sends the chosen text to the existing editor. The versioned source tip stays with that in-memory draft across an authorized re-pair. The SDK validates range endpoints, preview identity and the approved extension recipe for the paired target.
+
+[BrowserEvidence](src/GaiaCode.Shared/Models/BrowserEvidence.cs) interprets bounded reports for isolated guest files. The UI decodes embedded JPEGs in memory without navigating to the reported URL.
+
+[DebuggerView](src/GaiaCode.WinUI/Controls/DebuggerView.xaml) consumes [DebuggerViewModel](src/GaiaCode.Shared/ViewModels/DebuggerViewModel.cs) on an active, DAP-enabled shell lease. The SDK sends typed debugger actions with the current sequence. Reads update the debugger snapshot without executing actions. The UI reads the reported state, frames and variables independently of the shell transcript. A lost reply disables input until the user reconnects.
+
+Launch descriptors come from the current lease. The view model filters modes, paths and actions by adapter, and the SDK separately validates each typed request. The debugger-only Local Agent grant does not enable commands, managed Git operations or extensions. Debugger preferences are scoped to the paired endpoint and task. They are encrypted for the current user and restored without starting the program.
+
+The composer requires explicit, per-turn model access to debugging. An opt-in is part of the retry identity and is excluded from queued requests. The [capture decoder](src/GaiaCode.WinUI/Controls/CaptureImage.cs) checks JPEG dimensions before decoding. The debugger, task evidence and browser extension share that decoder. A new session or revision clears previous evidence before new captures render.
+
+[RebaseViewModel](src/GaiaCode.Shared/ViewModels/RebaseViewModel.cs) accumulates conflict decisions against one head, base and source tip. [Workbench.Rebase](src/GaiaCode.WinUI/Views/Workbench/Workbench.Rebase.cs) shows those decisions and asks for approval only after the server reports a ready preview. The SDK exposes separate preview, resolution and application operations.
+
 ## Build and test
 
-The local pilot depends on the companion `gaia-windows` feature branch. From that checkout, pack the feature SDK into a private directory with `dotnet pack src/Gaia.Sdk/Gaia.Sdk.csproj -c Release -p:PackageVersion=4.12.0-pilot.3 -o <feed>`. The stable 4.11.0 package predates the Code APIs. Use the [build commands](README.md) to restore with this feed and run both test layers. The smoke sources are conditional. A smoke build cannot be published.
+The local pilot depends on the companion `gaia-windows` feature branch. From that checkout, pack the feature SDK into a private directory with `dotnet pack src/Gaia.Sdk/Gaia.Sdk.csproj -c Release -p:PackageVersion=4.12.0-pilot.9 -o <feed>`. The stable 4.11.0 package predates the Code APIs. Use the [build commands](README.md) to restore with this feed and run both test layers. The smoke sources are conditional. A smoke build cannot be published.
 
 [LinkedTasksViewModel](src/GaiaCode.Shared/ViewModels/LinkedTasksViewModel.cs) owns the active pair, access checks and one pending request per task. [LinkedTasksClient](src/GaiaCode.Shared/Services/LinkedTasksClient.cs) sends each request through the existing SDK action or follow-up operation. The SDK exposes optional routine metadata so the view model can reject automated destinations. [LinkedTasksView](src/GaiaCode.WinUI/Controls/LinkedTasksView.xaml) owns responsive layout, focus and draft input. The host workbench suspends its normal polling while this comparison is active, enforces pairing expiry and refreshes after a write.
 

@@ -19,7 +19,9 @@ public sealed partial class Workbench
     private bool reading;
     private bool uncertain;
 
-    private bool SupportsShell => CanUseTerminal && detail?.TargetId is { } targetId &&
+    private bool LocalDebugger => access?.CanUseLocalDebugger(detail) == true;
+
+    private bool SupportsShell => LocalDebugger || CanUseTerminal && detail?.TargetId is { } targetId &&
         access?.Targets?.Any(target => target.Id == targetId && target.Shell) == true;
 
     private void UpdateTerminal()
@@ -27,14 +29,30 @@ public sealed partial class Workbench
         var enabled = SupportsShell;
         var active = enabled && shell != null && shellSession == detail?.Id;
         var input = active && !uncertain && !busy && !sending && !requiresRefresh;
-        TerminalHint.Text = enabled
+        var dap = active && shell?.AvailableAdapters.Length > 0;
+        var debugOnly = LocalDebugger || shell?.DebugOnly == true;
+        var debuggerOpen = dap && (debugOnly || DebuggerToggle.IsChecked == true);
+        DebuggerToggle.Visibility = Show(dap && !debugOnly);
+        Interrupt.Visibility = Show(!debugOnly && active);
+        DebugPanel.Visibility = Show(debuggerOpen);
+        ShellTranscript.Visibility = ShellInput.Visibility = Show(!debuggerOpen && !debugOnly);
+        DebugPanel.IsEnabled = input;
+        WorkspaceExtensions.Visibility = Show(access?.AvailableExtensions(detail).Length > 0);
+        WorkspaceExtensions.IsEnabled = !dirty && !busy && !sending && !requiresRefresh;
+        RebaseBranch.IsEnabled = !dirty && !busy && !sending && !requiresRefresh && !stale;
+        TerminalHint.Text = debugOnly
+            ? "Isolated debugger only. Commands in your local checkout are disabled."
+            : enabled
             ? "Five-minute shell in an isolated copy. No network. Files are discarded when the shell ends."
             : "Runs once in an isolated workspace. No network. Output is limited and the command stops after 30 seconds.";
         ShellActions.Visibility = ShellState.Visibility = Show(enabled);
         Interrupt.IsEnabled = input;
+        EndShell.Visibility = Show(active);
+        ShellSessionActions.Visibility = Show(active);
         EndShell.IsEnabled = active && !sending && !busy;
         OpenShell.IsEnabled = !sending && !busy && !requiresRefresh;
-        OpenShell.Content = active || uncertain ? "Reconnect" : "Open shell";
+        OpenShell.Content = active || uncertain ? "Reconnect" : debugOnly ? "Open debugger" : "Open shell";
+        EndShell.Content = debugOnly ? "End debugger" : "End shell";
         Execute.Content = enabled ? "Send" : "Run…";
         Command.PlaceholderText = enabled ? "Type a line and press Enter" : "Enter a command";
         if (enabled)
@@ -43,10 +61,17 @@ public sealed partial class Workbench
             Command.IsEnabled = active && !busy && !uncertain;
         }
 
-        if (active && paneOpen && View.SelectedItem?.Text == "Terminal" && !uncertain && !closed)
+        if (active && paneOpen && View.SelectedItem == TerminalTab && !uncertain && !closed)
             shellTimer.Start();
         else
             shellTimer.Stop();
+    }
+
+    private void FitShellActions(object sender, SizeChangedEventArgs args)
+    {
+        ShellActions.Orientation = args.NewSize.Width < 430
+            ? Microsoft.UI.Xaml.Controls.Orientation.Vertical
+            : Microsoft.UI.Xaml.Controls.Orientation.Horizontal;
     }
 
     private async void OpenConsole(object sender, RoutedEventArgs args)
@@ -106,11 +131,28 @@ public sealed partial class Workbench
         }
     }
 
-    private async Task ConsoleOperationAsync(string op, string? line = null)
+    private void ToggleDebugger(object sender, RoutedEventArgs args)
     {
-        if (busy || sending || connection == null || detail == null || !SupportsShell) return;
-        if (op != "open" && (shell == null || shellSession != detail.Id)) return;
-        if (op is "line" or "interrupt" && (uncertain || requiresRefresh)) return;
+        UpdateTerminal();
+    }
+
+    private async void DebugRequested(CodeDebugRequest request)
+    {
+        await ConsoleOperationAsync("debug", debug: request);
+    }
+
+    private async Task ConsoleOperationAsync(string op, string? line = null, CodeDebugRequest? debug = null)
+    {
+        if (busy || sending || connection == null || detail == null || !SupportsShell)
+            return;
+        if (op != "open" && (shell == null || shellSession != detail.Id))
+            return;
+        if (op is "line" or "interrupt" or "debug" && (uncertain || requiresRefresh))
+            return;
+        if (op is "line" or "interrupt" && (LocalDebugger || shell?.DebugOnly == true))
+            return;
+        if (op == "debug" && (debug == null || shell?.Dap != true))
+            return;
 
         var current = connection;
         var id = detail.Id;
@@ -119,7 +161,7 @@ public sealed partial class Workbench
         UpdateTerminal();
         try
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(debug?.Action == "start" ? 120 : 20));
             if (op == "close")
             {
                 await current.CloseShellAsync(id, active!, timeout.Token);
@@ -128,9 +170,12 @@ public sealed partial class Workbench
                 return;
             }
 
-            if (op == "line") Command.Text = "";
+            if (op == "line")
+                Command.Text = "";
+
             CodeShell result = op switch
             {
+                "debug" => await current.DebugAsync(id, active!, debug!, timeout.Token),
                 "open" => await current.OpenShellAsync(id, detail.Version, timeout.Token),
                 "line" => await current.SendLineAsync(id, active!, line!, timeout.Token),
                 "interrupt" => await current.InterruptShellAsync(id, active!, timeout.Token),
@@ -141,7 +186,8 @@ public sealed partial class Workbench
             uncertain = false;
             shellSession = id;
             ShowShell(result);
-            Command.Focus(FocusState.Programmatic);
+            if (DebugPanel.Visibility != Visibility.Visible)
+                Command.Focus(FocusState.Programmatic);
         }
         catch (Exception error) when (IsTransportError(error))
         {
@@ -158,7 +204,15 @@ public sealed partial class Workbench
     private void ShowShell(CodeShell next)
     {
         shell = next;
-        ShellState.Text = $"Connected · Snapshot {next.Revision[..Math.Min(10, next.Revision.Length)]} · Latest 32 KB";
+        if (next.Dap)
+            DebugPanel.ShowSnapshot(next, $"{pairedEndpoint}\n{shellSession}");
+        else
+            DebugPanel.Reset();
+
+        UpdateTerminal();
+        ShellState.Text = $"Connected · Snapshot {next.Revision[..Math.Min(10, next.Revision.Length)]}";
+        if (next.DebugOnly && next.AvailableAdapters.Length == 0)
+            ShellState.Text = "No debugger is available for this workspace.";
         if (Output.Text == next.Output) return;
         bool atBottom = Transcript.ScrollableHeight - Transcript.VerticalOffset < 24;
         Output.Text = next.Output;
@@ -183,6 +237,15 @@ public sealed partial class Workbench
             return;
         }
 
+        if (error is GaiaApiException { StatusCode: HttpStatusCode.UnprocessableEntity })
+        {
+            ShellState.Text = "The debugger rejected that setting. Check the path, lines and selected adapter.";
+            if (shell != null && shell.Dap)
+                DebugPanel.ShowSnapshot(shell, $"{pairedEndpoint}\n{shellSession}");
+
+            return;
+        }
+
         uncertain = true;
         ShellState.Text = error is GaiaApiException { StatusCode: HttpStatusCode.Conflict }
             ? "The shell is busy or expired. Reconnect to check its state."
@@ -195,6 +258,8 @@ public sealed partial class Workbench
         shellTimer.Stop();
         shell = null;
         shellSession = null;
+        DebuggerToggle.IsChecked = false;
+        DebugPanel.Reset();
         uncertain = false;
         Output.Text = ShellState.Text = Command.Text = "";
     }

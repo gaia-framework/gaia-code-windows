@@ -51,7 +51,11 @@ public sealed partial class WorkbenchViewModel : ObservableObject
 
     private static CodeSession SummaryOnly(CodeSession session) => session with
     {
-        Review = null, Comments = null, Message = null, History = null, QueuedPrompt = null
+        Review = null,
+        Comments = null,
+        Message = null,
+        History = null,
+        QueuedPrompt = null
     };
 }
 
@@ -69,9 +73,8 @@ public sealed class ConversationViewModel
         Context = session == null ? "" :
             $"{session.Repository}  /  {session.Branch}   ·   {session.Host}   ·   {session.Model}   ·   {session.StateLabel}";
         Queued = session?.QueuedPrompt == null ? "" : $"Queued · {session.QueuedModel ?? session.Model}\n{session.QueuedPrompt}";
-        Results = session?.Review?.Checks is { Length: > 0 } results
-            ? string.Join("\n\n", results.OfType<CodeCheck>().Select(check => $"{check.Name} · {check.Status}\n{check.Output}"))
-            : "No checks reported.";
+        Checks = new(session?.Review);
+        Results = Checks.Output;
         Discussion = string.Join("\n\n", (session?.Comments ?? []).OfType<CodeComment>()
             .Select(comment => $"{comment.Path} {comment.Line}\n{comment.Body}".Trim()));
     }
@@ -83,5 +86,6 @@ public sealed class ConversationViewModel
     public string Context { get; }
     public string Queued { get; }
     public string Results { get; }
+    public ReviewChecks Checks { get; }
     public string Discussion { get; }
 }

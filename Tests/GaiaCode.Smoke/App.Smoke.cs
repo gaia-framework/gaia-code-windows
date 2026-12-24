@@ -10,7 +10,35 @@ public partial class App
         try
         {
             await target.VerifyReviewAsync();
-            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_LINKED") == "1")
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_CHECKS") == "1")
+            {
+                var status = new Workbench();
+                try
+                {
+                    await status.VerifyCheckStatesAsync();
+                    File.WriteAllText(path, "PASS offline WinUI passed, failed, incomplete, no results, output navigation and Run checks");
+                }
+                finally { status.Close(); }
+            }
+            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_WORKSPACE") == "1")
+            {
+                var workspace = new Workbench();
+                try
+                {
+                    if (Environment.GetEnvironmentVariable("GAIA_SMOKE_PAIR") is { Length: > 0 } pair)
+                    {
+                        await workspace.VerifyManagedReadAsync(pair).WaitAsync(TimeSpan.FromSeconds(28));
+                        File.WriteAllText(path, "PASS WinUI managed read-only pairing, matching revision range, merge conflict and extension catalog");
+                    }
+                    else
+                    {
+                        await workspace.VerifyToolsAsync().WaitAsync(TimeSpan.FromSeconds(28));
+                        File.WriteAllText(path, "PASS WinUI isolated HTTP fixture, range, merge, extension evidence, cumulative rebase choices, explicit apply, per-turn consent, DAP steps, conditional breakpoints, watches, thread, frame, restart and shell close");
+                    }
+                }
+                finally { workspace.Close(); }
+            }
+            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_LINKED") == "1")
             {
                 var linked = new Workbench();
                 try

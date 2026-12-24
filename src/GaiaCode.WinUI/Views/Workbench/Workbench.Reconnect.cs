@@ -17,7 +17,7 @@ public sealed partial class Workbench
     // Never persist source, tokens or prompts. Only release a draft after the same
     // server has authorized this exact private session on a fresh pairing.
     private sealed record Resume(string Endpoint, string Id, string? Target, string Prompt, string? Model,
-        string Comment, string? Revision, CodeFile? File, string? Source);
+        string Comment, string? Revision, CodeFile? File, string? Source, CodeMergePreview? Merge);
     private Resume? resume;
 
     private async void RenewClick(object sender, RoutedEventArgs args)
@@ -34,7 +34,7 @@ public sealed partial class Workbench
         if (resume == null && detail != null)
             resume = new(pairedEndpoint, detail.Id, detail.TargetId, Prompt.Text,
                 ModelPicker.SelectedItem as string, Comment.Text, detail.Review?.Revision,
-                dirty ? opened : null, dirty ? Source.Text : null);
+                dirty ? opened : null, dirty ? Source.Text : null, dirty ? mergeDraft : null);
         Workspace.Visibility = Visibility.Collapsed;
         ClearShell();
         await DisconnectAsync();
@@ -63,6 +63,7 @@ public sealed partial class Workbench
         {
             if (opened?.Revision == prior.File.Revision && opened.Content == prior.File.Content)
             {
+                mergeDraft = prior.Merge;
                 Source.Text = prior.Source;
                 MeasureEdit();
                 return;
@@ -73,8 +74,14 @@ public sealed partial class Workbench
         {
             XamlRoot = Frame.XamlRoot,
             Title = "File changed while disconnected",
-            Content = new TextBox { Header = "Copy your unsaved edits before closing", Text = prior.Source,
-                IsReadOnly = true, AcceptsReturn = true, MaxHeight = 320 },
+            Content = new TextBox
+            {
+                Header = "Copy your unsaved edits before closing",
+                Text = prior.Source,
+                IsReadOnly = true,
+                AcceptsReturn = true,
+                MaxHeight = 320
+            },
             CloseButtonText = "Close"
         }.ShowAsync();
     }

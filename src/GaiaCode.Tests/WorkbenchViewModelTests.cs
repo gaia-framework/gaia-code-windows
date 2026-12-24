@@ -38,6 +38,50 @@ public sealed class WorkbenchViewModelTests
     }
 
     [Fact]
+    public void MissingResultsOnNewRevisionDoNotRetainThePreviousFailure()
+    {
+        var model = new WorkbenchViewModel();
+        model.Accept(Session with { Review = new("old", "", false, [new("unit", "failed", "old failure")]) });
+        Assert.Equal("Checks failed", model.Conversation.Checks.Heading);
+        model.Accept(Session with { Version = 6, Review = new("latest", "", false, []) });
+        var checks = model.Conversation.Checks;
+        Assert.Equal("No test results", checks.Heading);
+        Assert.Equal("Revision latest", checks.Detail);
+        Assert.Contains("Run checks", checks.Guidance(true, false));
+        Assert.DoesNotContain("Run checks", checks.Guidance(false, false));
+        Assert.False(checks.HasOutput);
+        Assert.Empty(model.Conversation.Results);
+        Assert.Equal(CheckOutcome.Missing, new ReviewChecks(null).Outcome);
+    }
+
+    [Fact]
+    public void MixedResultsPrioritizeFailuresAndKeepUnknownSeparate()
+    {
+        var checks = new ReviewChecks(new("abc", "", false, [new("unit", "passed", "ok"),
+            new("lint", "unknown", ""), new("build", "failed", "compiler error")]));
+        Assert.Equal(CheckOutcome.Failed, checks.Outcome);
+        Assert.Equal("Revision abc · 1 failed · 1 incomplete · 1 passed", checks.Detail);
+        Assert.StartsWith("build · failed\ncompiler error", checks.Output);
+        Assert.Contains("lint · incomplete\nNo output was saved.", checks.Output);
+        Assert.True(checks.HasOutput);
+        Assert.Contains("Rerun checks", checks.Guidance(true, false));
+    }
+
+    [Fact]
+    public void UnknownIsIncompleteAndPartialDiffDoesNotInventATestFailure()
+    {
+        var pending = new ReviewChecks(new("abc", "", false, [new("build", "unknown", null)]));
+        Assert.Equal("Checks incomplete", pending.Heading);
+        Assert.False(pending.HasOutput);
+        Assert.Contains("no final result", pending.Guidance(true, false));
+        var partial = new ReviewChecks(Session.Review! with { Truncated = true });
+        Assert.Equal("Checks passed", partial.Heading);
+        Assert.Contains("diff is incomplete", partial.Guidance(true, false));
+        Assert.Contains("saved review", partial.Guidance(true, true));
+        Assert.DoesNotContain("passed", partial.Guidance(true, true));
+    }
+
+    [Fact]
     public void DelayedSessionCannotReplaceNewerDetailOrIndex()
     {
         var model = new WorkbenchViewModel();

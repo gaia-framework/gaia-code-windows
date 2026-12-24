@@ -13,6 +13,7 @@ public sealed partial class Workbench
     private bool paneOpen = true;
     private bool expanded;
     private bool folded;
+    private bool rangeOffered;
     private bool sidePending;
     private long sideRequest;
 
@@ -41,6 +42,42 @@ public sealed partial class Workbench
         paneOpen = true;
         LayoutPanes();
         UpdateTerminal();
+    }
+
+    private void OpenCheckOutput(object sender, RoutedEventArgs args)
+    {
+        if (busy || dirty || detail == null) return;
+        paneOpen = true;
+        View.SelectedItem = ChecksTab;
+        DisplayPanel();
+        LayoutPanes();
+        Checks.ChangeView(null, 0, null, true);
+        Checks.Focus(FocusState.Programmatic);
+    }
+
+    private void UpdateReviewChecks()
+    {
+        if (CheckCard == null || RunFromChecks == null) return;
+        var status = ViewModel.Conversation.Checks;
+        bool ready = detail?.State == "review";
+        bool canRun = access?.Allows(detail, "rerun") == true;
+        bool missing = status.Outcome == CheckOutcome.Missing;
+        CheckCard.Visibility = Show(ready);
+        CheckFailure.Visibility = Show(status.Outcome == CheckOutcome.Failed);
+        CheckSuccess.Visibility = Show(status.Outcome == CheckOutcome.Passed && !stale);
+        CheckUnfinished.Visibility = Show(status.Outcome == CheckOutcome.Incomplete);
+        CheckMissing.Visibility = Show(missing || stale && status.Outcome == CheckOutcome.Passed);
+        CheckHeading.Text = OutputHeading.Text = stale ? $"Last review · {status.Heading}" : status.Heading;
+        CheckAdvice.Text = OutputAdvice.Text = ready ? status.Guidance(canRun, stale)
+            : detail?.InProgress == true ? "Wait for the current task to finish. Any results below are from the previous review."
+            : "Open a task ready for review to run checks.";
+        ViewOutput.Visibility = Show(!missing);
+        ViewOutput.Content = status.HasOutput ? "View check output" : "View check details";
+        ViewOutput.IsEnabled = !busy && !dirty;
+        RunFromChecks.Visibility = Show(canRun);
+        RunFromChecks.IsEnabled = !dirty && !busy && !requiresRefresh;
+        RunFromChecks.Content = missing ? "Run checks" : "Rerun checks";
+        Rerun.Content = RunFromChecks.Content;
     }
 
     private void ExpandPane(object sender, RoutedEventArgs args)
@@ -80,6 +117,10 @@ public sealed partial class Workbench
 
     private void ResetReview(CodeSession? live)
     {
+        RangeBar.Visibility = Visibility.Collapsed;
+        RangeFrom.ItemsSource = RangeTo.ItemsSource = null;
+        rangeOffered = OffersRange;
+        Scope.ItemsSource = rangeOffered ? ReviewModel.Scopes.Append(new ReviewScope("range", "Revision range")).ToArray() : ReviewModel.Scopes;
         Scope.Visibility = Show(access?.ReviewScopes == true && live is { State: "review" });
         Scope.SelectedIndex = 0;
         ApplyReview(live?.Review, "branch");
@@ -121,6 +162,17 @@ public sealed partial class Workbench
     private async Task ReadScopeAsync(string key)
     {
         if (connection == null || detail?.State != "review" || access?.ReviewScopes != true) return;
+        RangeBar.Visibility = Show(key == "range" && OffersRange);
+        if (key == "range")
+        {
+            if (!OffersRange) return;
+            var revisions = SavedRevision.For(detail);
+            RangeFrom.ItemsSource = RangeTo.ItemsSource = revisions;
+            RangeFrom.SelectedIndex = 0;
+            RangeTo.SelectedIndex = revisions.Length - 1;
+            await ReadRangeAsync();
+            return;
+        }
         ApplyReview(null, key, "Loading changes…");
         try
         {

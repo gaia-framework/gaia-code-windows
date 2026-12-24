@@ -19,7 +19,7 @@
                 <Expander Header="{x:Bind FileHeading}" Visibility="{x:Bind HasFiles}" HorizontalAlignment="Stretch">
                     <TextBlock Text="{x:Bind Files}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontFamily="Consolas"/>
                 </Expander>
-                <TextBlock Text="No saved checks" Visibility="{x:Bind NoChecks}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <TextBlock Text="{x:Bind CheckSummary}" Visibility="{x:Bind ShowReview}" Style="{StaticResource BodyStrongTextBlockStyle}"/>
                 <ItemsControl ItemsSource="{x:Bind Checks}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:LinkedCheck">

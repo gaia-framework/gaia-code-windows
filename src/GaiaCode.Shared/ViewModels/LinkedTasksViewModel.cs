@@ -203,8 +203,14 @@ public sealed partial class LinkedTasksViewModel : ObservableObject
     {
         if (Busy || Expired) throw new InvalidOperationException("This comparison is unavailable.");
         Busy = true;
-        try { await operation(); }
-        finally { Busy = false; }
+        try
+        {
+            await operation();
+        }
+        finally
+        {
+            Busy = false;
+        }
     }
 
     private async Task DispatchAsync(int index, LinkedOperation request, CancellationToken token)

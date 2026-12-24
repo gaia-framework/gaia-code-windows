@@ -49,6 +49,7 @@
             <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Controls" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
             <RemoveFolder Id="RemoveControls" On="uninstall"/>
             <File Id="Changes" Source="$(var.CodeDirectory)\Controls\ChangesView.xbf"/>
+            <File Id="DebuggerView" Source="$(var.CodeDirectory)\Controls\DebuggerView.xbf"/>
             <File Id="Repository" Source="$(var.CodeDirectory)\Controls\RepositoryAccess.xbf"/>
             <File Id="LinkedTasks" Source="$(var.CodeDirectory)\Controls\LinkedTasksView.xbf"/>
           </Component>

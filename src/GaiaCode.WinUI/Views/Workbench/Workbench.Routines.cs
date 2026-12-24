@@ -13,7 +13,8 @@ public sealed partial class Workbench
         Title = title,
         Content = new ScrollViewer
         {
-            Content = content, Padding = new Thickness(0, 0, 12, 0),
+            Content = content,
+            Padding = new Thickness(0, 0, 12, 0),
             MaxHeight = Math.Clamp(Frame.ActualHeight - 210, 130, 500)
         },
         XamlRoot = Frame.XamlRoot,
@@ -30,7 +31,7 @@ public sealed partial class Workbench
             if (closed || detail != selected) return;
             var list = new StackPanel { Spacing = 10 };
             void Add(string text) => list.Children.Add(new TextBlock
-                { Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+            { Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
             Add($"Pushed commit\n{result.Sha}");
             if (result.Truncated) Add("Only part of the check list is available.");
             if (result.Checks.Length == 0) Add("No checks reported for this commit.");
@@ -52,8 +53,13 @@ public sealed partial class Workbench
                 return;
             }
             var content = new StackPanel { Spacing = 12, Margin = new Thickness(4) };
-            var picker = new ComboBox { Header = "Approved routine", ItemsSource = available,
-                DisplayMemberPath = nameof(CodeRoutine.Name), HorizontalAlignment = HorizontalAlignment.Stretch };
+            var picker = new ComboBox
+            {
+                Header = "Approved routine",
+                ItemsSource = available,
+                DisplayMemberPath = nameof(CodeRoutine.Name),
+                HorizontalAlignment = HorizontalAlignment.Stretch
+            };
             var info = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
             var dialog = ReadDialog("Routines", content);
             CodeRoutineRun? picked = null;
@@ -66,10 +72,17 @@ public sealed partial class Workbench
                 foreach (var run in history)
                 {
                     var description = new StackPanel { Spacing = 2 };
-                    description.Children.Add(new TextBlock { Text = run.Heading,
-                        TextWrapping = TextWrapping.Wrap });
-                    description.Children.Add(new TextBlock { Text = run.CheckSummary,
-                        Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"], TextWrapping = TextWrapping.Wrap });
+                    description.Children.Add(new TextBlock
+                    {
+                        Text = run.Heading,
+                        TextWrapping = TextWrapping.Wrap
+                    });
+                    description.Children.Add(new TextBlock
+                    {
+                        Text = run.CheckSummary,
+                        Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+                        TextWrapping = TextWrapping.Wrap
+                    });
                     var runPanel = new Grid { ColumnSpacing = 12 };
                     runPanel.ColumnDefinitions.Add(new ColumnDefinition());
                     runPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -97,6 +110,7 @@ public sealed partial class Workbench
             {
                 if (picker.SelectedItem is not CodeRoutine item) return;
                 info.Text = item.Describe(approved);
+                dialog.IsPrimaryButtonEnabled = item.CanRunNow;
                 ShowRuns(item);
             };
             picker.SelectedIndex = 0;
@@ -118,7 +132,7 @@ public sealed partial class Workbench
                 if (picked.Id != detail?.Id && await MayLeaveAsync()) await OpenAsync(picked.Id);
                 return;
             }
-            if (choice != ContentDialogResult.Primary || picker.SelectedItem is not CodeRoutine item ||
+            if (choice != ContentDialogResult.Primary || picker.SelectedItem is not CodeRoutine { CanRunNow: true } item ||
                 !await MayLeaveAsync()) return;
 
             var id = lastRoutine is { } last && last.Id == item.Id && last.Revision == item.Revision

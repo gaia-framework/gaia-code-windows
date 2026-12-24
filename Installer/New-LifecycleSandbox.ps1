@@ -46,6 +46,7 @@ $readOnly = [Security.SecurityElement]::Escape($inputDir)
 $output = [Security.SecurityElement]::Escape($results)
 @"
 <Configuration>
+  <VGpu>Disable</VGpu>
   <Networking>Disable</Networking>
   <ClipboardRedirection>Disable</ClipboardRedirection>
   <MappedFolders>

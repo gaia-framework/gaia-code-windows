@@ -148,13 +148,32 @@
                             <Button x:Name="InspectRetained" Visibility="Collapsed" Content="Inspect retained changes" Click="InspectRetainedClick"/>
                             <Button x:Name="Recover" Visibility="Collapsed" Content="Verify retained checkout…" Click="RecoverClick"/>
                             <TextBlock x:Name="Summary" Text="{x:Bind ViewModel.Conversation.Summary, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="15" LineHeight="23"/>
+                            <StackPanel x:Name="DebugEvidence" Visibility="Collapsed" Spacing="10"/>
                             <Button x:Name="ShowReview" Click="OpenPane" HorizontalContentAlignment="Left" HorizontalAlignment="Stretch" Padding="14,10" />
+                            <Border x:Name="CheckCard" Visibility="Collapsed" Padding="12" CornerRadius="8"
+                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                                <StackPanel Spacing="5">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                        <FontIcon x:Name="CheckSuccess" Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
+                                        <FontIcon x:Name="CheckFailure" Glyph="&#xEA39;" FontSize="14" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                                        <FontIcon x:Name="CheckUnfinished" Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                                        <FontIcon x:Name="CheckMissing" Glyph="&#xE946;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                        <TextBlock Grid.Column="1" x:Name="CheckHeading" TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" AutomationProperties.LiveSetting="Polite"/>
+                                    </Grid>
+                                    <TextBlock Text="{x:Bind ViewModel.Conversation.Checks.Detail, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <TextBlock x:Name="CheckAdvice" TextWrapping="Wrap"/>
+                                    <Button x:Name="ViewOutput" Content="View check output" Click="OpenCheckOutput" HorizontalAlignment="Left"/>
+                                </StackPanel>
+                            </Border>
                             <StackPanel Spacing="6" Orientation="Horizontal">
                                 <Button x:Name="Rerun" Content="Rerun checks" Click="RunChecks"/>
                                 <Button x:Name="Commit" Content="Commit…" Click="CommitClick"/>
                                 <Button x:Name="Push" Content="Push…" Click="PushClick"/>
                             </StackPanel>
                             <Button x:Name="HostedChecks" Visibility="Collapsed" Content="View GitHub checks" Click="HostedChecksClick" ToolTipService.ToolTip="Read hosted CI for the pushed commit"/>
+                            <Button x:Name="RebaseBranch" Visibility="Collapsed" Content="Preview rebase" Click="RebaseClick"
+                                    ToolTipService.ToolTip="Review unpublished commits against the latest source branch"/>
                             <TextBlock x:Name="Discussion" Text="{x:Bind ViewModel.Conversation.Discussion, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" x:Name="CommentForm">
                                 <TextBox x:Name="Comment" TextChanged="DraftChanged" AutomationProperties.Name="Review comment" PlaceholderText="Comment on this revision…" TextWrapping="Wrap" AcceptsReturn="True" MaxHeight="110"/>
@@ -163,12 +182,19 @@
                         </StackPanel>
                     </ScrollViewer>
                     <Border x:Name="Composer" Grid.Row="2" CornerRadius="14" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" MaxWidth="750" Padding="10">
-                        <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto" RowSpacing="6" ColumnSpacing="6">
+                        <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto,Auto" RowSpacing="6" ColumnSpacing="6">
                             <TextBox x:Name="Prompt" TextChanged="DraftChanged" Grid.ColumnSpan="3" Background="Transparent" BorderThickness="0" PlaceholderText="Describe a task…" AutomationProperties.Name="Task" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="130"/>
                             <ComboBox x:Name="ModelPicker" Grid.Row="1" AutomationProperties.Name="Model for the next message" PlaceholderText="Current model" HorizontalAlignment="Left" MinWidth="140" MaxWidth="280" Visibility="Collapsed" SelectionChanged="ModelSelected"/>
                             <TextBlock x:Name="ModelName" Grid.Row="1" Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             <Button Grid.Column="1" Grid.Row="1" x:Name="Send" IsEnabled="False" Style="{StaticResource AccentButtonStyle}" Click="Submit"/>
                             <Button Grid.Column="2" Grid.Row="1" x:Name="Stop" Content="Stop" AutomationProperties.Name="Stop task" Click="StopTask"/>
+                            <CheckBox x:Name="AgentDebug" Grid.ColumnSpan="3" Grid.Row="2" Visibility="Collapsed">
+                                <StackPanel>
+                                    <TextBlock Text="Allow isolated debugging for this turn" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Share variables and screenshots with the model." TextWrapping="Wrap"
+                                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                            </CheckBox>
                         </Grid>
                     </Border>
                 </Grid>
@@ -176,7 +202,7 @@
                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="3">
                         <SelectorBar x:Name="View" AutomationProperties.Name="Workspace section" SelectionChanged="ChooseView">
                             <SelectorBarItem Text="Review" IsSelected="True"/>
-                            <SelectorBarItem Text="Checks"/>
+                            <SelectorBarItem x:Name="ChecksTab" Text="Checks"/>
                             <SelectorBarItem x:Name="FilesTab" Text="Files" Visibility="Collapsed"/>
                             <SelectorBarItem x:Name="TerminalTab" Text="Terminal" Visibility="Collapsed"/>
                             <SelectorBarItem x:Name="SideTab" Text="Ask" Visibility="Collapsed"/>
@@ -188,13 +214,18 @@
                             <FontIcon Glyph="&#xE711;" FontSize="14"/>
                         </Button>
                     </Grid>
-                    <Grid x:Name="Review" Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="10">
+                    <Grid x:Name="Review" Grid.Row="1" RowDefinitions="Auto,Auto,*" RowSpacing="6">
                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                             <ComboBox x:Name="Scope" DisplayMemberPath="Label" AutomationProperties.Name="Review scope" SelectionChanged="ScopeChanged"/>
                             <TextBlock x:Name="Changes" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             <Button x:Name="Fold" Click="FoldFiles" Grid.Column="2" Content="Collapse all" Style="{StaticResource SubtleButtonStyle}"/>
                         </Grid>
-                        <controls:ChangesView Grid.Row="1" x:Name="Patch"/>
+                        <Grid Grid.Row="1" x:Name="RangeBar" ColumnDefinitions="*,*,Auto" ColumnSpacing="8" Visibility="Collapsed">
+                            <ComboBox x:Name="RangeFrom" Header="From" HorizontalAlignment="Stretch" SelectionChanged="RangeChanged" DisplayMemberPath="Caption"/>
+                            <ComboBox Grid.Column="1" x:Name="RangeTo" Header="To" HorizontalAlignment="Stretch" SelectionChanged="RangeChanged" DisplayMemberPath="Caption"/>
+                            <Button Grid.Column="2" x:Name="CompareRange" VerticalAlignment="Bottom" Click="CompareSaved" Content="Compare" Style="{StaticResource AccentButtonStyle}"/>
+                        </Grid>
+                        <controls:ChangesView Grid.Row="2" x:Name="Patch"/>
                     </Grid>
                     <Grid x:Name="SidePane" Grid.Row="1" RowDefinitions="Auto,*,Auto" RowSpacing="10" Visibility="Collapsed">
                         <TextBlock Text="Ask about this workspace without changing files." TextWrapping="Wrap"/>
@@ -205,7 +236,13 @@
                         </Grid>
                     </Grid>
                     <ScrollViewer x:Name="Checks" Grid.Row="1" Visibility="Collapsed">
-                        <TextBlock x:Name="Results" Text="{x:Bind ViewModel.Conversation.Results, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontFamily="Consolas" Padding="12"/>
+                        <StackPanel Spacing="10" Padding="12">
+                            <TextBlock x:Name="OutputHeading" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{x:Bind ViewModel.Conversation.Checks.Detail, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <TextBlock x:Name="OutputAdvice" TextWrapping="Wrap"/>
+                            <Button x:Name="RunFromChecks" Content="Run checks" Click="RunChecks" Visibility="Collapsed"/>
+                            <TextBlock x:Name="Results" Text="{x:Bind ViewModel.Conversation.Results, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontFamily="Consolas"/>
+                        </StackPanel>
                     </ScrollViewer>
                     <Grid x:Name="Editor" Grid.Row="1" Visibility="Collapsed" RowDefinitions="Auto,*,Auto" RowSpacing="8">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
@@ -256,28 +293,38 @@
                                      IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" AutomationProperties.Name="File contents" TextChanged="Edited"/>
                             </Grid>
                         </SplitView>
-                        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
                             <TextBlock x:Name="FileStatus" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                            <Button x:Name="Discard" Grid.Column="1" Content="Discard…" Click="Revert"/>
-                            <Button x:Name="Save" Grid.Column="2" Content="Save" Click="SaveFile" Style="{StaticResource AccentButtonStyle}"/>
+                            <Button x:Name="Merge" Grid.Column="1" Content="Merge…" Click="PreviewMerge" Visibility="Collapsed" ToolTipService.ToolTip="Compare with the configured source branch"/>
+                            <Button x:Name="Discard" Grid.Column="2" Content="Discard…" Click="Revert"/>
+                            <Button x:Name="Save" Grid.Column="3" Content="Save" Click="SaveFile" Style="{StaticResource AccentButtonStyle}"/>
                         </Grid>
                     </Grid>
                     <Grid x:Name="Terminal" Grid.Row="1" Visibility="Collapsed" RowDefinitions="Auto,*,Auto" RowSpacing="8">
                         <StackPanel Spacing="8">
-                            <TextBlock x:Name="TerminalHint" Text="Runs once in an isolated workspace. No network. Output is limited and the command stops after 30 seconds." TextWrapping="Wrap"/>
-                            <StackPanel x:Name="ShellActions" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
-                                <Button x:Name="OpenShell" Click="OpenConsole" Content="Open shell"/>
-                                <Button x:Name="Interrupt" Click="BreakConsole" Content="Interrupt" ToolTipService.ToolTip="Interrupt (Ctrl+C)"/>
-                                <Button x:Name="EndShell" Click="CloseConsole" Content="End shell"/>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <TextBlock x:Name="TerminalHint" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <Button Grid.Column="1" x:Name="WorkspaceExtensions" Click="ChooseExtension" Content="Extensions" Visibility="Collapsed" ToolTipService.ToolTip="Review approved workspace extensions"/>
+                            </Grid>
+                            <StackPanel x:Name="ShellActions" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" SizeChanged="FitShellActions">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="OpenShell" Click="OpenConsole" Content="Open shell"/>
+                                    <Button x:Name="Interrupt" Click="BreakConsole" Content="Interrupt" ToolTipService.ToolTip="Interrupt (Ctrl+C)"/>
+                                </StackPanel>
+                                <StackPanel x:Name="ShellSessionActions" Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="EndShell" Click="CloseConsole" Content="End shell"/>
+                                    <ToggleButton x:Name="DebuggerToggle" Content="Debugger" Visibility="Collapsed" Click="ToggleDebugger"/>
+                                </StackPanel>
                             </StackPanel>
                             <TextBlock x:Name="ShellState" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                         </StackPanel>
-                        <Border Grid.Row="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6">
+                        <controls:DebuggerView Grid.Row="1" Grid.RowSpan="2" x:Name="DebugPanel" Visibility="Collapsed"/>
+                        <Border x:Name="ShellTranscript" Grid.Row="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6">
                             <ScrollViewer x:Name="Transcript">
                                 <TextBlock Padding="12" x:Name="Output" TextWrapping="Wrap" FontFamily="Consolas" IsTextSelectionEnabled="True" AutomationProperties.Name="Terminal output"/>
                             </ScrollViewer>
                         </Border>
-                        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Grid Grid.Row="2" x:Name="ShellInput" ColumnDefinitions="*,Auto" ColumnSpacing="8">
                             <TextBox x:Name="Command" FontFamily="Consolas" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" KeyDown="OnCommandKey" PlaceholderText="Enter a command" AutomationProperties.Name="Isolated command"/>
                             <Button x:Name="Execute" Grid.Column="1" Content="Run…" Click="ExecuteCommand" />
                         </Grid>
