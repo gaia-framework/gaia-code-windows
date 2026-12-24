@@ -88,7 +88,7 @@ The following tools appear for paired, interactive managed reviews when the serv
 5. For Chromium, capture the current frame. Continue execution to enable clicks, then select a point in the preview. The client translates it to the isolated browser viewport. All controls depend on advertised capabilities.
 6. **Stop** ends the program. Ending the lease discards the isolated snapshot. Reconnect to inspect state after a lost response. The app never resends an uncertain debugger operation.
 
-Eligible tasks separately offer **Allow isolated debugging for this turn**. This shares runtime values and browser screenshots with the model. It starts off, cannot be queued and clears when a new task or version is received. Browser evidence returned by the server appears beneath the summary with its revision.
+Eligible tasks separately offer **Allow isolated debugging for this turn**. This shares variables, output and page text with the model. It starts off, cannot be queued and clears when a new task or version is received. Browser evidence returned by the server appears beneath the summary with its revision.
 
 ## Linked tasks
 

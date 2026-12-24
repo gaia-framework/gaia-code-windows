@@ -191,7 +191,7 @@
                             <CheckBox x:Name="AgentDebug" Grid.ColumnSpan="3" Grid.Row="2" Visibility="Collapsed">
                                 <StackPanel>
                                     <TextBlock Text="Allow isolated debugging for this turn" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Share variables and screenshots with the model." TextWrapping="Wrap"
+                                    <TextBlock Text="Share variables, output and page text with the model." TextWrapping="Wrap"
                                                Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                 </StackPanel>
                             </CheckBox>
