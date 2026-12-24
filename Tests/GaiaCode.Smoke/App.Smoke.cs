@@ -10,7 +10,20 @@ public partial class App
         try
         {
             await target.VerifyReviewAsync();
-            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_CHECKS") == "1")
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_WINUI") == "1")
+            {
+                var window = new WindowsDebugger();
+                try
+                {
+                    await window.VerifyNativeDebugAsync().WaitAsync(TimeSpan.FromSeconds(95));
+                    File.WriteAllText(path, "PASS WinUI native launch, attach, approvals, breakpoint, locals, step and detach");
+                }
+                finally
+                {
+                    window.Close();
+                }
+            }
+            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_CHECKS") == "1")
             {
                 var status = new Workbench();
                 try

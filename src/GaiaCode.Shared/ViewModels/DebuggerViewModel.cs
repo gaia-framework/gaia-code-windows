@@ -22,6 +22,8 @@ public sealed partial class DebuggerViewModel : ObservableObject
 
     public string BreakpointPath { get; set; } = "";
 
+    public string InitialFile { get; set; } = "";
+
     public string Conditions { get; set; } = "";
 
     public string Expression { get; set; } = "";
@@ -60,7 +62,7 @@ public sealed partial class DebuggerViewModel : ObservableObject
             var frame = Paused
                 ? Snapshot.Frames.FirstOrDefault(f => f.Id == Snapshot.FrameId) ?? Snapshot.Frames.FirstOrDefault()
                 : null;
-            var line = Paused ? frame?.Line ?? Snapshot.Line : null;
+            var line = Paused ? (frame?.Line > 0 ? frame.Line : Snapshot.Line) : null;
             var path = string.IsNullOrEmpty(frame?.Path) ? Snapshot.Path : frame.Path;
             var position = line > 0 ? $"  ·  Line {line}" : "";
             var reason = string.IsNullOrWhiteSpace(Snapshot.Reason) ? "" : $"  ·  {Snapshot.Reason}";
@@ -107,6 +109,7 @@ public sealed partial class DebuggerViewModel : ObservableObject
             Mode = saved.Mode;
             Script = saved.Path;
             Lines = saved.Lines;
+            InitialFile = saved.BreakpointPath ?? "";
         }
 
         if (Adapter == null)
@@ -140,23 +143,51 @@ public sealed partial class DebuggerViewModel : ObservableObject
 
     public void Update(CodeDebugSnapshot? latest)
     {
-        bool sync = latest != null && (Snapshot == null || latest.Runtime != Snapshot.Runtime ||
-            latest.Path != Snapshot.Path || (BreakpointPath == latest.Path &&
-            !latest.Breakpoints.SequenceEqual(Snapshot.Breakpoints)));
+        var previous = Snapshot;
         Snapshot = latest;
+        if (latest == null)
+            return;
 
-        if (sync)
+        bool launch = previous == null || latest.Runtime != previous.Runtime || latest.Path != previous.Path ||
+            !previous.Active && latest.Active;
+        if (launch)
         {
-            Runtime = latest!.Runtime;
+            Runtime = latest.Runtime;
             Script = latest.Path;
-            LoadBreakpoints(latest.Path);
+            string path = string.IsNullOrWhiteSpace(InitialFile) ? latest.Path : InitialFile.Trim();
+            if (Advanced && InitialFile.Length == 0 && latest.Points is { Length: > 0 })
+                path = latest.Points[0].Path;
+
+            LoadBreakpoints(path);
+            return;
+        }
+
+        if (!latest.Active)
+        {
+            // Keep the path associated with the lines still visible when starting another run.
+            if (previous!.Active && Advanced)
+                InitialFile = BreakpointPath == latest.Path ? "" : BreakpointPath;
+
+            return;
+        }
+
+        // A polling update for a different file must not replace the user's pending edits.
+        if (latest.Points != null)
+        {
+            var before = previous!.Points?.Where(p => p.Path == BreakpointPath) ?? [];
+            if (!before.SequenceEqual(latest.Points.Where(p => p.Path == BreakpointPath)))
+                LoadBreakpoints(BreakpointPath);
+        }
+        else if (BreakpointPath == latest.Path && !latest.Breakpoints.SequenceEqual(previous!.Breakpoints))
+        {
+            LoadBreakpoints(BreakpointPath);
         }
     }
 
     public void Reset()
     {
         Advanced = false;
-        BreakpointPath = Conditions = Expression = "";
+        BreakpointPath = InitialFile = Conditions = Expression = "";
         Mode = "run";
         Snapshot = null;
         Runtime = "node";
@@ -168,14 +199,16 @@ public sealed partial class DebuggerViewModel : ObservableObject
     {
         var lines = ParseLines(Lines);
         var conditions = string.IsNullOrWhiteSpace(Conditions) ? null : Conditions.Split(';', StringSplitOptions.TrimEntries);
+        string? first = Advanced && lines is { Length: > 0 } && !string.IsNullOrWhiteSpace(InitialFile)
+            ? InitialFile.Trim() : null;
         bool validConditions = conditions == null || (Offers("conditional") && conditions.Length == lines?.Length &&
             conditions.All(CodeDebugRequest.ValidCondition));
 
         return action switch
         {
             "start" when !Active && lines != null && validConditions && Adapter?.Supports(Script) == true &&
-                Adapter.Modes.Contains(Mode)
-                => new(action, Runtime, Script, lines) { Mode = Advanced ? Mode : null, Conditions = conditions },
+                Adapter.Modes.Contains(Mode) && (first == null || CodeDebugRequest.ValidPath(first))
+                => new(action, Runtime, Script, lines) { Mode = Advanced ? Mode : null, Conditions = conditions, BreakpointPath = first },
             "breakpoints" when (Paused || Running) && lines != null && validConditions &&
                 (!Advanced || CodeDebugRequest.ValidPath(BreakpointPath))
                 => new(action, Path: Advanced ? BreakpointPath : null, Lines: lines) { Conditions = conditions },
@@ -191,4 +224,4 @@ public sealed partial class DebuggerViewModel : ObservableObject
     }
 }
 
-public sealed record DebugLaunch(string Runtime, string Path, string Mode, string Lines);
+public sealed record DebugLaunch(string Runtime, string Path, string Mode, string Lines, string? BreakpointPath = null);

@@ -34,8 +34,10 @@ public sealed class GrantTests
             using (File.Create(executable)) { }
             var request = Sample with
             {
-                Executable = executable, Config = Path.Combine(root.FullName, "config.json"),
-                Repository = repo.FullName, Worktrees = trees.FullName
+                Executable = executable,
+                Config = Path.Combine(root.FullName, "config.json"),
+                Repository = repo.FullName,
+                Worktrees = trees.FullName
             };
             Assert.Null(request.Validate());
             Assert.NotNull((request with { Config = Path.Combine(repo.FullName, "secret.json") }).Validate());

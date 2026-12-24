@@ -227,8 +227,12 @@ public sealed partial class LinkedTasksView : UserControl
     {
         var confirm = new ContentDialog
         {
-            XamlRoot = XamlRoot, Title = title, Content = message, DefaultButton = ContentDialogButton.Close,
-            PrimaryButtonText = "Discard", CloseButtonText = "Keep reviewing"
+            XamlRoot = XamlRoot,
+            Title = title,
+            Content = message,
+            DefaultButton = ContentDialogButton.Close,
+            PrimaryButtonText = "Discard",
+            CloseButtonText = "Keep reviewing"
         };
         return await confirm.ShowAsync() == ContentDialogResult.Primary;
     }

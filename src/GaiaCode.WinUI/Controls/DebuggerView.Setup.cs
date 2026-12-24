@@ -63,7 +63,7 @@ public sealed partial class DebuggerView
         var temp = file + "." + Guid.NewGuid().ToString("N");
         try
         {
-            var launch = new DebugLaunch(Model.Runtime, Model.Script, Model.Mode, Model.Lines);
+            var launch = new DebugLaunch(Model.Runtime, Model.Script, Model.Mode, Model.Lines, Model.InitialFile);
             var plain = CryptographicBuffer.CreateFromByteArray(JsonSerializer.SerializeToUtf8Bytes(launch));
             var data = await new DataProtectionProvider("LOCAL=user").ProtectAsync(plain);
             CryptographicBuffer.CopyToByteArray(data, out var bytes);

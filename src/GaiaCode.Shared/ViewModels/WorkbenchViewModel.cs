@@ -52,6 +52,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject
     private static CodeSession SummaryOnly(CodeSession session) => session with
     {
         Review = null,
+        DebugEvidence = null,
         Comments = null,
         Message = null,
         History = null,

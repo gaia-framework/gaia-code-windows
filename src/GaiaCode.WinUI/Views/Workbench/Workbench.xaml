@@ -3,16 +3,19 @@
     xmlns:controls="using:GaiaCode.Controls" xmlns:vm="using:GaiaCode.ViewModels" xmlns:models="using:GaiaCode.Models"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Grid x:Name="Frame" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" RowDefinitions="Auto,Auto,*">
-        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" Padding="12,8" ColumnSpacing="8">
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" Padding="12,8" ColumnSpacing="8">
             <Button Click="ToggleSidebar" x:Name="Menu" Visibility="Collapsed" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="Toggle sessions">
                 <FontIcon Glyph="&#xE700;" FontSize="16"/>
             </Button>
             <TextBlock Grid.Column="1" Text="GAIA Code" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"/>
             <TextBlock Grid.Column="2" x:Name="ServerName" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-            <Button Grid.Column="3" Click="ShowOffline" AutomationProperties.Name="Open offline review" ToolTipService.ToolTip="Open offline review" Style="{StaticResource SubtleButtonStyle}">
+            <Button Grid.Column="3" Click="OpenDesktopDebugger" AutomationProperties.Name="Debug a Windows app" ToolTipService.ToolTip="Debug a Windows app" Style="{StaticResource SubtleButtonStyle}">
+                <FontIcon Glyph="&#xE768;" FontSize="16"/>
+            </Button>
+            <Button Grid.Column="4" Click="ShowOffline" AutomationProperties.Name="Open offline review" ToolTipService.ToolTip="Open offline review" Style="{StaticResource SubtleButtonStyle}">
                 <FontIcon Glyph="&#xE8DA;" FontSize="16"/>
             </Button>
-            <Button Grid.Column="4" x:Name="Disconnect" Visibility="Collapsed" Click="SignOut" Content="Disconnect"/>
+            <Button Grid.Column="5" x:Name="Disconnect" Visibility="Collapsed" Click="SignOut" Content="Disconnect"/>
         </Grid>
         <ProgressBar x:Name="Progress" Grid.Row="0" VerticalAlignment="Bottom" IsIndeterminate="True" Visibility="Collapsed"/>
         <StackPanel Grid.Row="1">
@@ -32,6 +35,7 @@
                 <Button x:Name="Forget" Visibility="Collapsed" Content="Forget workspace" Click="SignOut" HorizontalAlignment="Stretch"/>
                 <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Access lasts for this window or until the session expires."/>
                 <HyperlinkButton Content="Review an offline snapshot instead" Click="ShowOffline"/>
+                <HyperlinkButton Content="Debug a local Windows app" Click="OpenDesktopDebugger"/>
                 <HyperlinkButton Content="Manage local repositories" Click="ManageRepository"/>
                 <HyperlinkButton Content="Check Local Agent status" Click="InspectTray"/>
             </StackPanel>

@@ -106,6 +106,10 @@ public sealed partial class DebuggerView : UserControl
         Restart.IsEnabled = Model.Request("restart") != null;
         Steps.Visibility = Show(Model.Paused);
         Pause.Visibility = Show(Model.Running);
+        FirstFile.Visibility = Show(!Model.Active && Model.Advanced);
+        if (FirstFile.Text != Model.InitialFile)
+            FirstFile.Text = Model.InitialFile;
+
         PointPath.Visibility = Show(Model.Active && Model.Advanced);
         Conditions.Visibility = Show(Model.Offers("conditional"));
         Points.Text = string.Join("\n", (snapshot?.Points ?? []).Select(p => $"{p.Path}:{p.Line}  {p.Condition}".TrimEnd()));
@@ -167,6 +171,7 @@ public sealed partial class DebuggerView : UserControl
             return;
 
         Model.Script = Script.Text;
+        Model.InitialFile = FirstFile.Text;
         Model.Lines = Lines.Text;
         Model.Conditions = Conditions.Text;
         Model.Expression = Expression.Text;
@@ -188,6 +193,7 @@ public sealed partial class DebuggerView : UserControl
             return;
 
         Model.Runtime = adapter.Id;
+        Model.InitialFile = "";
         Model.Conditions = "";
         Model.Mode = adapter.Modes[0];
         Refresh();

@@ -495,9 +495,14 @@ public sealed partial class Workbench
     private async Task CaptureAsync(string name, ElementTheme theme, FrameworkElement? targetElement = null)
     {
         Frame.RequestedTheme = theme;
+        await RenderProofAsync(name, targetElement ?? Frame);
+    }
+
+    internal static async Task RenderProofAsync(string name, FrameworkElement element)
+    {
         await Task.Delay(700);
         var target = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
-        await target.RenderAsync(targetElement ?? Frame);
+        await target.RenderAsync(element);
         using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
         var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(
             Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);

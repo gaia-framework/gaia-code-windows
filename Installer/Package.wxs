@@ -36,6 +36,13 @@
               <File Source="$(var.CodeDirectory)\Views\Workbench\Workbench.xbf"/>
             </Component>
           </Directory>
+          <Directory Id="WindowsDebugFolder" Name="WindowsDebug">
+            <Component Id="WindowsDebugView" Guid="A23AE4D7-CB76-4A81-B221-7D06E19D8D64">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="WindowsDebugger" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveWindowsDebugger" On="uninstall"/>
+              <File Source="$(var.CodeDirectory)\Views\WindowsDebug\WindowsDebugger.xbf"/>
+            </Component>
+          </Directory>
           <Directory Id="OfflineFolder" Name="Offline">
             <Component Id="OfflineView" Guid="D7B2D567-FF65-403D-865F-A1A5FBE7E71F">
               <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Offline" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
@@ -68,6 +75,7 @@
       <ComponentRef Id="Views"/>
       <ComponentRef Id="Assets"/>
       <ComponentRef Id="WorkbenchView"/>
+      <ComponentRef Id="WindowsDebugView"/>
       <ComponentRef Id="OfflineView"/>
     </Feature>
   </Package>

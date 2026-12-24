@@ -6,6 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageReference Include="Gaia.Sdk" Version="[4.12.0-pilot.9]" />
+    <PackageReference Include="Gaia.Sdk" Version="[4.12.0-pilot.11]" />
   </ItemGroup>
 </Project>

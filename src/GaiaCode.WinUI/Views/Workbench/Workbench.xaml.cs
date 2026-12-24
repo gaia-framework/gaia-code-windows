@@ -13,6 +13,19 @@ public sealed partial class Workbench : Window
 {
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(3) };
     private ReviewWindow? offline;
+    private WindowsDebugger? desktopDebugger;
+
+    private void OpenDesktopDebugger(object sender, RoutedEventArgs args)
+    {
+        if (desktopDebugger == null)
+        {
+            desktopDebugger = new WindowsDebugger();
+            desktopDebugger.Closed += (_, _) => desktopDebugger = null;
+        }
+
+        desktopDebugger.Activate();
+    }
+
     private CodeConnection? connection;
     private CodeCapabilities? access;
     public WorkbenchViewModel ViewModel { get; } = new();

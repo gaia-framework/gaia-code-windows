@@ -79,10 +79,22 @@ The following tools appear for paired, interactive managed reviews when the serv
 
 **Routines** shows the prerequisite ID and latest passing status. You can inspect recent runs while waiting for a prerequisite to pass. Reopen the dialog to fetch updated status.
 
+## Debug a Windows app on this PC
+
+Open **Debug a local Windows app** on the connection screen or choose the play icon on the title bar. Pairing is optional. This window runs independently from the managed workspace. It never sends its source, local values or output to a coding agent.
+
+1. Build a trusted unpackaged WinUI 3 application for x64. Use Debug for predictable stepping. Release builds can optimize lines or variables away. The project directory must contain a single C# project with `UseWinUI` enabled, the build under `bin`, matching portable symbols with SHA-256 source checksums, and the original source files.
+2. Download [Samsung NetCoreDbg 3.2.0-1092](https://github.com/Samsung/netcoredbg/releases/tag/3.2.0-1092) and keep the Windows x64 ZIP intact. Choose **Adapter ZIP**. GAIA checks the entire archive against the pinned release digest before each use. The adapter is optional and is not bundled or placed on PATH.
+3. Choose the app's compiled `.exe`. Choose a C# file and click executable lines to request breakpoints. The marker indicates a request. The debugger reports where it actually paused. The source must still match the build.
+4. Choose **Start debugging** and verify the path before approving. Alternatively choose **Run first**, approve launching the app, and later choose **Attach debugger**. Only that running instance can be attached. No process browser, external PID, remote attach, or shell input is provided.
+5. Inspect frames, local values and expandable objects. Continue or step through the code. **Stop** ends an app launched under the debugger. **Detach** leaves an independently started app running.
+
+**Trust boundary.** Local apps run with your Windows account's file and network access. Only run a build and dependencies you trust. The local debugger uses private standard streams. A managed workspace and an approved Local Agent debugger still use isolated snapshots.
+
 ## Isolated debugging
 
 1. Open a managed shell, then choose **Debugger**. On approved Local Agent targets with debugger access, open **Debugger → Open debugger** instead. A local debugger lease grants no terminal input. The adapter list and run or test modes come from the host. A server advertising only the original debugger flag offers Python and Node.js.
-2. Choose an available adapter and enter the relative path of its entry point. Examples include `demo.py`, `Program.cs` and `App.tsx`. Enter up to 64 distinct breakpoint lines separated by commas. Conditional adapters accept simple comparisons such as `count > 2`. Separate comparisons with semicolons, leaving an empty item for an unconditional line.
+2. Choose an available adapter and enter the relative path of its entry point. Examples include `demo.py`, `Program.cs` and `App.tsx`. Enter up to 64 distinct breakpoint lines separated by commas. Use **Breakpoint file** to set initial breakpoints in a different file, such as launching `index.html` and pausing in `src/App.tsx`. Conditional adapters accept simple comparisons such as `count > 2`. Separate comparisons with semicolons, leaving an empty item for an unconditional line.
 3. **Save setup** remembers the runtime, mode, entry point and lines for this server and task. The app protects this file with Windows user data protection. It never automatically executes a saved setup. Select **Start debugging** to run it.
 4. Inspect **Variables** and **Call stack** while paused. Choose an object to expand it, switch frames and threads, and watch variable paths such as `user.name`. Enter a watched path again to remove it. Use **Breakpoints** to update or clear points in a selected file, or enable pausing on exceptions when available.
 5. For Chromium, capture the current frame. Continue execution to enable clicks, then select a point in the preview. The client translates it to the isolated browser viewport. All controls depend on advertised capabilities.
@@ -106,14 +118,17 @@ Set `GAIA_SMOKE_CHECKS=1` for a fully offline WinUI check of all four test statu
 
 For the managed workspace smoke test, set `GAIA_SMOKE_WORKSPACE=1` on a smoke build with no pairing variables. The app uses a short-lived loopback fixture, synthetic files and shell responses. It records `workspace-range.png`, `workspace-merge.png`, `workspace-evidence.png`, `workspace-rebase.png`, `workspace-apply.png`, `workspace-debugger.png`, `workspace-narrow.png` and `workspace-local-debugger.png` beside the executable. To verify only read operations against a disposable loopback managed QA workspace, also set `GAIA_SMOKE_API`, `GAIA_SMOKE_PAIR`, `GAIA_SMOKE_ID` and `GAIA_SMOKE_FILE` for a task with two saved revisions, approved extensions and a known conflict. This second mode uses a one-time pairing, checks the merge preview, compares revisions and disconnects.
 
-Build with the .NET 10 Windows toolchain and the local NuGet feed containing Gaia.Sdk 4.12.0-pilot.9. This prerelease is local and unpublished. The app uses no project references to Assistant.
+### Build from a fresh checkout
+
+Install the .NET 10 Windows toolchain and PowerShell 7. Use the matching source from the companion `gaia-windows` branch `feature/gaia-code-pilot`. Run the following from the Code repository, adjusting the sibling checkout path. The helper packs the unpublished SDK, restores the solution, verifies the SDK used by the app and runs the tests. No Assistant installation or project reference is required.
 
 ```powershell
 $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
-dotnet build src/GaiaCode.sln -p:RestoreAdditionalProjectSources=C:\path\to\local-feed
-dotnet test src/GaiaCode.Tests/GaiaCode.Tests.csproj --no-build
+./eng/Build-Preview.ps1 -WindowsRepository ../gaia-windows
 dotnet run --project $app --no-build
 ```
+
+The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.11` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
 
 For the native control smoke test, run `dotnet build $app --no-restore -p:GaiaSmoke=true`. This copies the synthetic calendar snapshot to the debug output. Start `GaiaCode.exe` under `src/GaiaCode.WinUI/bin/Debug/net10.0-windows10.0.22621.0/win-x64` and inspect the freshly written `smoke.txt` there. The test instantiates the actual window without activating it, selects the diff, summary and passing test output and closes the review. Rebuild without that flag for interactive use. Smoke builds cannot be published.
 
@@ -131,18 +146,22 @@ Set `GAIA_SMOKE_ARCHIVE=1` on a disposable, inactive and unarchived review to ve
 
 To check for a Local Agent update, allow status access in the tray, open **Local Agent** in the client and enter the tray process ID. **Check for updates** appears only for authorized clients on a pinned build with a configured release folder. The tray owns verification, confirmation and installation.
 
+### Test the native debugger
+
+Build `Tests/WinUiProbe/WinUiProbe.csproj` in Debug and prepare the smoke build described above. Set `GAIA_SMOKE_WINUI=1` and `GAIA_NETCOREDBG_ZIP` to the downloaded archive path. Run the smoke executable on Windows. Only the fixed WinUiProbe fixture is launched. It renders a real WinUI window off screen with a dispatcher timer, requires no account, and closes automatically after 60 ticks. The smoke test checks cancellation, launch, attach, stepping, the computed value `42`, and the app's lifetime on detach. The output directory contains `native-ready.png`, `native-approval.png`, `native-paused.png`, `native-attach.png` and `smoke.txt`.
+
 ## Separate Windows installer
 
 The x64 per-user **GAIA Code Preview** MSI uses its own upgrade code, installed-app record, installation directory and Start menu entry. Its allowlist excludes the Assistant, Local Agent and private settings. The MSI includes .NET 10, the Windows App SDK and localized WinUI resources. Use PowerShell 7 and the .NET 10 Windows SDK on the build computer. For local verification, publish to a fresh directory outside the source tree.
 
 ```powershell
 $dir = [IO.Directory]::CreateTempSubdirectory('GAIA-Code-Publish-').FullName
-dotnet publish src/GaiaCode.WinUI/GaiaCode.WinUI.csproj -c Release -p:RestoreAdditionalProjectSources=C:\path\to\local-feed -o $dir
+dotnet publish src/GaiaCode.WinUI/GaiaCode.WinUI.csproj -c Release -o $dir
 dotnet build Installer/GaiaCode.wixproj -t:Rebuild -c Release -p:CodeDirectory="$dir"
 ./Installer/Test-Package.ps1 -Published $dir
 ```
 
-The script extracts the MSI without installing it, compares every shipped file to the publish directory, and opens both WinUI views without activating a window or connecting to a server. The install health check starts the WinUI views and verifies the assembly version before the Windows Installer transaction commits. Match the project Version and MSI ProductVersion. The package test checks the compiled per-user identity, version ranges, downgrade and rollback conditions, and health check sequence.
+The script extracts the MSI without installing it, compares every shipped file to the publish directory, and opens all three WinUI windows without activating a window or connecting to a server. The install health check starts the WinUI views and verifies the assembly version before the Windows Installer transaction commits. Match the project Version and MSI ProductVersion. The package test checks the compiled per-user identity, version ranges, downgrade and rollback conditions, and health check sequence.
 
 To compare two builds, preserve the earlier MSI and publish the candidate to a fresh directory. Use the same three-part candidate version for `dotnet publish -p:Version=...` and `dotnet build -p:ProductVersion=...`. Then run `./Installer/Test-Package.ps1 -Published $dir -PreviousPackage $earlierMsi` against the new package. The comparison requires an older baseline, a matching upgrade family and a distinct product code. It also verifies that the new executable rejects the old version at startup.
 

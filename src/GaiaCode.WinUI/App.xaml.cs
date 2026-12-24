@@ -19,11 +19,13 @@ public partial class App : Application
         window = new Workbench();
         if (Environment.GetCommandLineArgs() is [_, "--package-test", var version])
         {
-            // Exercise both XAML trees without UI activation, stored data or network access.
+            // Exercise the XAML trees without UI activation, stored data or network access.
             if (typeof(App).Assembly.GetName().Version?.ToString(3) != version)
                 Environment.ExitCode = 41;
             var review = new ReviewWindow();
             review.Close();
+            var debugger = new WindowsDebugger();
+            debugger.Close();
             window.Close();
             Exit();
             return;

@@ -184,6 +184,13 @@ public sealed partial class Workbench
             Version = detail!.Version + 1,
             DebugEvidence = [new("Before", "changed", Convert.ToBase64String(bytes))]
         };
+        // Switch tasks while a malformed capture is decoding, then reopen the original task.
+        // The stale continuation must not append its remaining cards into the new generation.
+        RenderEvidence(tagged with
+        {
+            DebugEvidence = [new("Bad frame", "changed", "/9j/AAH/2Q=="), new("Stale frame", "changed", Convert.ToBase64String(bytes))]
+        });
+        RenderEvidence(detail);
         RenderEvidence(tagged);
 
         for (int i = 0; i < 30 && DebugEvidence.Children.OfType<StackPanel>().Single().Children.Count < 2; i++)
@@ -203,6 +210,18 @@ public sealed partial class Workbench
         await GuardedAsync(() => ConnectAsync(fixture.Start(), "fixture"));
         timer.Stop();
         Ensure(OffersRange && detail != null && access != null);
+        var initial = detail!;
+        var original = access!;
+        var committed = initial with { Destination = "fixture" };
+        access = original with { Actions = ["push", "commit", "draft"] };
+        Accept(committed);
+        Ensure(Commit.Visibility == Visibility.Collapsed && Push.Visibility == Visibility.Visible);
+        Accept(committed with { Github = true });
+        Ensure(Commit.Visibility == Visibility.Collapsed && Push.Visibility == Visibility.Collapsed);
+        Accept(committed with { CommitRevision = "older" });
+        Ensure(Push.Visibility == Visibility.Collapsed);
+        access = original;
+        Accept(initial);
         Ensure(AgentDebug.Visibility == Visibility.Visible && AgentDebug.IsChecked == false);
         AgentDebug.IsChecked = true;
         await GuardedAsync(async () =>

@@ -19,7 +19,7 @@ public sealed class WorkbenchViewModelTests
         var model = new WorkbenchViewModel();
         var changes = new List<string?>();
         model.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
-        model.Accept(Session);
+        model.Accept(Session with { DebugEvidence = [new("Before", "rev", "screenshot")] });
         var conversation = model.Conversation;
         Assert.Equal("Earlier", Assert.Single(conversation.History).Prompt);
         Assert.Equal("Latest", conversation.Title);
@@ -35,6 +35,8 @@ public sealed class WorkbenchViewModelTests
         Assert.Null(row.Comments);
         Assert.Null(row.Review);
         Assert.Null(row.QueuedPrompt);
+        Assert.Null(row.DebugEvidence);
+        Assert.Single(model.Current!.DebugEvidence!);
     }
 
     [Fact]

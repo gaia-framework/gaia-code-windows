@@ -135,7 +135,7 @@ try {
         Write-Output "PASS Intentional rollback fixture only. Baseline $wrongVersion refuses MSI version $version with exit 41."
     } else {
         if ($PreviousPackage) { Write-Output "PASS Compiled upgrade rules $wrongVersion -> $version and rejection of the old version by the new executable." }
-        Write-Output "PASS Code starts independently with both WinUI views and $($payload.Count) verified files."
+        Write-Output "PASS Code starts independently with all three WinUI windows and $($payload.Count) verified files."
     }
 } finally {
     if ((Resolve-Path -LiteralPath $lab).Path -eq $lab -and [IO.Path]::GetFileName($lab).StartsWith('gaia-code-package-')) {

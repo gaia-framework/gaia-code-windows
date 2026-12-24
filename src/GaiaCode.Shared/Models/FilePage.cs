@@ -70,9 +70,14 @@ public sealed class FilePage
             token.ThrowIfCancellationRequested();
             return new FilePage
             {
-                Query = query, cursor = after, next = result.Next, previous = stack,
-                legacy = snapshot, legacyMatches = localPage ? matches : null,
-                Files = files, Roots = query.Length == 0 ? FolderItem.Build(files) : [],
+                Query = query,
+                cursor = after,
+                next = result.Next,
+                previous = stack,
+                legacy = snapshot,
+                legacyMatches = localPage ? matches : null,
+                Files = files,
+                Roots = query.Length == 0 ? FolderItem.Build(files) : [],
                 Matches = query.Length == 0 ? [] : files.Select(path => new FileMatch(path)).ToArray()
             };
         }, token).ConfigureAwait(false);

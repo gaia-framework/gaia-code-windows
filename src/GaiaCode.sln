@@ -1,4 +1,4 @@
-﻿
+
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
@@ -29,6 +29,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "GaiaCode.Smoke", "GaiaCode.
 		..\Tests\GaiaCode.Smoke\LinkedTasks.Smoke.cs = ..\Tests\GaiaCode.Smoke\LinkedTasks.Smoke.cs
 		..\Tests\GaiaCode.Smoke\ReviewWindow.Smoke.cs = ..\Tests\GaiaCode.Smoke\ReviewWindow.Smoke.cs
 		..\Tests\GaiaCode.Smoke\Workbench.Smoke.cs = ..\Tests\GaiaCode.Smoke\Workbench.Smoke.cs
+		..\Tests\GaiaCode.Smoke\WindowsDebugger.Smoke.cs = ..\Tests\GaiaCode.Smoke\WindowsDebugger.Smoke.cs
 		..\Tests\GaiaCode.Smoke\Workspace.Smoke.cs = ..\Tests\GaiaCode.Smoke\Workspace.Smoke.cs
 		..\Tests\GaiaCode.Smoke\Fixtures\calendar.json = ..\Tests\GaiaCode.Smoke\Fixtures\calendar.json
 	EndProjectSection

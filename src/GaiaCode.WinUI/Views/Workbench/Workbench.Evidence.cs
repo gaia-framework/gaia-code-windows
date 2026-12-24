@@ -8,6 +8,7 @@ namespace GaiaCode.Views;
 public sealed partial class Workbench
 {
     private (string, long)? evidenceSession;
+    private long evidenceGeneration;
 
     private async void RenderEvidence(CodeSession? task)
     {
@@ -16,6 +17,7 @@ public sealed partial class Workbench
             return;
 
         evidenceSession = key;
+        var generation = ++evidenceGeneration;
         DebugEvidence.Children.Clear();
         DebugEvidence.Visibility = Show(task?.DebugEvidence is { Length: > 0 });
         if (task?.DebugEvidence is not { Length: > 0 } captures)
@@ -34,7 +36,7 @@ public sealed partial class Workbench
             try
             {
                 var source = await CaptureImage.DecodeAsync(item.Jpeg);
-                if (closed || evidenceSession != key)
+                if (closed || generation != evidenceGeneration)
                     return;
 
                 var image = new Image { Source = source, MaxHeight = 350 };
@@ -43,6 +45,9 @@ public sealed partial class Workbench
             }
             catch (Exception error) when (CaptureImage.IsInvalid(error))
             {
+                if (closed || generation != evidenceGeneration)
+                    return;
+
                 card.Children.Add(Label("The browser capture could not be displayed."));
             }
         }

@@ -53,6 +53,8 @@
 
             <Expander x:Name="PointCard" Header="Breakpoints" Style="{StaticResource Section}" IsExpanded="True">
                 <StackPanel Spacing="8">
+                    <TextBox x:Name="FirstFile" Header="Breakpoint file (optional)" PlaceholderText="Use entry point"
+                             MaxLength="511" IsSpellCheckEnabled="False" TextChanged="Edited"/>
                     <TextBox x:Name="PointPath" Header="Breakpoint file" MaxLength="511" IsSpellCheckEnabled="False"
                              TextChanged="Edited" LostFocus="FileChanged"/>
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
