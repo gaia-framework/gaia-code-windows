@@ -1,0 +1,690 @@
+<Include xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Directory Name="af-ZA">
+    <Component Guid="6A90D578-7345-41BC-B35A-DF8CF4E06598" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="af-ZA" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\af-ZA\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\af-ZA\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="am-ET">
+    <Component Guid="58F30C80-A226-4CBA-96D0-E160BDDF4FC7" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="am-ET" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\am-ET\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\am-ET\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="ar-SA">
+    <Component Guid="1ADED1AC-9542-44B8-9162-C11D9A6BDB8A" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="ar-SA" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\ar-SA\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\ar-SA\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="as-IN">
+    <Component Guid="3837A7AA-6438-407F-AED9-29106C9D0E57" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="as-IN" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\as-IN\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\as-IN\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="az-Latn-AZ">
+    <Component Guid="826CCF33-8D17-46F9-9BB3-570C533237D7" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="az-Latn-AZ" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\az-Latn-AZ\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\az-Latn-AZ\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="bg-BG">
+    <Component Guid="ED6AAB1B-789B-437D-95AE-4AF6DB36A6C5" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="bg-BG" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\bg-BG\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\bg-BG\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="bn-IN">
+    <Component Guid="648666E7-6152-4A04-AD26-78C56A0B0865" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="bn-IN" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\bn-IN\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\bn-IN\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="bs-Latn-BA">
+    <Component Guid="6A8CEE16-DFCC-4C6B-8CEE-142F243E6353" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="bs-Latn-BA" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\bs-Latn-BA\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\bs-Latn-BA\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="ca-ES">
+    <Component Guid="AD0CF0AB-9C75-4DA5-BF4E-5CD212577099" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="ca-ES" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\ca-ES\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\ca-ES\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="ca-Es-VALENCIA">
+    <Component Guid="89503A6E-1C35-415C-BDC8-4F8F4D783587" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="ca-Es-VALENCIA" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\ca-Es-VALENCIA\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\ca-Es-VALENCIA\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="cs-CZ">
+    <Component Guid="44D5BE5D-1280-4252-8055-C0B23700095D" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="cs-CZ" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\cs-CZ\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\cs-CZ\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="cy-GB">
+    <Component Guid="C365E7E3-529A-4A94-9137-A43610EB19BF" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="cy-GB" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\cy-GB\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\cy-GB\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="da-DK">
+    <Component Guid="E4602A5A-64D1-4F71-8E51-FF7D296545F2" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="da-DK" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\da-DK\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\da-DK\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="de-DE">
+    <Component Guid="8405B3C8-A39D-4291-8B8C-4EF4B3336F42" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="de-DE" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\de-DE\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\de-DE\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="el-GR">
+    <Component Guid="25BF5E31-ED0A-4D26-89E2-9D09997B05BB" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="el-GR" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\el-GR\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\el-GR\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="en-GB">
+    <Component Guid="718800C1-187A-444E-A8DE-1A586ADD5975" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="en-GB" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\en-GB\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\en-GB\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="en-us">
+    <Component Guid="520CE704-E693-47F7-A13B-F234DF80E2B0" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="en-us" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\en-us\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\en-us\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="es-ES">
+    <Component Guid="64D23524-095F-4C1B-A68A-EAD7B5E3D15D" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="es-ES" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\es-ES\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\es-ES\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="es-MX">
+    <Component Guid="FB8BCF3D-C03D-49EC-A278-B20FAEDA3076" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="es-MX" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\es-MX\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\es-MX\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="et-EE">
+    <Component Guid="74610D5A-E16A-482F-BBDA-7D90F590CC3A" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="et-EE" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\et-EE\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\et-EE\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="eu-ES">
+    <Component Guid="C7161477-63C3-42E0-A2E3-C0A32CFFC460" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="eu-ES" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\eu-ES\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\eu-ES\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="fa-IR">
+    <Component Guid="5E4C5CAC-8C2B-4578-9C8A-8EC260E8BAF9" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="fa-IR" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\fa-IR\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\fa-IR\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="fi-FI">
+    <Component Guid="C64FDDC5-551A-43E3-8526-2F1F39426BBD" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="fi-FI" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\fi-FI\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\fi-FI\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="fil-PH">
+    <Component Guid="31D0E7D1-3E00-4B62-A96F-D508416FDAB9" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="fil-PH" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\fil-PH\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\fil-PH\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="fr-CA">
+    <Component Guid="CB71B7A0-4171-4864-810E-06D94576E6F7" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="fr-CA" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\fr-CA\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\fr-CA\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="fr-FR">
+    <Component Guid="1204EA05-30E5-4089-9B9F-CC9E05CED1B8" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="fr-FR" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\fr-FR\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\fr-FR\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="ga-IE">
+    <Component Guid="5E3BF078-3472-4728-96F3-2B3AD36B0074" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="ga-IE" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\ga-IE\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\ga-IE\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="gd-gb">
+    <Component Guid="77665292-8197-4544-9606-9838FF1416E0" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="gd-gb" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\gd-gb\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\gd-gb\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="gl-ES">
+    <Component Guid="CFA3D97B-F9EF-460C-8599-8156A816F03F" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="gl-ES" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\gl-ES\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\gl-ES\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="gu-IN">
+    <Component Guid="3FBA5B75-F4E6-48F0-B932-2F7DF49AC7A7" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="gu-IN" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\gu-IN\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\gu-IN\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="he-IL">
+    <Component Guid="DC5996A6-4D4F-4693-A24D-4776E0327F91" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="he-IL" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\he-IL\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\he-IL\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="hi-IN">
+    <Component Guid="9948A810-0129-4D58-83F4-B81A8ABC1EBB" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="hi-IN" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\hi-IN\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\hi-IN\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="hr-HR">
+    <Component Guid="186CD3C8-4C5F-47D1-80CC-7E75737ED913" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="hr-HR" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\hr-HR\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\hr-HR\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="hu-HU">
+    <Component Guid="49433075-3DA8-4386-A954-DCB8AC85263A" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="hu-HU" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\hu-HU\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\hu-HU\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="hy-AM">
+    <Component Guid="5780E410-BDB1-4087-A36F-54F62554925E" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="hy-AM" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\hy-AM\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\hy-AM\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="id-ID">
+    <Component Guid="B2F047DE-E8B4-44D9-9608-D7D0009866A9" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="id-ID" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\id-ID\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\id-ID\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="is-IS">
+    <Component Guid="7DB1C339-C296-409E-8197-BFB19D5FE59E" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="is-IS" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\is-IS\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\is-IS\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="it-IT">
+    <Component Guid="835C9127-2E31-4FE0-B6BE-5F6260364107" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="it-IT" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\it-IT\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\it-IT\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="ja-JP">
+    <Component Guid="32DB72EC-1E3E-4723-B396-0B4E73A91492" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="ja-JP" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\ja-JP\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\ja-JP\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="ka-GE">
+    <Component Guid="4A38E784-CE87-4E4D-B2C6-393B78F2EA48" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="ka-GE" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\ka-GE\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\ka-GE\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="kk-KZ">
+    <Component Guid="F2CA47B9-703A-4D30-9319-A77A3EBAAB62" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="kk-KZ" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\kk-KZ\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\kk-KZ\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="km-KH">
+    <Component Guid="159DBC9B-CEDF-4C88-B824-1F4C652A41E1" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="km-KH" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\km-KH\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\km-KH\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="kn-IN">
+    <Component Guid="5648CCCF-3DDC-4ED0-87C0-A61B5C6D04A1" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="kn-IN" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\kn-IN\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\kn-IN\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="ko-KR">
+    <Component Guid="BAA8C2AB-4785-4575-86C4-125E20C012A8" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="ko-KR" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\ko-KR\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\ko-KR\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="kok-IN">
+    <Component Guid="F477F64D-AD89-4BF6-A17D-CA7C5EE85D3C" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="kok-IN" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\kok-IN\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\kok-IN\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="lb-LU">
+    <Component Guid="DE2B934F-B465-45AB-AE2D-E0EE00BEDB31" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="lb-LU" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\lb-LU\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\lb-LU\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="lo-LA">
+    <Component Guid="7790C6C9-0C10-4CA9-8B09-FCB0CDBBFCB6" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="lo-LA" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\lo-LA\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\lo-LA\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="lt-LT">
+    <Component Guid="3048778C-F4B9-4FF3-8425-AF92BFFEA96E" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="lt-LT" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\lt-LT\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\lt-LT\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="lv-LV">
+    <Component Guid="D4B9C468-170D-4FA2-B9BC-0AE116855802" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="lv-LV" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\lv-LV\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\lv-LV\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="mi-NZ">
+    <Component Guid="8A866E62-1950-4B93-9FF9-762BB1A3805A" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="mi-NZ" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\mi-NZ\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\mi-NZ\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="mk-MK">
+    <Component Guid="F9853CDB-C102-4DC0-A7CC-F8FF5C39896F" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="mk-MK" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\mk-MK\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\mk-MK\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="ml-IN">
+    <Component Guid="9D037660-678D-474A-B9B0-BE02FC6DA441" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="ml-IN" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\ml-IN\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\ml-IN\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="mr-IN">
+    <Component Guid="34087211-FEFE-4F6F-AD67-D4167399A617" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="mr-IN" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\mr-IN\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\mr-IN\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="ms-MY">
+    <Component Guid="867B9491-875B-4EFB-A898-28B09E81BBEE" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="ms-MY" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\ms-MY\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\ms-MY\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="mt-MT">
+    <Component Guid="8DE8CEC7-F213-4757-AFF1-4FD354C76948" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="mt-MT" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\mt-MT\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\mt-MT\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="nb-NO">
+    <Component Guid="30918B97-C081-4292-941A-BBB57E574CB8" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="nb-NO" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\nb-NO\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\nb-NO\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="ne-NP">
+    <Component Guid="C1A99169-E4BC-4416-A7AB-3520FB583287" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="ne-NP" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\ne-NP\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\ne-NP\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="nl-NL">
+    <Component Guid="77F00877-1ED1-4293-9F04-40AB3AFDF398" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="nl-NL" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\nl-NL\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\nl-NL\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="nn-NO">
+    <Component Guid="A1A71D6D-B95B-483D-A496-44700D34308F" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="nn-NO" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\nn-NO\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\nn-NO\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="or-IN">
+    <Component Guid="71229CAA-41B8-4BD1-AFBE-B1BCDB579C92" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="or-IN" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\or-IN\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\or-IN\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="pa-IN">
+    <Component Guid="FF43A389-E5FF-4770-803C-78557C8FE76E" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="pa-IN" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\pa-IN\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\pa-IN\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="pl-PL">
+    <Component Guid="07FBCB45-C92F-4CCF-BF43-8EA333E560E7" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="pl-PL" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\pl-PL\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\pl-PL\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="pt-BR">
+    <Component Guid="70C8D6DA-4939-4131-A598-DC1FC5C2D035" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="pt-BR" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\pt-BR\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\pt-BR\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="pt-PT">
+    <Component Guid="346795A5-AD57-42D9-A140-8566F03E5BD5" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="pt-PT" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\pt-PT\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\pt-PT\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="quz-PE">
+    <Component Guid="E9AA2371-48F7-417B-BCEB-38128411E572" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="quz-PE" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\quz-PE\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\quz-PE\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="ro-RO">
+    <Component Guid="765A3CB3-8DD4-4EC7-A3FC-DE61EEAF380B" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="ro-RO" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\ro-RO\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\ro-RO\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="ru-RU">
+    <Component Guid="28B2A6E8-FCD4-4787-9AED-28D4A594D777" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="ru-RU" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\ru-RU\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\ru-RU\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="sk-SK">
+    <Component Guid="A45121A2-49C8-4FC6-BC0B-48450438C6F9" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="sk-SK" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\sk-SK\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\sk-SK\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="sl-SI">
+    <Component Guid="9D0F0D83-2AFF-4A72-89B1-05275AFE0BE2" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="sl-SI" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\sl-SI\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\sl-SI\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="sq-AL">
+    <Component Guid="9F1E3BF8-7944-4F4E-8E37-E0E8009002CB" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="sq-AL" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\sq-AL\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\sq-AL\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="sr-Cyrl-BA">
+    <Component Guid="B7023313-8CAD-4D26-B1BF-E0BAFF5BAF96" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="sr-Cyrl-BA" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\sr-Cyrl-BA\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\sr-Cyrl-BA\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="sr-Cyrl-RS">
+    <Component Guid="F1F7BAB6-1AB6-4369-ABBB-865E804AD919" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="sr-Cyrl-RS" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\sr-Cyrl-RS\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\sr-Cyrl-RS\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="sr-Latn-RS">
+    <Component Guid="6504C1A9-C085-439B-810D-F2D809640D1E" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="sr-Latn-RS" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\sr-Latn-RS\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\sr-Latn-RS\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="sv-SE">
+    <Component Guid="CCAFADAF-B078-477C-A507-6F9F416609DB" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="sv-SE" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\sv-SE\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\sv-SE\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="ta-IN">
+    <Component Guid="B0BC3EE2-B966-4D55-BEED-B90BDF37542C" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="ta-IN" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\ta-IN\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\ta-IN\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="te-IN">
+    <Component Guid="C4703037-7AC1-4A5D-A73F-6590DBB010A8" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="te-IN" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\te-IN\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\te-IN\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="th-TH">
+    <Component Guid="85956310-E1FA-45D8-898F-502DAE89BD39" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="th-TH" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\th-TH\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\th-TH\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="tr-TR">
+    <Component Guid="2FFC89E6-7833-464C-9623-9A7E89A972A6" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="tr-TR" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\tr-TR\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\tr-TR\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="tt-RU">
+    <Component Guid="EAB62711-D422-4271-9388-375D041D73CA" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="tt-RU" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\tt-RU\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\tt-RU\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="ug-CN">
+    <Component Guid="5263DCE6-E722-489C-9EA3-58908C2B89E8" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="ug-CN" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\ug-CN\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\ug-CN\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="uk-UA">
+    <Component Guid="F5D80FD9-B6AB-4457-95D6-125F6EDFD4CA" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="uk-UA" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\uk-UA\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\uk-UA\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="ur-PK">
+    <Component Guid="E7DEB155-EF06-4482-839A-C849C82BE322" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="ur-PK" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\ur-PK\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\ur-PK\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="uz-Latn-UZ">
+    <Component Guid="0A025685-03EE-4A4F-900A-CDC73662879C" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="uz-Latn-UZ" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\uz-Latn-UZ\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\uz-Latn-UZ\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="vi-VN">
+    <Component Guid="92EBD45B-0F50-4F98-94CD-A6E0FB6ACA6E" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="vi-VN" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\vi-VN\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\vi-VN\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="zh-CN">
+    <Component Guid="E8C41CB5-15B5-4E11-9B81-02C6391969BF" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="zh-CN" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\zh-CN\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\zh-CN\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+  <Directory Name="zh-TW">
+    <Component Guid="A9A34907-2095-4044-9B6C-57B436C3D396" Feature="GaiaCode">
+      <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview\Languages" Name="zh-TW" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+      <RemoveFolder On="uninstall"/>
+      <File Source="$(var.CodeDirectory)\zh-TW\Microsoft.ui.xaml.dll.mui"/>
+      <File Source="$(var.CodeDirectory)\zh-TW\Microsoft.UI.Xaml.Phone.dll.mui"/>
+    </Component>
+  </Directory>
+</Include>

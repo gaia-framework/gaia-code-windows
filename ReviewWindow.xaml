@@ -1,0 +1,35 @@
+<Window x:Class="GaiaCode.ReviewWindow" Title="GAIA Code · Offline review"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" RowDefinitions="Auto,*">
+        <Grid Padding="16,10" ColumnSpacing="12" ColumnDefinitions="Auto,*,Auto">
+            <FontIcon Glyph="&#xE943;"/>
+            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="GAIA Code" Style="{StaticResource SubtitleTextBlockStyle}"/>
+            <Button Grid.Column="2" Click="OpenReview" Content="Open snapshot…"/>
+        </Grid>
+        <InfoBar x:Name="Problem" Grid.Row="1" VerticalAlignment="Top" Severity="Warning" Canvas.ZIndex="1" />
+        <StackPanel Grid.Row="1" x:Name="Welcome" Spacing="10" Padding="28" VerticalAlignment="Center" HorizontalAlignment="Center">
+            <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Review a session" TextWrapping="Wrap"/>
+            <TextBlock MaxWidth="450" TextWrapping="Wrap" Text="Open a GAIA Code JSON snapshot to compare changes and inspect test results. Review stays on this device."/>
+            <Button Click="OpenReview" Style="{StaticResource AccentButtonStyle}" Content="Choose snapshot…"/>
+        </StackPanel>
+        <Grid x:Name="Workspace" Visibility="Collapsed" Grid.Row="1" Padding="16,8,16,16" RowDefinitions="Auto,Auto,*" RowSpacing="10">
+            <StackPanel Spacing="4">
+                <TextBlock x:Name="Heading" TextWrapping="Wrap" Style="{StaticResource SubtitleTextBlockStyle}" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="Location" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" MaxLines="2"/>
+            </StackPanel>
+            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <ComboBox x:Name="Section" HorizontalAlignment="Stretch" AutomationProperties.Name="Review section" SelectionChanged="OnSectionChanged"/>
+                <Button Grid.Column="1" Click="CloseReview" Content="Close review" />
+            </Grid>
+            <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="8">
+                <TextBlock x:Name="Description" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"/>
+                <Border Grid.Row="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+                    <ScrollViewer x:Name="Viewer" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto">
+                        <TextBlock x:Name="ContentText" FontFamily="Consolas" Padding="14" IsTextSelectionEnabled="True" AutomationProperties.Name="Review contents"/>
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

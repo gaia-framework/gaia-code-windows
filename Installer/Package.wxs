@@ -1,0 +1,53 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="GAIA Code Preview" Manufacturer="GAIA Framework" Version="$(var.ProductVersion)"
+           UpgradeCode="275B045D-659C-4B45-8B76-099362467939" Scope="perUser">
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A later version of GAIA Code Preview is installed." />
+    <Launch Condition="Installed OR NOT RollbackDisabled" Message="Windows Installer rollback must be enabled for this preview."/>
+    <CustomAction Id="CheckCode" FileRef="CodeExe" ExeCommand="--package-test $(var.ProductVersion)" Execute="deferred" Impersonate="yes" Return="check"/>
+    <InstallExecuteSequence>
+      <Custom Action="CheckCode" After="InstallFiles" Condition="NOT REMOVE AND NOT Installed"/>
+    </InstallExecuteSequence>
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="INSTALLFOLDER" Name="GAIA Code Preview">
+        <Component Id="Application" Guid="D31AFDBA-E68E-4FE2-AA66-016D6CD2907B">
+          <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Version" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+          <RemoveFolder Id="RemoveApp" On="uninstall"/>
+          <?include Payload.wxi?>
+        </Component>
+        <Directory Id="WinUI" Name="Microsoft.UI.Xaml">
+          <Directory Id="WinUIAssets" Name="Assets">
+            <Component Id="Assets" Guid="BA650993-2589-4CAE-B178-0DFA82B07DEF">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Assets" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveAssets" On="uninstall"/>
+              <RemoveFolder Id="RemoveWinUI" Directory="WinUI" On="uninstall"/>
+              <File Source="$(var.CodeDirectory)\Microsoft.UI.Xaml\Assets\map.html"/>
+              <File Source="$(var.CodeDirectory)\Microsoft.UI.Xaml\Assets\NoiseAsset_256x256_PNG.png"/>
+            </Component>
+          </Directory>
+        </Directory>
+        <?include Languages.wxi?>
+        <Directory Id="Controls" Name="Controls">
+          <Component Id="Views" Guid="83E1D107-6949-4F11-8BB7-02B5DF2A80D1">
+            <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Controls" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+            <RemoveFolder Id="RemoveControls" On="uninstall"/>
+            <File Id="Changes" Source="$(var.CodeDirectory)\Controls\ChangesView.xbf"/>
+            <File Id="Repository" Source="$(var.CodeDirectory)\Controls\RepositoryAccess.xbf"/>
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="Shortcut" Guid="E2431ABE-F922-4C10-986A-65D286D820AF">
+        <Shortcut Id="StartCode" Name="GAIA Code Preview" Target="[INSTALLFOLDER]GaiaCode.exe" WorkingDirectory="INSTALLFOLDER"/>
+        <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="StartMenu" Type="integer" Value="1" KeyPath="yes"/>
+      </Component>
+    </StandardDirectory>
+    <Feature Id="GaiaCode" Title="GAIA Code Preview">
+      <ComponentRef Id="Shortcut"/>
+      <ComponentRef Id="Application"/>
+      <ComponentRef Id="Views"/>
+      <ComponentRef Id="Assets"/>
+    </Feature>
+  </Package>
+</Wix>

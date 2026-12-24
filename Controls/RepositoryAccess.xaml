@@ -1,0 +1,41 @@
+<UserControl x:Class="GaiaCode.Controls.RepositoryAccess"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Spacing="12" Padding="0,0,12,4">
+        <SelectorBar x:Name="Mode" SelectionChanged="ChangeMode">
+            <SelectorBarItem Text="Grant access" IsSelected="True"/>
+            <SelectorBarItem Text="Revoke"/>
+        </SelectorBar>
+        <TextBlock x:Name="Intro" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <TextBox x:Name="Executable" IsReadOnly="True" Header="Local Agent executable" PlaceholderText="Choose gaia-local-agent.exe"/>
+            <Button Grid.Column="1" VerticalAlignment="Bottom" Tag="Agent" Content="Browse…" Click="Browse" AutomationProperties.Name="Choose Local Agent executable"/>
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <TextBox x:Name="Config" Header="Private configuration" PlaceholderText="Path to a private JSON file" IsSpellCheckEnabled="False"/>
+            <Button Grid.Column="1" VerticalAlignment="Bottom" Tag="Config" Content="Folder…" Click="Browse" AutomationProperties.Name="Choose private configuration folder"/>
+        </Grid>
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <TextBox x:Name="Handle" Header="Repository handle" PlaceholderText="calendar" MaxLength="63" IsSpellCheckEnabled="False"/>
+            <TextBox x:Name="Branch" Grid.Column="1" Header="Base branch" PlaceholderText="develop" IsSpellCheckEnabled="False"/>
+        </Grid>
+        <StackPanel x:Name="Grant" Spacing="12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <TextBox x:Name="Repository" Header="Git repository" IsReadOnly="True" PlaceholderText="Select the local repository"/>
+                <Button Grid.Column="1" VerticalAlignment="Bottom" Tag="Repo" Content="Browse…" Click="Browse" AutomationProperties.Name="Choose Git repository"/>
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <TextBox x:Name="Worktrees" Header="Private worktree folder" IsReadOnly="True" PlaceholderText="Outside the repository"/>
+                <Button Grid.Column="1" VerticalAlignment="Bottom" Tag="Worktrees" Content="Browse…" Click="Browse" AutomationProperties.Name="Choose worktree folder"/>
+            </Grid>
+            <Expander x:Name="CheckSettings" Header="Docker check (optional)" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <StackPanel Spacing="8">
+                    <TextBox x:Name="Check" Header="Test command" PlaceholderText="node --test" IsSpellCheckEnabled="False"/>
+                    <TextBox x:Name="Image" Header="Pinned Docker image" PlaceholderText="node@sha256:…" IsSpellCheckEnabled="False"/>
+                    <TextBlock Text="Do not include credentials or tokens in the command." TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"/>
+                </StackPanel>
+            </Expander>
+        </StackPanel>
+        <TextBlock x:Name="Issue" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed"/>
+    </StackPanel>
+</UserControl>
