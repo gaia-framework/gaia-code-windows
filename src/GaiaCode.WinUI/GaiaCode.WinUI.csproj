@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>GaiaCode</AssemblyName>
+    <RootNamespace>GaiaCode</RootNamespace>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <Version>0.1.0</Version>
+    <SelfContained>true</SelfContained>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget>x64</PlatformTarget>
+    <DefineConstants Condition="'$(GaiaSmoke)' == 'true'">$(DefineConstants);GAIA_SMOKE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../GaiaCode.Shared/GaiaCode.Shared.csproj" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.1721" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.4.0" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(GaiaSmoke)' == 'true'">
+    <Compile Include="../../Tests/GaiaCode.Smoke/*.cs" Link="Smoke/%(Filename)%(Extension)" />
+    <None Include="../../Tests/GaiaCode.Smoke/Fixtures/calendar.json" Link="calendar.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+  <Target Name="BlockSmokePublication" BeforeTargets="PrepareForPublish;Publish" Condition="'$(GaiaSmoke)' == 'true'">
+    <Error Text="Smoke builds cannot be published." />
+  </Target>
+  <!-- The unpackaged WinUI targets generate these after ComputeFilesToPublish. -->
+  <Target Name="CopyCodeResources" AfterTargets="Publish">
+    <ItemGroup>
+      <WinUIResource Include="$(TargetDir)**\*.xbf;$(TargetDir)GaiaCode.pri" Exclude="$(PublishDir)**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(WinUIResource)" DestinationFiles="@(WinUIResource->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

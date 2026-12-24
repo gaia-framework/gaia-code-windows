@@ -27,6 +27,23 @@
           </Directory>
         </Directory>
         <?include Languages.wxi?>
+        <Directory Id="WindowViews" Name="Views">
+          <Directory Id="WorkbenchFolder" Name="Workbench">
+            <Component Id="WorkbenchView" Guid="1C6F18D8-1A9D-4FEF-B463-DC66CD10E018">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Workbench" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveWorkbench" On="uninstall"/>
+              <RemoveFolder Id="RemoveWindowViews" Directory="WindowViews" On="uninstall"/>
+              <File Source="$(var.CodeDirectory)\Views\Workbench\Workbench.xbf"/>
+            </Component>
+          </Directory>
+          <Directory Id="OfflineFolder" Name="Offline">
+            <Component Id="OfflineView" Guid="D7B2D567-FF65-403D-865F-A1A5FBE7E71F">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Offline" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveOffline" On="uninstall"/>
+              <File Source="$(var.CodeDirectory)\Views\Offline\ReviewWindow.xbf"/>
+            </Component>
+          </Directory>
+        </Directory>
         <Directory Id="Controls" Name="Controls">
           <Component Id="Views" Guid="83E1D107-6949-4F11-8BB7-02B5DF2A80D1">
             <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Controls" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
@@ -48,6 +65,8 @@
       <ComponentRef Id="Application"/>
       <ComponentRef Id="Views"/>
       <ComponentRef Id="Assets"/>
+      <ComponentRef Id="WorkbenchView"/>
+      <ComponentRef Id="OfflineView"/>
     </Feature>
   </Package>
 </Wix>

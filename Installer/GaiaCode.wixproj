@@ -2,7 +2,7 @@
   <PropertyGroup>
     <InstallerPlatform>x64</InstallerPlatform>
     <OutputName>GaiaCode-preview-x64</OutputName>
-    <CodeDirectory Condition="'$(CodeDirectory)' == ''">$(MSBuildThisFileDirectory)..\bin\Release\net10.0-windows10.0.22621.0\win-x64\publish</CodeDirectory>
+    <CodeDirectory Condition="'$(CodeDirectory)' == ''">$(MSBuildThisFileDirectory)..\src\GaiaCode.WinUI\bin\Release\net10.0-windows10.0.22621.0\win-x64\publish</CodeDirectory>
     <ProductVersion Condition="'$(ProductVersion)' == ''">0.1.0</ProductVersion>
     <DefineConstants>CodeDirectory=$(CodeDirectory);ProductVersion=$(ProductVersion)</DefineConstants>
   </PropertyGroup>

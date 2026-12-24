@@ -14,6 +14,8 @@
   <File Source="$(var.CodeDirectory)\DwmSceneI.dll"/>
   <File Source="$(var.CodeDirectory)\DWriteCore.dll"/>
   <File Source="$(var.CodeDirectory)\Gaia.Sdk.dll"/>
+  <File Source="$(var.CodeDirectory)\CommunityToolkit.Mvvm.dll"/>
+  <File Source="$(var.CodeDirectory)\GaiaCode.Shared.dll"/>
   <File Source="$(var.CodeDirectory)\GaiaCode.deps.json"/>
   <File Source="$(var.CodeDirectory)\GaiaCode.dll"/>
   <File Id="CodeExe" Source="$(var.CodeDirectory)\GaiaCode.exe"/>
@@ -167,7 +169,6 @@
   <File Source="$(var.CodeDirectory)\PerceptiveStreaming.dll"/>
   <File Source="$(var.CodeDirectory)\PushNotificationsLongRunningTask.ProxyStub.dll"/>
   <File Source="$(var.CodeDirectory)\RestartAgent.exe"/>
-  <File Source="$(var.CodeDirectory)\ReviewWindow.xbf"/>
   <File Source="$(var.CodeDirectory)\SessionHandleIPCProxyStub.dll"/>
   <File Source="$(var.CodeDirectory)\System.AppContext.dll"/>
   <File Source="$(var.CodeDirectory)\System.Buffers.dll"/>
@@ -339,7 +340,6 @@
   <File Source="$(var.CodeDirectory)\WindowsBase.dll"/>
   <File Source="$(var.CodeDirectory)\WinRT.Runtime.dll"/>
   <File Source="$(var.CodeDirectory)\WinUIEdit.dll"/>
-  <File Source="$(var.CodeDirectory)\Workbench.xbf"/>
   <File Source="$(var.CodeDirectory)\workloads.365.json"/>
   <File Source="$(var.CodeDirectory)\workloads.j32.json"/>
   <File Source="$(var.CodeDirectory)\workloads.json"/>

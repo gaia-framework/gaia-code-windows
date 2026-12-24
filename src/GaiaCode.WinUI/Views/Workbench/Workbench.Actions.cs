@@ -1,0 +1,244 @@
+using Gaia.Sdk.Code;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace GaiaCode.Views;
+
+public sealed partial class Workbench
+{
+    private async Task<bool> MayLeaveAsync()
+    {
+        if (resume != null)
+            return await ConfirmAsync("Forget this workspace?", "Any drafts held for reconnection will be discarded.", "Forget");
+        if (!dirty && string.IsNullOrWhiteSpace(Comment.Text) && string.IsNullOrWhiteSpace(Prompt.Text) &&
+            string.IsNullOrWhiteSpace(Command.Text) && string.IsNullOrWhiteSpace(Question.Text)) return true;
+
+        return await ConfirmAsync("Discard unsaved changes?", "Any unsaved file edits or drafts will be lost.", "Discard");
+    }
+
+    private async Task<bool> ConfirmAsync(string title, string text, string accept, TextBox? message = null)
+    {
+        var panel = new StackPanel { Spacing = 10 };
+        panel.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+        if (message != null) panel.Children.Add(message);
+        var dialog = new ContentDialog
+        {
+            Title = title,
+            Content = new ScrollViewer { Content = panel, MaxHeight = 380 },
+            XamlRoot = Frame.XamlRoot,
+            DefaultButton = ContentDialogButton.Close,
+            PrimaryButtonText = accept,
+            CloseButtonText = "Cancel",
+            IsPrimaryButtonEnabled = message == null
+        };
+        if (message != null)
+            message.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(message.Text);
+
+        return await dialog.ShowAsync() == ContentDialogResult.Primary && !closed;
+    }
+
+    private async void Submit(object sender, RoutedEventArgs args)
+    {
+        if (access?.CanCreate != true || string.IsNullOrWhiteSpace(Prompt.Text) || detail is { CanContinue: false, CanQueue: false }) return;
+        var target = detail == null ? Target.SelectedItem as CodeTarget : null;
+        if (detail == null && target == null) return;
+        var model = access.CanChooseModel(detail) ? ModelPicker.SelectedItem as string : null;
+        if (model != null && access.SelectModel(model) != model) return;
+        var prompt = Prompt.Text.Trim();
+        await GuardedAsync(async () =>
+        {
+            string? expected = null;
+            if (target?.Local == true)
+            {
+                var snapshot = await connection!.RepositoryStatusAsync(target.Id);
+                if (!await ConfirmAsync("Start in a new worktree?", DescribeBranch(target, snapshot, model ?? access.Model), "Start")) return;
+                expected = snapshot.Base;
+            }
+            var key = lastTurn is { } last && (last.Id, last.Version, last.Target, last.Model, last.Base, last.Text) ==
+                (detail?.Id, detail?.Version, target?.Id, model, expected, prompt) ? last.Key : Guid.NewGuid();
+            lastTurn = (detail?.Id, detail?.Version, target?.Id, model, expected, prompt, key);
+            var next = detail switch
+            {
+                { } prior => await connection!.Sessions.FollowUpAsync(prior.Id, key, prior.Version, prompt, model, prior.CanQueue ? prior.Attempt : null),
+                null when expected != null => await connection!.CreateLocalAsync(key, target!.Id, prompt, model, expected),
+                _ => await connection!.Sessions.CreateWithModelAsync(key, target!.Id, prompt, model)
+            };
+            lastTurn = null;
+            Prompt.Text = "";
+            ResetFiles();
+            Accept(next);
+        });
+    }
+
+    private async void StopTask(object sender, RoutedEventArgs args)
+    {
+        if (access?.CanCreate != true || detail is not { CanStop: true } session) return;
+        await GuardedAsync(async () =>
+            Accept(await connection!.Sessions.StopAsync(session.Id, Guid.NewGuid(), session.Version)));
+    }
+
+    private async void InspectRetainedClick(object sender, RoutedEventArgs args) => await ActAsync("snapshot");
+
+    private async void RecoverClick(object sender, RoutedEventArgs args) => await ActAsync("recover");
+
+    private async void RunChecks(object sender, RoutedEventArgs args) => await ActAsync("rerun");
+
+    private async void AddComment(object sender, RoutedEventArgs args) => await ActAsync("comment");
+
+    private async void CommitClick(object sender, RoutedEventArgs args) => await ActAsync("commit");
+
+    private async void PushClick(object sender, RoutedEventArgs args) => await ActAsync("push");
+
+    private Task ActAsync(string action) => GuardedAsync(async () =>
+    {
+        if (connection == null || detail == null || access?.Allows(detail, action) != true || dirty) return;
+        string? body = null;
+        if (action == "recover" &&
+            !await ConfirmAsync("Verify retained checkout?", $"{detail.Repository} · {detail.Host}\n{detail.Branch}\nReview  {detail.Review?.Revision}\n\nVerify the retained files against this review. No interrupted command or queued follow-up will run again.", "Verify")) return;
+        if (action == "comment")
+        {
+            body = Comment.Text.Trim();
+            if (body.Length == 0) return;
+        }
+
+        if (action is "commit" or "push")
+        {
+            if (action == "push" && detail.Github == true) return;
+            await VerifyLocalAsync();
+            if (stale) return;
+        }
+
+        var target = detail.PublicationSummary;
+        if (action == "commit")
+        {
+            if (CanStage && (await connection.DiffAsync(detail.Id, "staged")).Files is { Length: > 0 } &&
+                (await connection.DiffAsync(detail.Id, "unstaged")).Files is { Length: > 0 })
+            {
+                Warn("Only part of this checkout is staged. Stage all remaining changes or unstage everything before committing the reviewed revision.");
+                return;
+            }
+            var note = new TextBox { Header = "Commit message", MaxLength = 500 };
+            if (!await ConfirmAsync("Commit all reviewed changes?", $"{target}\nPushing requires separate approval.", "Commit", note)) return;
+            body = note.Text.Trim();
+        }
+        else if (action == "push" &&
+            !await ConfirmAsync("Push the reviewed commit?", $"{target}\n{detail.CommitSha}\nDestination: {detail.Destination}", "Push"))
+            return;
+
+        var result = await connection.Sessions.ActAsync(Guid.NewGuid(), detail, action, body);
+        if (action == "comment") Comment.Text = "";
+        else ResetFiles();
+        Accept(result);
+    });
+
+    private void ResetFiles()
+    {
+        opened = null;
+        ClearListing();
+        Source.Text = FileStatus.Text = "";
+        dirty = false;
+    }
+
+    private async void ChooseView(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (rendering || busy || detail == null) return;
+        DisplayPanel();
+        if (View.SelectedItem?.Text == "Ask") await GuardedAsync(LoadSideAsync);
+        if (View.SelectedItem?.Text == "Files" && Paths.ItemsSource == null)
+            await LoadFilesAsync();
+    }
+
+    private bool Interactive => access?.CanEdit(detail) == true;
+
+    private async void FileSelected(object sender, SelectionChangedEventArgs args)
+    {
+        if (busy || dirty || settingPaths || listing != null || Paths.SelectedItem is not string path) return;
+        await GuardedAsync(async () =>
+        {
+            // A single path can disappear while browsing a busy checkout. Verify that
+            // the listing is still accessible instead of discarding the whole pairing.
+            if (!await RestoreFileAsync(path)) await LoadFilesAsync();
+        });
+    }
+
+    private async Task ReadFileAsync(string path)
+    {
+        if (!Interactive || connection == null || detail == null) return;
+        var file = await connection.ReadAsync(detail.Id, path);
+        opened = file;
+        Paths.PlaceholderText = file.Path;
+        ToolTipService.SetToolTip(Paths, file.Path);
+        Source.Text = file.Content;
+        MeasureEdit();
+    }
+
+    private void Edited(object sender, TextChangedEventArgs args)
+    {
+        if (opened != null) MeasureEdit();
+    }
+
+    // WinUI normalizes incoming line endings. Keep the original file's newline convention on save.
+    private string EditedText() => Source.Text.ReplaceLineEndings(
+        opened?.Content.Contains("\r\n", StringComparison.Ordinal) == true ? "\r\n" : "\n");
+
+    private void MeasureEdit()
+    {
+        dirty = opened != null && EditedText() != opened.Content;
+        FileStatus.Text = dirty ? "Unsaved changes" : "Up to date";
+        UpdateControls();
+    }
+
+    private async void Revert(object sender, RoutedEventArgs args)
+        => await GuardedAsync(async () =>
+        {
+            if (opened == null || !await ConfirmAsync("Discard file changes?", opened.Path, "Discard")) return;
+            Source.Text = opened.Content;
+            MeasureEdit();
+        });
+
+    private async void SaveFile(object sender, RoutedEventArgs args)
+        => await GuardedAsync(SaveFileAsync);
+
+    private async Task SaveFileAsync()
+    {
+        if (stale || !Interactive || connection == null || opened == null || detail == null || !dirty) return;
+        var path = opened.Path;
+        var saved = await connection.SaveAsync(detail.Id, Guid.NewGuid(), detail.Version, opened, EditedText());
+        Accept(saved);
+        if (Interactive)
+            await ReadFileAsync(path);
+        else
+            ResetFiles();
+    }
+
+    private bool CanUseTerminal => access?.CanUseTerminal(detail) == true;
+
+    private async void ExecuteCommand(object sender, RoutedEventArgs args)
+    {
+        if (SupportsShell)
+        {
+            await SubmitLineAsync();
+            return;
+        }
+
+        if (!CanUseTerminal || detail == null || string.IsNullOrWhiteSpace(Command.Text)) return;
+        var command = Command.Text;
+        await GuardedAsync(async () =>
+        {
+            var message = $"{detail.Repository} · {detail.Branch} · {detail.Host}\n\n{command}\n\nThis may change files in the workspace.";
+            if (!await ConfirmAsync("Run this command?", message, "Run once")) return;
+            await RunCommandAsync(command);
+        });
+    }
+
+    private async Task RunCommandAsync(string command)
+    {
+        if (!CanUseTerminal || detail == null || connection == null || dirty) return;
+        Command.Text = "";
+        Output.Text = "Waiting for a result. The command will not be repeated automatically.";
+        var result = await connection.RunAsync(detail.Id, Guid.NewGuid(), detail.Version, command);
+        Output.Text = $"Exit code {result.ExitCode}\n\n{result.Output}";
+        ResetFiles();
+        Accept(result.Session);
+    }
+}

@@ -1,5 +1,7 @@
 # GAIA Code for Windows
 
+[Architecture and contributor guide](ARCHITECTURE.md)
+
 Native WinUI 3 pilot for x64. Connect to a GAIA backend with Code enabled or open a local review in a separate window.
 
 ## Pair your desktop
@@ -49,17 +51,30 @@ Open **Files** to browse 250 paths at a time. Expand a folder to create its visi
 
 Browsing does not replace an open file. Save or discard edits before choosing another file. If a cursor expires when the checkout changes, the list restarts from page one. Refresh and reconnect read the exact open path even when it is outside the first page, and the existing file revision check protects unsaved work. Older servers that return all paths are filtered and paged locally.
 
+## Solution layout
+
+Open [GaiaCode.sln](src/GaiaCode.sln) in Visual Studio and select **GaiaCode.WinUI** as the startup project.
+
+| Location | Responsibility |
+| --- | --- |
+| [GaiaCode.WinUI](src/GaiaCode.WinUI) | App startup, window lifetime, WinUI resources, keyboard and pointer input, file pickers and dialogs. [Workbench](src/GaiaCode.WinUI/Views/Workbench) groups the live view with its feature handlers. [Offline](src/GaiaCode.WinUI/Views/Offline) holds the snapshot window. [Controls](src/GaiaCode.WinUI/Controls) contains the diff, line gutter and repository access controls. |
+| [GaiaCode.Shared](src/GaiaCode.Shared) | Platform-independent models, snapshot validation, grant and retry logic, observable workbench and offline review view models. The views use compiled bindings to display conversation state, checks and snapshot sections. |
+| [GaiaCode.Tests](src/GaiaCode.Tests) | xUnit tests against the same shared assembly used by WinUI. |
+| [GaiaCode.Smoke](Tests/GaiaCode.Smoke) | Opt-in native smoke checks and a synthetic calendar fixture. The app links the smoke partial classes only when `GaiaSmoke=true`. |
+| [Installer](Installer) | WiX packaging, extracted startup checks and the disposable guest lifecycle test. Build this after publishing the app. |
+
 ## Local build
 
-Build with the .NET 10 Windows toolchain and the local NuGet feed containing Gaia.Sdk 4.11.0-pilot.27. This prerelease is local and unpublished. The app uses no project references to Assistant.
+Build with the .NET 10 Windows toolchain and the local NuGet feed containing Gaia.Sdk 4.12.0-pilot.1. This prerelease is local and unpublished. The app uses no project references to Assistant.
 
 ```powershell
-dotnet build -p:RestoreAdditionalProjectSources=C:\path\to\local-feed
-dotnet test Tests/Workbench.Tests.csproj -p:RestoreAdditionalProjectSources=C:\path\to\local-feed
-dotnet run --no-build
+$app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
+dotnet build src/GaiaCode.sln -p:RestoreAdditionalProjectSources=C:\path\to\local-feed
+dotnet test src/GaiaCode.Tests/GaiaCode.Tests.csproj --no-build
+dotnet run --project $app --no-build
 ```
 
-For the native control smoke test, build with `-p:GaiaSmoke=true` and place the sanitized calendar acceptance snapshot at `calendar.json` next to the executable. Run that build and inspect `smoke.txt` there. The test instantiates the actual window without activating it, selects the diff, summary and passing test output and closes the review. Rebuild without that flag for interactive use.
+For the native control smoke test, run `dotnet build $app --no-restore -p:GaiaSmoke=true`. This copies the synthetic calendar snapshot to the debug output. Start `GaiaCode.exe` under `src/GaiaCode.WinUI/bin/Debug/net10.0-windows10.0.22621.0/win-x64` and inspect the freshly written `smoke.txt` there. The test instantiates the actual window without activating it, selects the diff, summary and passing test output and closes the review. Rebuild without that flag for interactive use. Smoke builds cannot be published.
 
 The smoke build can also pair with a disposable loopback QA server through `GAIA_SMOKE_ENDPOINT`, `GAIA_SMOKE_SESSION` and a fresh one-time `GAIA_SMOKE_PAIR`. The default live check reads the repository review and files, then disconnects. Separate flags `GAIA_SMOKE_WRITE=1`, `GAIA_SMOKE_COMMAND=1` and `GAIA_SMOKE_RERUN=1` exercise a reversible marker in `docs/testing.md`, `node --version` and a rerun. Only use write mode on an isolated test checkout. `GAIA_SMOKE_CAPTURE=1` writes PNGs of the offscreen window with review and file contents. Use sanitized QA material only. With capture enabled, `GAIA_SMOKE_GUTTERS=1` also displays a synthetic patch with new, deleted and modified files and `GAIA_SMOKE_GRANT_FORM=1` exercises both local access forms without granting access. Selecting a local review as the smoke target also reads the base and agent path. The test neither copies the path nor invokes a command.
 
@@ -79,7 +94,7 @@ The x64 per-user **GAIA Code Preview** MSI uses its own upgrade code, installed-
 
 ```powershell
 $dir = [IO.Directory]::CreateTempSubdirectory('GAIA-Code-Publish-').FullName
-dotnet publish GaiaCode.csproj -c Release -p:RestoreAdditionalProjectSources=C:\path\to\local-feed -o $dir
+dotnet publish src/GaiaCode.WinUI/GaiaCode.WinUI.csproj -c Release -p:RestoreAdditionalProjectSources=C:\path\to\local-feed -o $dir
 dotnet build Installer/GaiaCode.wixproj -t:Rebuild -c Release -p:CodeDirectory="$dir"
 ./Installer/Test-Package.ps1 -Published $dir
 ```
@@ -98,13 +113,13 @@ Use Windows Installed apps to remove **GAIA Code Preview** separately. This leav
 
 Use a Windows Sandbox host for this unsigned local preview. The preparation script only extracts packages, checks the executable probes and prepares a sandbox configuration. The installed test refuses to run outside a fresh Sandbox with its dedicated mappings. Do not run the intentionally invalid fixture as a standalone MSI.
 
-Build separate baseline and candidate publish directories and MSIs as above, for example `0.1.0` and `0.1.1`. Use `-p:OutputPath` to keep the WiX builds separate. Create one additional test MSI with a higher installer version and the **baseline** publish directory. This forces the installed startup check to return 41 during the failed upgrade. For this example, set `$lab` to a local test folder containing the two earlier builds under `0.1.0` and `0.1.1`, each with `publish` and `msi` subdirectories.
+Build separate baseline and candidate publish directories and MSIs as above, for example `0.2.0` and `0.2.1`. Use `-p:OutputPath` to keep the WiX builds separate. Create one additional test MSI with a higher installer version and the **baseline** publish directory. This forces the installed startup check to return 41 during the failed upgrade. For this example, set `$lab` to a local test folder containing the two earlier builds under `0.2.0` and `0.2.1`, each with `publish` and `msi` subdirectories.
 
 ```powershell
-dotnet build Installer/GaiaCode.wixproj -c Release -t:Rebuild -p:ProductVersion=0.1.2 -p:CodeDirectory="$lab\0.1.0\publish" -p:OutputPath="$lab\rollback-fixture\msi"
+dotnet build Installer/GaiaCode.wixproj -c Release -t:Rebuild -p:ProductVersion=0.2.2 -p:CodeDirectory="$lab\0.2.0\publish" -p:OutputPath="$lab\rollback-fixture\msi"
 ./Installer/Test-LifecycleGuards.ps1
 $msi = 'msi\GaiaCode-preview-x64.msi'
-./Installer/New-LifecycleSandbox.ps1 -Destination $lab -Baseline "$lab\0.1.0\$msi" -BaselinePublished "$lab\0.1.0\publish" -Candidate "$lab\0.1.1\$msi" -CandidatePublished "$lab\0.1.1\publish" -RollbackFixture "$lab\rollback-fixture\$msi"
+./Installer/New-LifecycleSandbox.ps1 -Destination $lab -Baseline "$lab\0.2.0\$msi" -BaselinePublished "$lab\0.2.0\publish" -Candidate "$lab\0.2.1\$msi" -CandidatePublished "$lab\0.2.1\publish" -RollbackFixture "$lab\rollback-fixture\$msi"
 ```
 
 Open the generated `Code.wsb` once on the same host. Networking and clipboard sharing are disabled. Only the dedicated results folder is writable from the guest. The test installs the baseline, upgrades, attempts a downgrade, exercises rollback after a failed health check and removes Code. It checks registration, the Start menu entry, installed file hashes, native startup and synthetic sibling files. The English installer log must identify the expected failure for both negative steps. Look for `PASS` in `results\result.txt` before closing Sandbox. An absent result or preparation alone leaves the installed lifecycle unverified. Keep the local MSI logs private. A separate test with the real Assistant and Local Agent installed is still needed to establish coexistence.

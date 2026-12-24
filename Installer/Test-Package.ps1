@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [string]$Package = "$PSScriptRoot\bin\Release\GaiaCode-preview-x64.msi",
-    [string]$Published = "$PSScriptRoot\..\bin\Release\net10.0-windows10.0.22621.0\win-x64\publish",
+    [string]$Published = "$PSScriptRoot\..\src\GaiaCode.WinUI\bin\Release\net10.0-windows10.0.22621.0\win-x64\publish",
     [string]$Wix = "$HOME\.nuget\packages\wixtoolset.sdk\5.0.2\tools\net472\x64\wix.exe",
     [string]$PreviousPackage,
     [switch]$RollbackFixture,
