@@ -39,7 +39,7 @@
 
         <SplitView Grid.Row="2" x:Name="Workspace" Visibility="Collapsed" SizeChanged="Resize" OpenPaneLength="263" DisplayMode="Inline" IsPaneOpen="True">
             <SplitView.Pane>
-                <Grid Padding="10,12,10,6" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" RowSpacing="8">
+                <Grid Padding="10,12,10,6" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" RowSpacing="8">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                         <Button x:Name="Create" Click="StartNew" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
                             <StackPanel Orientation="Horizontal" Spacing="9">
@@ -82,13 +82,19 @@
                             </DataTemplate>
                         </ListView.ItemTemplate>
                     </ListView>
-                    <Button Grid.Row="5" x:Name="RoutinesButton" Click="RoutinesClick" Visibility="Collapsed" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Style="{StaticResource SubtleButtonStyle}">
+                    <Button Grid.Row="5" x:Name="LinkedButton" Click="LinkedClick" Visibility="Collapsed" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Style="{StaticResource SubtleButtonStyle}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE71B;" FontSize="16"/>
+                            <TextBlock Text="Linked tasks"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Grid.Row="6" x:Name="RoutinesButton" Click="RoutinesClick" Visibility="Collapsed" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Style="{StaticResource SubtleButtonStyle}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE916;" FontSize="16"/>
                             <TextBlock Text="Routines"/>
                         </StackPanel>
                     </Button>
-                    <Button Grid.Row="6" Click="ManageRepository" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Style="{StaticResource SubtleButtonStyle}">
+                    <Button Grid.Row="7" Click="ManageRepository" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Style="{StaticResource SubtleButtonStyle}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE8B7;" FontSize="16"/>
                             <TextBlock Text="Local repositories"/>

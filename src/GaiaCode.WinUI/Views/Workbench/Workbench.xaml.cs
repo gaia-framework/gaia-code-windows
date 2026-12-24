@@ -303,6 +303,7 @@ public sealed partial class Workbench : Window
         RoutinesButton.IsEnabled = available;
         HostedChecks.IsEnabled = !busy;
         bool discoverable = available && !dirty;
+        LinkedButton.IsEnabled = discoverable;
         bool interactive = Interactive;
         Stop.IsEnabled = Rerun.IsEnabled = Target.IsEnabled = ModelPicker.IsEnabled = Prompt.IsEnabled = Comment.IsEnabled =
             Commit.IsEnabled = Push.IsEnabled = ShowReview.IsEnabled = discoverable;
@@ -515,6 +516,7 @@ public sealed partial class Workbench : Window
         RefreshPinButtons();
         Create.Visibility = Show(create);
         RoutinesButton.Visibility = Show(access?.CanRunRoutines == true);
+        LinkedButton.Visibility = Show(access is { Available: true, Projects: true, CanReview: true });
         HostedChecks.Visibility = Show(access?.CanInspectCi(live) == true);
         StartPanel.Visibility = Show(create && live == null);
         LayoutPanes();

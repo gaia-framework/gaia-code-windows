@@ -10,7 +10,17 @@ public partial class App
         try
         {
             await target.VerifyReviewAsync();
-            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_PAIR") != null)
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_LINKED") == "1")
+            {
+                var linked = new Workbench();
+                try
+                {
+                    await linked.VerifyLinkedAsync();
+                    File.WriteAllText(path, "PASS WinUI Linked tasks with isolated reviews, project filter, editable summary, model selection, both checks, single retry, reopen, resume unchanged only and forget pair");
+                }
+                finally { linked.Close(); }
+            }
+            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_PAIR") != null)
             {
                 var client = new Workbench();
                 try

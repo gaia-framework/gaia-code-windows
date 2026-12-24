@@ -50,6 +50,7 @@
             <RemoveFolder Id="RemoveControls" On="uninstall"/>
             <File Id="Changes" Source="$(var.CodeDirectory)\Controls\ChangesView.xbf"/>
             <File Id="Repository" Source="$(var.CodeDirectory)\Controls\RepositoryAccess.xbf"/>
+            <File Id="LinkedTasks" Source="$(var.CodeDirectory)\Controls\LinkedTasksView.xbf"/>
           </Component>
         </Directory>
       </Directory>

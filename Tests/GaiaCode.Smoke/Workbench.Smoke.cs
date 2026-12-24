@@ -20,6 +20,11 @@ public sealed partial class Workbench
             await ConnectAsync(endpoint, code);
             timer.Stop();
             Ensure(Workspace.Visibility == Visibility.Visible && sessions.Any(item => item.Id == id));
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_LINKED_READ") == "1")
+            {
+                await VerifyLinkedReadAsync(id);
+                proof += ", live linked pair and independent review reads";
+            }
             if (access is { CanCreate: true, ModelChoices.Length: > 1 } grant)
             {
                 ResetWorkspace();

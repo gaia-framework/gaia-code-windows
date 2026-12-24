@@ -22,6 +22,10 @@ Open [GaiaCode.sln](src/GaiaCode.sln) with the .NET 10 and WinUI 3 toolchain. Th
 
 ## Build and test
 
-The local pilot depends on the companion `gaia-windows` feature branch. From that checkout, pack the feature SDK into a private directory with `dotnet pack src/Gaia.Sdk/Gaia.Sdk.csproj -c Release -p:PackageVersion=4.12.0-pilot.1 -o <feed>`. The stable 4.11.0 package predates the Code APIs. Use the [build commands](README.md) to restore with this feed and run both test layers. The smoke sources are conditional. A smoke build cannot be published.
+The local pilot depends on the companion `gaia-windows` feature branch. From that checkout, pack the feature SDK into a private directory with `dotnet pack src/Gaia.Sdk/Gaia.Sdk.csproj -c Release -p:PackageVersion=4.12.0-pilot.3 -o <feed>`. The stable 4.11.0 package predates the Code APIs. Use the [build commands](README.md) to restore with this feed and run both test layers. The smoke sources are conditional. A smoke build cannot be published.
+
+[LinkedTasksViewModel](src/GaiaCode.Shared/ViewModels/LinkedTasksViewModel.cs) owns the active pair, access checks and one pending request per task. [LinkedTasksClient](src/GaiaCode.Shared/Services/LinkedTasksClient.cs) sends each request through the existing SDK action or follow-up operation. The SDK exposes optional routine metadata so the view model can reject automated destinations. [LinkedTasksView](src/GaiaCode.WinUI/Controls/LinkedTasksView.xaml) owns responsive layout, focus and draft input. The host workbench suspends its normal polling while this comparison is active, enforces pairing expiry and refreshes after a write.
+
+With `linkedChecks`, paired reruns first save both task IDs against the current organization version. Both returned snapshots must match the reviewed task versions and revisions before either action is sent. Resume rereads the saved pair and both tasks, reusing the original server request IDs only for matching reviews. Forget clears the pair using optimistic concurrency. Older peers keep independent in-memory request IDs.
 
 Keep MSI and updater qualification separate from application tests. Test both removal orders with the Agent and check that approved folders and retained work survive.

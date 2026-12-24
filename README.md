@@ -63,9 +63,19 @@ Open [GaiaCode.sln](src/GaiaCode.sln) in Visual Studio and select **GaiaCode.Win
 | [GaiaCode.Smoke](Tests/GaiaCode.Smoke) | Opt-in native smoke checks and a synthetic calendar fixture. The app links the smoke partial classes only when `GaiaSmoke=true`. |
 | [Installer](Installer) | WiX packaging, extracted startup checks and the disposable guest lifecycle test. Build this after publishing the app. |
 
+## Linked tasks
+
+Choose **Linked tasks** in the sidebar of a paired workspace with project support. Select two active tasks, optionally in the same Code project. An archived task becomes eligible when a newer session version appears. Each card shows the task, repository, host, branch, model and saved review. Expand the last agent summary, changed files or individual check output. For long output, the card shows the last 8,000 characters. Narrow windows stack the two cards.
+
+Choose **Rerun checks** on either eligible review or **Rerun both checks** to submit two independent requests. A declined or stale task does not cancel a successful peer. If the server reply is lost, **Retry request** reuses only that task’s original request ID and inputs. **Refresh** rereads both tasks without running anything. Leaving the comparison discards unconfirmed retry requests after a warning.
+
+When the workspace supports saved checks, **Rerun both checks** saves the latest pair on the server before sending either request. **Open last check pair** loads the reviews without running them. **Resume pending checks** reuses the saved request IDs for reviews that still match the saved versions and revisions. **Forget pair** removes the saved pairing without cancelling runs or changing tasks. Handoff drafts are never saved with the pair.
+
+Choose **Prepare handoff here** on the destination. Instructions start blank. You can insert the other reviewed task’s last summary, edit it and select an allowed model. Check for private details before choosing **Send handoff**. Only your approved instructions go to the destination agent. A new turn can edit files and run checks. Local destinations require a current worktree check. Automated routines, interrupted tasks and tasks with a queued prompt cannot receive a handoff. Save or discard unsaved file edits before opening the comparison.
+
 ## Local build
 
-Build with the .NET 10 Windows toolchain and the local NuGet feed containing Gaia.Sdk 4.12.0-pilot.1. This prerelease is local and unpublished. The app uses no project references to Assistant.
+Build with the .NET 10 Windows toolchain and the local NuGet feed containing Gaia.Sdk 4.12.0-pilot.3. This prerelease is local and unpublished. The app uses no project references to Assistant.
 
 ```powershell
 $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
@@ -79,6 +89,8 @@ For the native control smoke test, run `dotnet build $app --no-restore -p:GaiaSm
 The smoke build can also pair with a disposable loopback QA server through `GAIA_SMOKE_ENDPOINT`, `GAIA_SMOKE_SESSION` and a fresh one-time `GAIA_SMOKE_PAIR`. The default live check reads the repository review and files, then disconnects. Separate flags `GAIA_SMOKE_WRITE=1`, `GAIA_SMOKE_COMMAND=1` and `GAIA_SMOKE_RERUN=1` exercise a reversible marker in `docs/testing.md`, `node --version` and a rerun. Only use write mode on an isolated test checkout. `GAIA_SMOKE_CAPTURE=1` writes PNGs of the offscreen window with review and file contents. Use sanitized QA material only. With capture enabled, `GAIA_SMOKE_GUTTERS=1` also displays a synthetic patch with new, deleted and modified files and `GAIA_SMOKE_GRANT_FORM=1` exercises both local access forms without granting access. Selecting a local review as the smoke target also reads the base and agent path. The test neither copies the path nor invokes a command.
 
 On an unstaged local review that added `docs/local-guide.md` and edited `docs/testing.md` in a single turn, set `GAIA_SMOKE_LOCAL_SCOPES=1` to check that every applicable scope shows the expected two files and correct gutter counts. This check reads all six scopes without staging or editing.
+
+For Linked tasks, set `GAIA_SMOKE_LINKED=1` on the smoke process. This uses two synthetic reviews, native WinUI controls and an isolated transport. It exercises model selection, summary insertion, editing, explicit submission, independent checks, a lost reply and reopening, resuming and forgetting a saved pair. Look for `linked-compare.png`, `linked-handoff.png`, `linked-recovery.png`, `linked-resume.png` and `linked-narrow.png` beside the executable. For a separate read-only comparison on a disposable paired QA workspace, use `GAIA_SMOKE_LINKED_READ=1` with the live pairing variables. It needs two active reviews.
 
 Set `GAIA_SMOKE_SHELL=1` on the disposable interactive lab to verify directory changes, state across reconnect, interruption and explicit closure.
 

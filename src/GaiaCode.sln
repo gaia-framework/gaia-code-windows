@@ -25,6 +25,7 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "GaiaCode.Smoke", "GaiaCode.Smoke", "{B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}"
 	ProjectSection(SolutionItems) = preProject
 		..\Tests\GaiaCode.Smoke\App.Smoke.cs = ..\Tests\GaiaCode.Smoke\App.Smoke.cs
+		..\Tests\GaiaCode.Smoke\LinkedTasks.Smoke.cs = ..\Tests\GaiaCode.Smoke\LinkedTasks.Smoke.cs
 		..\Tests\GaiaCode.Smoke\ReviewWindow.Smoke.cs = ..\Tests\GaiaCode.Smoke\ReviewWindow.Smoke.cs
 		..\Tests\GaiaCode.Smoke\Workbench.Smoke.cs = ..\Tests\GaiaCode.Smoke\Workbench.Smoke.cs
 		..\Tests\GaiaCode.Smoke\Fixtures\calendar.json = ..\Tests\GaiaCode.Smoke\Fixtures\calendar.json
