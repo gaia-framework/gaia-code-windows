@@ -259,12 +259,23 @@ For an interrupted run on an authorized interactive host, choose **Inspect retai
 
 ## Trusted distribution
 
+For the protected Actions builds, approval steps and signing receipts see the
+[Windows release runbook](eng/Signing/README.md).
+
 Use the Framework release helper at
 `apps/local-agent/installers/windows/Invoke-ArtifactSigning.ps1` and its
 adjacent signing guide. For Public Trust, use the privacy settings in
 `PublicTrustProfile.json`. Inspect the profile preview and run
 `Test-SigningPrivacy.ps1` before signing. The helper rejects certificates that
 contain a street address or postal code.
+Before requesting a signature, run the guide's read-only
+`Test-ArtifactSigningAccess.ps1` check with the release identity and
+`-RequireReady`. It checks the profile privacy settings and signing permission
+without changing Azure roles.
+For release batches use the adjacent `Invoke-WindowsReleaseSigning.ps1`
+with `-Product Code`, the staging directory and a reviewed SHA-256 manifest.
+Use the Payload stage before packaging and the Installer stage after WiX.
+Both default to a dry run. Keep the release login isolated from the build.
 Sign the final unsigned first-party files in the
 publish directory, including GaiaCode.exe, before WiX reads them. Keep
 third-party signatures intact. Sign and verify the resulting MSI separately,

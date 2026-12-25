@@ -1,0 +1,133 @@
+name: Windows signing
+run-name: Windows signing · ${{ inputs.operation }} · ${{ inputs.product }} ${{ inputs.stage }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Check access only, validate a reviewed artifact, or sign it
+        required: true
+        type: choice
+        default: Preflight
+        options: [Preflight, Validate, Sign]
+      product:
+        description: Windows product
+        type: choice
+        required: true
+        options: [Code, Agent]
+      stage:
+        description: Sign first-party files before WiX, then the installer separately
+        type: choice
+        required: true
+        options: [Payload, Installer]
+      artifact_id:
+        description: Actions artifact ID from a successful develop build in this repository
+        type: string
+      sha256:
+        description: Approved SHA-256 of the complete artifact ZIP
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: windows-signing
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: github.repository_id == '1509513993' && github.ref == 'refs/heads/develop' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: Show the request before environment approval
+        shell: pwsh
+        env:
+          OPERATION: ${{ inputs.operation }}
+          PRODUCT: ${{ inputs.product }}
+          STAGE: ${{ inputs.stage }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+          APPROVED_HASH: ${{ inputs.sha256 }}
+        run: |
+          if ($env:OPERATION -cnotin 'Preflight','Validate','Sign' -or
+              $env:PRODUCT -cnotin 'Code','Agent' -or $env:STAGE -cnotin 'Payload','Installer') {
+              throw 'Invalid signing operation.'
+          }
+          $lines = @("## $env:OPERATION · $env:PRODUCT · $env:STAGE", "Workflow revision $env:GITHUB_SHA")
+          if ($env:OPERATION -ne 'Preflight') {
+              if ($env:ARTIFACT_ID -notmatch '\A[1-9][0-9]{0,18}\z' -or $env:APPROVED_HASH -notmatch '\A[0-9a-f]{64}\z') {
+                  throw 'Supply the exact artifact ID and ZIP SHA-256.'
+              }
+              $lines += "Artifact ID $env:ARTIFACT_ID"
+              $lines += "Approved SHA-256 $env:APPROVED_HASH"
+          }
+          $lines += if ($env:OPERATION -eq 'Sign') { '**Requests billable publisher signatures.**' } else { 'No signature will be requested.' }
+          ($lines -join "`n`n") | Set-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
+  release:
+    needs: review
+    environment: windows-signing
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+      AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+      AZURE_SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
+      AZURE_SIGNING_RESOURCE_GROUP: ${{ vars.AZURE_SIGNING_RESOURCE_GROUP }}
+      AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+      OPERATION: ${{ inputs.operation }}
+      PRODUCT: ${{ inputs.product }}
+      STAGE: ${{ inputs.stage }}
+      ARTIFACT_ID: ${{ inputs.artifact_id }}
+      APPROVED_HASH: ${{ inputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: eng/Signing
+      - name: Verify the reviewed build and download its exact ZIP
+        if: inputs.operation != 'Preflight'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./eng/Signing/Get-ReviewedArtifact.ps1 -Destination "$env:RUNNER_TEMP/approved.zip"
+          ./eng/Signing/Get-SigningTools.ps1 -Destination "$env:RUNNER_TEMP/signing-tools"
+      - name: Sign in with the federated Azure release identity
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Check identity, role and certificate privacy
+        run: ./eng/Signing/Test-ReleaseLogin.ps1
+      - name: Process only approved files
+        if: inputs.operation != 'Preflight'
+        run: |
+          $batch = @{
+              Product = $env:PRODUCT
+              Stage = $env:STAGE
+              Archive = "$env:RUNNER_TEMP/approved.zip"
+              Sha256 = $env:APPROVED_HASH
+              Tools = "$env:RUNNER_TEMP/signing-tools"
+              Destination = "$env:RUNNER_TEMP/verified-output"
+              Sign = $env:OPERATION -ceq 'Sign'
+          }
+          ./eng/Signing/Invoke-ReviewedSigning.ps1 @batch
+      - name: Retain verified output privately
+        if: success() && inputs.operation == 'Sign'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-${{ inputs.product }}-${{ inputs.stage }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified-output/
+          if-no-files-found: error
+          retention-days: 7
