@@ -126,6 +126,7 @@ public sealed partial class WindowsDebugger
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1140, 820));
         AppWindow.Show(false);
         Surface.RequestedTheme = ElementTheme.Light;
+        await Workbench.RenderProofAsync("native-open", Surface);
         await OpenBuildAsync(probe);
         await OpenAdapterAsync(Environment.GetEnvironmentVariable("GAIA_NETCOREDBG_ZIP")!);
         UpdateControls();

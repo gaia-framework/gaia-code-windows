@@ -14,10 +14,9 @@ public sealed partial class Workbench
     private string pairedEndpoint = "";
     private const string Offline = "Connection interrupted. Retrying automatically…";
 
-    // Never persist source, tokens or prompts. Only release a draft after the same
-    // server has authorized this exact private session on a fresh pairing.
-    private sealed record Resume(string Endpoint, string Id, string? Target, string Prompt, string? Model,
-        string Comment, string? Revision, CodeFile? File, string? Source, CodeMergePreview? Merge);
+    // Prompts remain in memory. File contents are recovered separately after a fresh authorized read.
+    private sealed record Resume(string Endpoint, EditorScope Scope, string Id, string? Target,
+        string Prompt, string? Model, string Comment, string? Revision, CodeFile? File, EditorDraft? Fallback);
     private Resume? resume;
 
     private async void RenewClick(object sender, RoutedEventArgs args)
@@ -31,13 +30,23 @@ public sealed partial class Workbench
         if (connection == null) return;
         // A second outage can interrupt reauthorization after the session opens
         // but before the editor loads. Keep the original, complete draft.
-        if (resume == null && detail != null)
-            resume = new(pairedEndpoint, detail.Id, detail.TargetId, Prompt.Text,
-                ModelPicker.SelectedItem as string, Comment.Text, detail.Review?.Revision,
-                dirty ? opened : null, dirty ? Source.Text : null, dirty ? mergeDraft : null);
+        if (resume == null && detail != null && AccountScope is { } scope)
+        {
+            EditorDraft? fallback = null;
+            if (dirty && CurrentDraft is { } file && opened != null)
+            {
+                savingDraft?.Cancel();
+                if (!await PersistDraftAsync(file, debounce: false))
+                    fallback = file.Capture(opened, EditedText(), mergeDraft?.MergeRevision, DateTimeOffset.UtcNow);
+            }
+
+            resume = new(pairedEndpoint, scope, detail.Id, detail.TargetId, Prompt.Text,
+                ModelPicker.SelectedItem as string, Comment.Text, detail.Review?.Revision, dirty ? opened : null, fallback);
+        }
+
         Workspace.Visibility = Visibility.Collapsed;
         ClearShell();
-        await DisconnectAsync();
+        await DisconnectAsync(preserveDrafts: true);
         PairHeader.Text = "Pair again";
         Forget.Visibility = Show(resume != null);
         Endpoint.Text = pairedEndpoint;
@@ -55,35 +64,11 @@ public sealed partial class Workbench
         if (Send.Visibility == Visibility.Visible) Prompt.Text = prior.Prompt;
         if (detail.Review?.Revision == prior.Revision && access?.Allows(detail, "comment") == true)
             Comment.Text = prior.Comment;
-        if (prior.File == null || prior.Source == null || !Interactive) return;
+        if (prior.File == null || !Interactive) return;
         View.SelectedItem = FilesTab;
         DisplayPanel();
         await LoadFilesAsync();
-        if (await RestoreFileAsync(prior.File.Path))
-        {
-            if (opened?.Revision == prior.File.Revision && opened.Content == prior.File.Content)
-            {
-                mergeDraft = prior.Merge;
-                Source.Text = prior.Source;
-                MeasureEdit();
-                return;
-            }
-        }
-        // Never overwrite a newer revision even if the old filename is still present.
-        await new ContentDialog
-        {
-            XamlRoot = Frame.XamlRoot,
-            Title = "File changed while disconnected",
-            Content = new TextBox
-            {
-                Header = "Copy your unsaved edits before closing",
-                Text = prior.Source,
-                IsReadOnly = true,
-                AcceptsReturn = true,
-                MaxHeight = 320
-            },
-            CloseButtonText = "Close"
-        }.ShowAsync();
+        await RestoreFileAsync(prior.File.Path);
     }
 
     private async void Poll(object? sender, object args)

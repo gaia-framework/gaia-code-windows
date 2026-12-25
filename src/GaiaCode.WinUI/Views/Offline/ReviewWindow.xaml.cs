@@ -14,6 +14,7 @@ public sealed partial class ReviewWindow : Window
     public ReviewWindow()
     {
         InitializeComponent();
+        App.ApplyWindowBrand(this);
         Bindings.Update();
         ViewModel.PropertyChanged += (_, args) =>
         {

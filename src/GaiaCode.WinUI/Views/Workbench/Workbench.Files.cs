@@ -157,7 +157,7 @@ public sealed partial class Workbench
         try
         {
             await ReadFileAsync(path);
-            if (Paths.Items.Contains(path)) Paths.SelectedItem = path;
+            if (opened?.Path == path && Paths.Items.Contains(path)) Paths.SelectedItem = path;
             if (FilePanel.DisplayMode == SplitViewDisplayMode.Overlay) FilePanel.IsPaneOpen = false;
             return opened?.Path == path;
         }

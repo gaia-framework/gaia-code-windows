@@ -1,11 +1,36 @@
 #if GAIA_SMOKE
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Gaia.Sdk.Code;
 
 namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    internal async Task VerifyEntryAsync()
+    {
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1280, 790));
+        AppWindow.Show(false);
+        await CaptureAsync("pair-dark", ElementTheme.Dark);
+        await CaptureDialogAsync("agent-status", () => InspectTray(this, new RoutedEventArgs()));
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 500, 735));
+        await CaptureAsync("pair-light", ElementTheme.Light);
+    }
+
+    // A loopback integration fixture can issue a grant after startup without
+    // putting the single-use value in process arguments or the environment.
+    private static async Task<string> ReadFixturePairAsync(string name)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        await using var pipe = new System.IO.Pipes.NamedPipeServerStream(name,
+            System.IO.Pipes.PipeDirection.InOut, 1, System.IO.Pipes.PipeTransmissionMode.Byte,
+            System.IO.Pipes.PipeOptions.Asynchronous | System.IO.Pipes.PipeOptions.CurrentUserOnly |
+            System.IO.Pipes.PipeOptions.FirstPipeInstance);
+        await pipe.WaitForConnectionAsync(timeout.Token);
+        using var reader = new StreamReader(pipe);
+        return await reader.ReadLineAsync(timeout.Token) ?? throw new EndOfStreamException();
+    }
+
     internal async Task VerifyCheckStatesAsync()
     {
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1380, 900));
@@ -42,6 +67,9 @@ public sealed partial class Workbench
         var endpoint = new Uri(Environment.GetEnvironmentVariable("GAIA_SMOKE_ENDPOINT")!);
         var id = Environment.GetEnvironmentVariable("GAIA_SMOKE_SESSION")!;
         if (!endpoint.IsLoopback) throw new InvalidDataException();
+
+        if (Environment.GetEnvironmentVariable("GAIA_SMOKE_PIPE") is { Length: > 0 } pipeName)
+            code = await ReadFixturePairAsync(pipeName);
 
         var proof = "pair, list, review";
         try
@@ -195,6 +223,16 @@ public sealed partial class Workbench
             }
             Ensure(detail?.Review != null && review.Revision == detail.Review.Revision);
             Ensure(Results.Text.Length > 0 || ViewModel.Conversation.Checks.Outcome == GaiaCode.ViewModels.CheckOutcome.Missing);
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_DIALOGS") == "1")
+            {
+                AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1220, 800));
+                AppWindow.Show(false);
+                await CaptureDialogAsync("windows-new-project", () => CreateProject(this, new RoutedEventArgs()));
+                await CaptureDialogAsync("windows-move", () => MoveCurrent(this, new RoutedEventArgs()));
+                await CaptureDialogAsync("windows-routines", () => RoutinesClick(this, new RoutedEventArgs()));
+                await CaptureDialogAsync("windows-commit", () => CommitClick(this, new RoutedEventArgs()));
+                proof += ", canceled dialogs";
+            }
             if (Environment.GetEnvironmentVariable("GAIA_SMOKE_ARCHIVE") == "1")
             {
                 Ensure(access is { Projects: true, Archive: true } && !navigator.IsArchived(detail!));
@@ -202,6 +240,8 @@ public sealed partial class Workbench
                 await ArchiveCurrentAsync();
                 try
                 {
+                    if (Environment.GetEnvironmentVariable("GAIA_SMOKE_CAPTURE") == "1")
+                        await CaptureAsync("windows-archive", ElementTheme.Dark);
                     Ensure(Archived.IsChecked == true && (string)Archive.Content == "Restore");
                     Ensure(navigator.IsArchived(detail!) && Sessions.SelectedItem != null);
                     Ensure(!navigator.Filter(sessions, "", null).Any(item => item.Session.Id == id));
@@ -224,6 +264,8 @@ public sealed partial class Workbench
                 AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1550, 880));
                 AppWindow.Show(false);
                 await CaptureAsync("windows-review", ElementTheme.Dark);
+                if (Environment.GetEnvironmentVariable("GAIA_SMOKE_LAYOUT") == "1")
+                    await VerifyLayoutAsync();
                 if (Environment.GetEnvironmentVariable("GAIA_SMOKE_GUTTERS") == "1")
                 {
                     ApplyReview(new("test", """
@@ -249,6 +291,28 @@ public sealed partial class Workbench
                     expanded = true;
                     LayoutPanes();
                     await CaptureAsync("windows-gutters-test", ElementTheme.Dark);
+                    SplitDiff.IsChecked = true;
+                    UpdateDiff();
+                    await CaptureAsync("windows-words-test", ElementTheme.Dark);
+                    SplitDiff.IsChecked = false;
+                    UpdateDiff();
+                    FileJump.Flyout.ShowAt(FileJump);
+                    var panel = (FrameworkElement)((Flyout)FileJump.Flyout).Content;
+                    for (int frame = 0; frame < 60 && (!panel.IsLoaded || panel.ActualWidth <= 0 || !JumpList.IsLoaded); frame++)
+                        await Task.Delay(50);
+
+                    Ensure(JumpList.Items.Count == 3 && JumpList.IsLoaded);
+                    await RenderProofAsync("windows-paths-test", panel, popup: true);
+                    PathFilter.Text = "SHARED";
+                    await Task.Delay(150);
+                    Ensure(JumpList.Items.Count == 1);
+                    PathFilter.Text = "no-such-file";
+                    await Task.Delay(150);
+                    Ensure(JumpList.Items.Count == 0 && NoFiles.Visibility == Visibility.Visible);
+                    PathFilter.Text = "";
+                    await Task.Delay(150);
+                    Ensure(JumpList.Items.Count == 3);
+                    FileJump.Flyout.Hide();
                     expanded = false;
                     LayoutPanes();
                     ResetReview(detail);
@@ -281,6 +345,11 @@ public sealed partial class Workbench
 
             View.SelectedItem = View.Items[1];
             Ensure(Checks.Visibility == Visibility.Visible);
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_CAPTURE") == "1")
+            {
+                AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1360, 840));
+                await CaptureAsync("windows-checks", ElementTheme.Light);
+            }
             await LoadFilesAsync();
             var files = Paths.ItemsSource as string[] ?? [];
             Ensure(files.Length > 0);
@@ -302,13 +371,24 @@ public sealed partial class Workbench
                 foreach (var node in FileTree.RootNodes)
                     if (node.Content is ViewModels.FolderItem { Text: "docs" }) node.IsExpanded = true;
                 await CaptureAsync("windows-editor", ElementTheme.Dark);
-                await LineNumbers.TestScrollAsync();
+                await LineNumbers.TestScrollAsync(() => CaptureAsync("windows-scroll", ElementTheme.Dark));
             }
             proof += ", files and native editor";
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_MERGESAVE") == "1")
+            {
+                await VerifyFixtureMergeAsync();
+                proof += ", merge save, local fixture commit, conflict resolution, rebase and checks";
+            }
+
             if (Environment.GetEnvironmentVariable("GAIA_SMOKE_SHELL") == "1")
             {
                 await VerifyShellAsync();
                 proof += ", interactive shell, state, interrupt, reconnect, explicit close";
+                if (Environment.GetEnvironmentVariable("GAIA_SMOKE_DAP") == "1")
+                {
+                    await CheckLiveBreakpointAsync();
+                    proof += ", live Node breakpoint, variable, step, stop";
+                }
             }
 
             if (Environment.GetEnvironmentVariable("GAIA_SMOKE_WRITE") == "1")
@@ -377,19 +457,58 @@ public sealed partial class Workbench
         var store = await api.ProjectsAsync();
         var previous = store.Items.SingleOrDefault(item => item.SessionId == id);
         var unique = "Windows QA " + Guid.NewGuid().ToString("N")[..8];
-        store = await api.CreateProjectAsync(store.Version, unique);
+        navigator.Load(store);
+        RefreshProjects();
+        await CaptureDialogAsync("create-project", () => InvokeButton(AddProject), dialog =>
+        {
+            var fields = (StackPanel)((ScrollViewer)dialog.Content).Content;
+            fields.Children.OfType<TextBox>().Single().Text = unique;
+        });
+        store = await api.ProjectsAsync();
         var project = store.Projects.Single(item => item.Name == unique).Id;
         try
         {
+            Ensure(CurrentProject?.Id == project && NewSessionProject.Text.Contains(unique));
             store = await api.RenameProjectAsync(store.Version, project, unique + " review");
-            store = await api.PinProjectAsync(store.Version, project, true);
-            store = await api.AssignSessionAsync(store.Version, id, project);
-            store = await api.PinSessionAsync(store.Version, id, true);
+            navigator.Load(store);
+            RefreshProjects();
+            InvokeButton(QuickPinProject);
+            for (int attempt = 0; attempt < 60 && (busy || CurrentProject?.Pinned != true); attempt++)
+                await Task.Delay(100);
+            Ensure(!busy && CurrentProject?.Pinned == true);
+            await CaptureDialogAsync("move-session", () => InvokeButton(Move), dialog =>
+            {
+                var options = (ComboBox)dialog.Content;
+                options.SelectedItem = options.Items.OfType<ViewModels.ProjectChoice>().Single(item => item.Id == project);
+            });
+            Ensure(navigator.Find(id)?.ProjectId == project);
+
+            // Use the same reviewed task to exercise automatic placement without
+            // starting a second agent run or changing repository files.
+            store = await api.AssignSessionAsync(navigator.Projects!.Version, id, null);
+            navigator.Load(store);
+            RefreshProjects();
+            Ensure(navigator.Find(id)?.ProjectId == null && CurrentProject?.Id == project);
+            await OrganizeNewSessionAsync(id, CurrentProject);
+            Ensure(navigator.Find(id)?.ProjectId == project);
+            await SetSessionPinAsync(id, true);
+            // Re-read both pins from the paired backend before checking what the sidebar displays.
+            store = await api.ProjectsAsync();
+            Ensure(store.Items.Any(row => row.SessionId == id && row.Pinned && row.ProjectId == project));
             navigator.Load(store);
             RefreshProjects();
             Project.SelectedItem = Project.Items.OfType<ViewModels.ProjectChoice>().Single(item => item.Id == project);
+            Ensure(QuickPinProject.Visibility == Visibility.Visible && ManageProject.Visibility == Visibility.Visible);
             Ensure(CurrentProject is { Pinned: true } && CurrentProject.Title == unique + " review");
             Ensure(Sessions.Items.Count == 1 && Sessions.SelectedItem is ViewModels.SessionRow { Pinned: true });
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_CAPTURE") == "1")
+            {
+                AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1450, 840));
+                AppWindow.Show(false);
+                await CaptureAsync("windows-project", ElementTheme.Dark);
+                await CaptureDialogAsync("windows-new-project", () => CreateProject(AddProject, new()));
+                await CaptureDialogAsync("windows-move", () => MoveCurrent(Move, new()));
+            }
         }
         finally
         {
@@ -423,6 +542,12 @@ public sealed partial class Workbench
                 Accept(staged);
                 await ReadScopeAsync("staged");
                 Ensure(review.Files.Any(file => file.Path == path));
+                if (Environment.GetEnvironmentVariable("GAIA_SMOKE_CAPTURE") == "1")
+                {
+                    SetBusy(false);
+                    await CaptureAsync("windows-staged", ElementTheme.Light);
+                    SetBusy(true);
+                }
             }
             finally
             {
@@ -437,6 +562,16 @@ public sealed partial class Workbench
                 var question = "Which file changed in this revision? Please return only its repository path.";
                 var response = await api.AskAsync(id, Guid.NewGuid(), question);
                 RenderQuestions(response);
+                if (Environment.GetEnvironmentVariable("GAIA_SMOKE_CAPTURE") == "1")
+                {
+                    View.SelectedItem = SideTab;
+                    DisplayPanel();
+                    SetBusy(false);
+                    await CaptureAsync("windows-ask", ElementTheme.Dark);
+                    SetBusy(true);
+                    View.SelectedItem = View.Items[0];
+                    DisplayPanel();
+                }
                 Ensure(response.Messages.Last().Answer.Contains("docs/testing.md", StringComparison.Ordinal));
                 Ensure((await api.Sessions.GetAsync(id)).Version == version);
             }
@@ -498,11 +633,25 @@ public sealed partial class Workbench
         await RenderProofAsync(name, targetElement ?? Frame);
     }
 
-    internal static async Task RenderProofAsync(string name, FrameworkElement element)
+    internal static async Task RenderProofAsync(string name, FrameworkElement element, bool popup = false)
     {
-        await Task.Delay(700);
+        await Task.Delay(popup ? 200 : 700);
         var target = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
-        await target.RenderAsync(element);
+        try
+        {
+            await target.RenderAsync(element);
+        }
+        catch (ArgumentException) when (popup && element.IsLoaded)
+        {
+            // A flyout can still be attaching to its separate composition surface.
+            await Task.Delay(250);
+            element.UpdateLayout();
+            Ensure(element.IsLoaded && element.ActualWidth > 0 && element.ActualHeight > 0);
+            target = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await target.RenderAsync(element);
+        }
+
+        Ensure(target.PixelWidth > 0 && target.PixelHeight > 0);
         using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
         var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(
             Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);

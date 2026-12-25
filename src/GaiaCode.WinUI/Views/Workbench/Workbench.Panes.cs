@@ -17,6 +17,23 @@ public sealed partial class Workbench
     private bool sidePending;
     private long sideRequest;
 
+    private const double DefaultSplit = 0.47;
+    private double split = DefaultSplit;
+
+    private void ResetSplit()
+    {
+        split = DefaultSplit;
+        LayoutPanes();
+    }
+
+    private void ResizeSplit(double change)
+    {
+        double width = CanvasGrid.ActualWidth;
+        if (width < 950 || expanded || !paneOpen) return;
+        split = Math.Clamp(Thread.ActualWidth + change, 390, width - 470) / width;
+        LayoutPanes();
+    }
+
     private void AdjustLayout(object sender, SizeChangedEventArgs args) => LayoutPanes();
 
     private void LayoutPanes()
@@ -24,10 +41,15 @@ public sealed partial class Workbench
         if (CanvasGrid == null || Body == null || Thread == null) return;
         bool visible = detail != null && paneOpen && (!detail.InProgress || CanvasGrid.ActualWidth >= 950);
         bool twoColumns = visible && !expanded && CanvasGrid.ActualWidth >= 950;
+        OpenSessions.Visibility = Show(!Workspace.IsPaneOpen);
+        PaneSessions.Visibility = Show(!Workspace.IsPaneOpen && !twoColumns);
         Thread.Visibility = Show(!visible || twoColumns);
         Body.Visibility = Show(visible);
-        CanvasGrid.ColumnDefinitions[0].Width = visible && !twoColumns ? new GridLength(0) : new GridLength(4, GridUnitType.Star);
-        CanvasGrid.ColumnDefinitions[1].Width = visible ? new GridLength(6, GridUnitType.Star) : new GridLength(0);
+        if (Divider != null) Divider.Visibility = Show(twoColumns);
+        CanvasGrid.ColumnDefinitions[0].Width = twoColumns
+            ? new GridLength(Math.Clamp(CanvasGrid.ActualWidth * split, 390, CanvasGrid.ActualWidth - 470))
+            : new GridLength(visible ? 0 : 1, GridUnitType.Star);
+        CanvasGrid.ColumnDefinitions[1].Width = new GridLength(visible ? 1 : 0, GridUnitType.Star);
         Expand.Visibility = Show(CanvasGrid.ActualWidth >= 950);
         ExpandGlyph.Glyph = expanded ? "\uE73F" : "\uE740";
         ToolTipService.SetToolTip(Expand, expanded ? "Restore split view" : "Expand workspace panel");
@@ -139,18 +161,136 @@ public sealed partial class Workbench
             "unstaged" => "Stage",
             _ => null
         };
-        Patch.LoadFiles(review.Files, action, reason, access?.CanStageHunks(detail) == true);
+        Patch.LoadFiles(review.Files, action, reason, access?.CanStageHunks(detail) == true, CanCommentOnFile);
+        PathFilter.Text = "";
+        PathFilter.Visibility = Show(review.Files.Length > 1);
+        JumpList.ItemsSource = review.Files;
+        NoFiles.Visibility = Visibility.Collapsed;
+        FileJump.Visibility = Show(review.Files.Length > 0);
         Changes.Text = review.Totals;
-        folded = false;
         Fold.Visibility = Show(review.Files.Length > 0);
-        Fold.Content = "Collapse all";
+        UpdateFold(false);
+    }
+
+    private void ChangeDiffOptions(object sender, RoutedEventArgs args) => UpdateDiff();
+
+    private void UpdateDiff()
+    {
+        var options = new DiffOptions(SplitDiff.IsChecked, WrapDiff.IsChecked, WordDiff.IsChecked,
+            TrimDiff.IsChecked, ImportsDiff.IsChecked);
+        Patch.Configure(options);
+        DiffNotice.Visibility = Show(options.Filtered);
+    }
+
+    private void ClearDiffFilters(object sender, RoutedEventArgs args)
+    {
+        TrimDiff.IsChecked = ImportsDiff.IsChecked = false;
+        UpdateDiff();
+    }
+
+    private void ResetDiffOptions(object sender, RoutedEventArgs args)
+    {
+        SplitDiff.IsChecked = false;
+        WrapDiff.IsChecked = WordDiff.IsChecked = true;
+        ClearDiffFilters(sender, args);
     }
 
     private void FoldFiles(object sender, RoutedEventArgs args)
     {
-        folded = !folded;
+        UpdateFold(!folded);
         Patch.FoldAll(folded);
-        Fold.Content = folded ? "Expand all" : "Collapse all";
+    }
+
+    private void UpdateFold(bool allFolded)
+    {
+        folded = allFolded;
+        var label = folded ? "Expand all diffs" : "Collapse all diffs";
+        FoldIcon.Glyph = folded ? "\uE70D" : "\uE70E";
+        ToolTipService.SetToolTip(Fold, label);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Fold, label);
+    }
+
+    private void FilterChangedFiles(object sender, TextChangedEventArgs args)
+    {
+        if (JumpList == null || NoFiles == null) return;
+        var query = PathFilter.Text.Trim();
+        var matches = query.Length == 0 ? review.Files : review.Files.Where(file =>
+            file.Label.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            file.Path.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        JumpList.ItemsSource = matches;
+        NoFiles.Visibility = Show(matches.Length == 0);
+    }
+
+    private void JumpToFile(object sender, ItemClickEventArgs args)
+    {
+        FileJump.Flyout.Hide();
+        if (args.ClickedItem is CodeDiffFile file) Patch.Reveal(file);
+    }
+
+    private bool CanCommentOnFile(CodeDiffFile file) =>
+        !stale && !requiresRefresh && access?.Allows(detail, "comment") == true &&
+        review.CanAnnotate(detail?.Review, file);
+
+    private sealed record CommentTarget(int? Line, string Label);
+
+    private async void CommentOnFile(CodeDiffFile file)
+    {
+        if (busy || dirty || connection == null || detail == null || !CanCommentOnFile(file)) return;
+        var session = detail;
+        var peer = connection;
+        var options = new List<CommentTarget> { new(null, "Entire file") };
+        foreach (var row in file.Lines)
+        {
+            if (int.TryParse(row.After, out var line) && line > 0)
+            {
+                var excerpt = row.Text.Trim();
+                if (excerpt.Length > 80) excerpt = excerpt[..80] + "…";
+                options.Add(new(line, $"Line {line}   {excerpt}"));
+            }
+        }
+
+        var location = new ComboBox
+        {
+            Header = "Location",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = options.Select(option => option.Label).ToArray(),
+            SelectedIndex = 0
+        };
+        var message = new TextBox
+        {
+            Header = "Comment",
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            MinHeight = 90,
+            MaxHeight = 180
+        };
+        var panel = new StackPanel { Spacing = 12 };
+        panel.Children.Add(Label(file.Path));
+        panel.Children.Add(location);
+        panel.Children.Add(message);
+        var dialog = ReadDialog("Review comment", panel);
+        dialog.PrimaryButtonText = "Add comment";
+        dialog.CloseButtonText = "Cancel";
+        dialog.DefaultButton = ContentDialogButton.None;
+        dialog.IsPrimaryButtonEnabled = false;
+        message.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(message.Text);
+
+        await GuardedAsync(async () =>
+        {
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || closed ||
+                location.SelectedIndex < 0) return;
+
+            var target = options[location.SelectedIndex];
+            if (peer != connection || detail != session || !CanCommentOnFile(file))
+            {
+                Warn("The review changed. Refresh the file before commenting.");
+                return;
+            }
+
+            var updated = await peer.Sessions.ActAsync(Guid.NewGuid(), session, "comment",
+                message.Text.Trim(), file.Path, target.Line);
+            if (!closed && peer == connection && detail == session) Accept(updated);
+        });
     }
 
     private async void ScopeChanged(object sender, SelectionChangedEventArgs args)

@@ -9,6 +9,16 @@ public partial class App : Application
 
     public App() => InitializeComponent();
 
+    internal static void ApplyWindowBrand(Window window)
+    {
+        var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Gaia.ico");
+        if (File.Exists(icon))
+            window.AppWindow.SetIcon(icon);
+
+        if (Microsoft.UI.Windowing.AppWindowTitleBar.IsCustomizationSupported())
+            window.AppWindow.TitleBar.PreferredTheme = Microsoft.UI.Windowing.TitleBarTheme.UseDefaultAppMode;
+    }
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
 #if GAIA_SMOKE

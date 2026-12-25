@@ -7,6 +7,36 @@ namespace GaiaCode.Tests;
 
 public sealed class ReviewTests
 {
+    [Theory]
+    [InlineData("branch", true)]
+    [InlineData("last", true)]
+    [InlineData("unstaged", true)]
+    [InlineData("uncommitted", true)]
+    [InlineData("staged", false)]
+    [InlineData("committed", false)]
+    [InlineData("range", false)]
+    public void AnnotationsRequireCurrentRevisionPathAndDisplayedFile(string scope, bool allowed)
+    {
+        var model = new ReviewModel();
+        var current = new CodeReview("r1", """
+            diff --git a/date.cs b/date.cs
+            --- a/date.cs
+            +++ b/date.cs
+            @@ -1 +1 @@
+            -old
+            +new
+            """, false, [], [new("date.cs", "M")]);
+        model.Replace(current, scope);
+        var file = Assert.Single(model.Files);
+
+        Assert.Equal(allowed, model.CanAnnotate(current, file));
+        Assert.False(model.CanAnnotate(null, file));
+        Assert.False(model.CanAnnotate(current with { Revision = "r2" }, file));
+        Assert.False(model.CanAnnotate(current with { Files = [] }, file));
+        model.Replace(current, scope);
+        Assert.False(model.CanAnnotate(current, file));
+    }
+
     [Fact]
     public void SourceOffsetsHandleWinUiLineEndingsAndSurrogatePairs()
     {
@@ -82,6 +112,11 @@ public sealed class ReviewTests
         Assert.Equal(["Pinned", "Recent", ""], groups.Select(row => row.Heading));
         Assert.Equal(old.Id, groups.First().Session.Id);
         Assert.Equal(2, groups.Count(row => row.StartsGroup));
+        var sections = SessionGroup.FromRows(groups);
+        Assert.Equal(["Pinned", "Recent"], sections.Select(group => group.Heading));
+        Assert.Equal([1, 2], sections.Select(group => group.Rows.Count));
+        Assert.Equal(groups, sections.SelectMany(group => group.Rows));
+        Assert.Empty(SessionGroup.FromRows([]));
         Assert.Equal(old, Assert.Single(nav.Filter([recent, old], "", "")).Session);
         Assert.Equal(old, Assert.Single(nav.Filter([recent, old], "PLAT", "p")).Session);
         nav.Load(null);

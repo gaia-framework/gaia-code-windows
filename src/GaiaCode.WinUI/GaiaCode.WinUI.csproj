@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <AssemblyName>GaiaCode</AssemblyName>
+    <ApplicationIcon>Assets/Gaia.ico</ApplicationIcon>
     <RootNamespace>GaiaCode</RootNamespace>
     <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
@@ -15,6 +16,7 @@
     <DefineConstants Condition="'$(GaiaSmoke)' == 'true'">$(DefineConstants);GAIA_SMOKE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Content Update="Assets/Gaia.png;Assets/Gaia.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../GaiaCode.Shared/GaiaCode.Shared.csproj" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.1721" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.4.0" />

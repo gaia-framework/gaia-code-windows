@@ -56,27 +56,34 @@ public sealed partial class Workbench
         body.Children.Add(Label($"{preview.Path}\nSource · {preview.MergeRevision}"));
         body.Children.Add(Label(preview.Conflicts == 0 ? "No merge conflicts detected. Review the result before saving." :
             $"{preview.Conflicts} {(preview.Conflicts == 1 ? "conflict" : "conflicts")}. Resolve all markers in the editor before saving."));
+        var highlights = preview.Conflicts > 0 ? MergeResolution.Conflicts(preview.Merged) : null;
+        var options = new List<string> { "Auto merge · Full file", "Current file", "Incoming file", "Common base" };
+        if (highlights != null)
+            options.Insert(0, "Auto merge · Conflicts only");
         var picker = new ComboBox
         {
             Header = "Preview",
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = new[] { "Auto merge", "Current file", "Incoming file", "Common base" }
+            ItemsSource = options
         };
         var code = CodeBlock("");
         var content = new[] { preview.Merged, preview.Ours, preview.Theirs, preview.Base };
         body.Children.Add(picker);
-        body.Children.Add(new ScrollViewer { Content = code, MaxHeight = 230, MinHeight = 75 });
-        body.Children.Add(Label("Review your draft in the editor. Choose Save merge when you’re ready."));
+        var scroll = new ScrollViewer { Content = code, MaxHeight = 230, MinHeight = 75 };
+        body.Children.Add(scroll);
+        body.Children.Add(Label("Use in editor opens the full file. Choose Save merge when you’re ready."));
         var dialog = ReadDialog("Merge preview", body);
         dialog.PrimaryButtonText = "Use in editor";
         dialog.CloseButtonText = "Cancel";
         picker.SelectionChanged += (_, _) =>
         {
-            var index = picker.SelectedIndex;
-            if (index < 0) return;
-            code.Text = content[index].Length == 0 ? "(Empty file)" : content[index];
+            if (picker.SelectedIndex < 0) return;
+            var index = picker.SelectedIndex - (highlights == null ? 0 : 1);
+            var selected = content[Math.Max(index, 0)];
+            code.Text = index < 0 ? highlights! : selected.Length == 0 ? "(Empty file)" : selected;
+            scroll.ChangeView(null, 0, null, true);
             dialog.IsPrimaryButtonEnabled = index < 3;
-            choose(content[index]);
+            choose(selected);
         };
         picker.SelectedIndex = 0;
         return dialog;
@@ -112,5 +119,10 @@ public sealed partial class Workbench
         Source.Text = choice;
         MeasureEdit();
         Source.Focus(FocusState.Programmatic);
+        if (choice == preview.Merged && preview.Conflicts > 0)
+        {
+            var start = Source.Text.IndexOf("<<<<<<< Current", StringComparison.Ordinal);
+            if (start >= 0) Source.Select(start, 0);
+        }
     }
 }

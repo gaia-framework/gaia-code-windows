@@ -10,11 +10,59 @@ public sealed record SessionRow(CodeSession Session, bool Pinned, string? Projec
     public string Title => Session.Title;
     public string Branch => Session.Branch;
     public string Label => $"{Repository} · {Session.Host}";
+    public string SidebarLabel => $"{Repository} · {(Session.State == "review" ? "Review" : Session.StateLabel)}";
+    public string PinLabel => Pinned ? "Unpin session" : "Pin session";
+    public string Activity => Session.StateLabel;
+    public string ActivityIcon => Session.State switch
+    {
+        "running" => "\uE768",
+        "queued" => "\uE823",
+        "blocked" or "failed" => "\uE7BA",
+        "review" => "\uE8A5",
+        _ => "\uE8D7"
+    };
+
+    public string Updated
+    {
+        get
+        {
+            var time = Session.UpdatedAt.ToLocalTime();
+            var today = DateTimeOffset.Now;
+            return time.ToString(time.Date == today.Date ? "t" : time.Year == today.Year ? "MMM d" : "d");
+        }
+    }
+
+    public string Details => $"{Title}\n{Label}\n{Branch}\n{Status}";
     public string Status => $"{Session.StateLabel}  ·  {Session.UpdatedAt.ToLocalTime():MMM d, h:mm tt}";
+}
+
+public sealed record SessionGroup(string Heading, List<SessionRow> Rows)
+{
+    public static List<SessionGroup> FromRows(IEnumerable<SessionRow> rows)
+    {
+        var groups = new List<SessionGroup>();
+        foreach (var row in rows)
+        {
+            if (groups.Count == 0 || row.StartsGroup)
+                groups.Add(new SessionGroup(row.Heading, []));
+
+            groups[^1].Rows.Add(row);
+        }
+
+        return groups;
+    }
 }
 
 public sealed record ProjectChoice(string? Id, string Title, bool Pinned = false)
 {
+    public string Icon => Id switch
+    {
+        null => "\uE8A9",
+        "" => "\uE718",
+        _ => Pinned ? "\uE840" : "\uE8B7"
+    };
+
+    public string AccessibleTitle => Pinned ? $"Pinned project, {Title}" : Title;
     public string Caption => Pinned ? $"📌  {Title}" : Title;
 }
 

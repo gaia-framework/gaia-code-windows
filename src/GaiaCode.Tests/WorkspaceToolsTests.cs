@@ -147,6 +147,17 @@ public sealed class WorkspaceToolsTests
     }
 
     [Fact]
+    public void ConflictPreviewShowsOnlyCompleteRegionsWithTheirOriginalLineNumbers()
+    {
+        const string region = "<<<<<<< Current\r\nours\r\n=======\r\ntheirs\r\n>>>>>>> Incoming";
+        var preview = MergeResolution.Conflicts($"before\n{region}\nbetween\n{region}\nafter");
+        Assert.Equal("Line 2\n" + region.ReplaceLineEndings("\n") + "\n\nLine 8\n" +
+            region.ReplaceLineEndings("\n"), preview?.ReplaceLineEndings("\n"));
+        Assert.Null(MergeResolution.Conflicts("Heading\n=======\n"));
+        Assert.Null(MergeResolution.Conflicts("<<<<<<< Current\nincomplete"));
+    }
+
+    [Fact]
     public void RebaseKeepsCumulativeChoicesOnlyOnTheSameBranchAndSource()
     {
         var first = new CodeRebasePreview("head", "base", "source", 2, false,

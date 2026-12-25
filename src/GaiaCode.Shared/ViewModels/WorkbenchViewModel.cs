@@ -63,6 +63,11 @@ public sealed partial class WorkbenchViewModel : ObservableObject
 /// <summary>A single immutable projection for the conversation, checks and comments.</summary>
 public sealed class ConversationViewModel
 {
+    internal static string DisplayBranch(string branch) =>
+        branch.StartsWith("gaia/", StringComparison.Ordinal) && Guid.TryParseExact(branch[5..], "D", out _)
+            ? branch[..13]
+            : branch;
+
     public ConversationViewModel(CodeSession? session)
     {
         var turns = (session?.History ?? []).OfType<CodeTurn>().ToArray();
@@ -72,7 +77,7 @@ public sealed class ConversationViewModel
         var latest = turns.LastOrDefault()?.Summary;
         TurnSummary = latest == Summary ? "" : latest ?? "";
         Context = session == null ? "" :
-            $"{session.Repository}  /  {session.Branch}   ·   {session.Host}   ·   {session.Model}   ·   {session.StateLabel}";
+            $"{DisplayBranch(session.Branch)}   ·   {session.Host}   ·   {session.Model}   ·   {session.StateLabel}";
         Queued = session?.QueuedPrompt == null ? "" : $"Queued · {session.QueuedModel ?? session.Model}\n{session.QueuedPrompt}";
         Checks = new(session?.Review);
         Results = Checks.Output;

@@ -3,9 +3,9 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" RowDefinitions="Auto,*">
         <Grid Padding="16,10" ColumnSpacing="12" ColumnDefinitions="Auto,*,Auto">
-            <FontIcon Glyph="&#xE943;"/>
+            <Image Source="ms-appx:///Assets/Gaia.png" Width="28" Height="28" AutomationProperties.AccessibilityView="Raw"/>
             <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="GAIA Code" Style="{StaticResource SubtitleTextBlockStyle}"/>
-            <Button Grid.Column="2" Click="OpenReview" Content="Open snapshot…"/>
+            <Button Grid.Column="2" Click="OpenReview" Visibility="{x:Bind Workspace.Visibility, Mode=OneWay}" Content="Open snapshot…"/>
         </Grid>
         <InfoBar x:Name="Problem" Grid.Row="1" VerticalAlignment="Top" Severity="Warning" Canvas.ZIndex="1" />
         <StackPanel Grid.Row="1" x:Name="Welcome" Spacing="10" Padding="28" VerticalAlignment="Center" HorizontalAlignment="Center">

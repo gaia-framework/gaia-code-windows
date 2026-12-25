@@ -9,8 +9,25 @@ public partial class App
         var path = Path.Combine(AppContext.BaseDirectory, "smoke.txt");
         try
         {
+            if (Guid.TryParseExact(Environment.GetEnvironmentVariable("GAIA_SMOKE_DRAFT"), "N", out var run))
+            {
+                await Workbench.TestDraftProcessAsync(run, Environment.GetEnvironmentVariable("GAIA_SMOKE_WRITE") == "1");
+                File.WriteAllText(path, "PASS recovered protected edit after writer termination and rejected stale revision");
+                return;
+            }
+
             await target.VerifyReviewAsync();
-            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_WINUI") == "1")
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_GALLERY") == "1")
+            {
+                var entry = new Workbench();
+                try
+                {
+                    await entry.VerifyEntryAsync();
+                    File.WriteAllText(path, "PASS offline review and connection layouts");
+                }
+                finally { entry.Close(); }
+            }
+            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_WINUI") == "1")
             {
                 var window = new WindowsDebugger();
                 try
@@ -61,7 +78,8 @@ public partial class App
                 }
                 finally { linked.Close(); }
             }
-            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_PAIR") != null)
+            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_PAIR") != null ||
+                     Environment.GetEnvironmentVariable("GAIA_SMOKE_PIPE") != null)
             {
                 var client = new Workbench();
                 try

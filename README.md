@@ -12,7 +12,7 @@ Native WinUI 3 pilot for x64. Connect to a GAIA backend with Code enabled or ope
 4. Review the changes and checks. Add a comment, rerun checks or send a follow-up when available. Commit and push require separate confirmations and a server-advertised action. Push also requires a reviewed commit ID and a destination.
 5. Choose **Disconnect** to revoke the session. A failed revocation is reported. The app keeps the Code token in memory only. Never enter an Assistant token or a model credential.
 
-The navigation pane loads all available pages and groups sessions into Pinned, named projects and Recent. Filter by project, host, branch or repository. When available, **Archive** moves an inactive session into **Archived**. Choose **Restore** to return it to the main list. If the session changes on another device, its new version is active again. The Assistant session picker still includes archived tasks. When the backend offers projects, choose the menu beside the project filter to create, rename, pin or remove a grouping. Use the pin or move icon above the conversation to organize the current session. Removing a project leaves its sessions available.
+The navigation pane loads all available pages and groups sessions into Pinned, named projects and Recent. Filter by project, host, branch or repository. When available, **Archive** moves an inactive session into **Archived**. Choose **Restore** to return it to the main list. If the session changes on another device, its new version is active again. The Assistant session picker still includes archived tasks. When the backend offers Code projects, use **+** next to **Projects**. Select a project and use its pin button or open the menu for rename and removal. The chevron collapses the project list. A new session started with a project selected shows its destination above the repository picker. Creating the session and assigning its project are separate requests. If assignment cannot be confirmed, look in **All sessions** before retrying the move. Right-click a session to pin it or move it, or use the corresponding buttons above its conversation. **Pinned** filters the session list independently of pinned project ordering. Removing a project leaves its sessions available.
 
 The workspace panel supports a split or expanded view. In a narrow window, close the panel to return to the conversation and use **Open workspace** to reopen it. The **Review** tab shows old and new line numbers from Git hunks. Completely added or deleted files use a single column. Expand or collapse each file or the whole list. Depending on the server, compare the branch, last turn, uncommitted, unstaged, staged or committed changes. Older sessions can lack a last-turn comparison. On interactive targets the unstaged and staged views allow staging or unstaging a file. For a complete text diff of a modified file, supported servers also offer **Stage hunk** and **Unstage hunk** on each range. The server checks the selected file and range against the exact revisions you viewed. Refresh the comparison after a conflict. Commit applies to the entire reviewed revision. If only some changes are staged, stage the rest or unstage everything before committing. The **Ask** tab opens a separate read-only discussion where supported.
 
@@ -23,6 +23,28 @@ On managed targets advertising `shell`, choose **Terminal → Open shell**. The 
 Managed targets without interactive shell support retain individually confirmed single commands in isolated containers with no network, bounded output and a 30-second limit.
 
 The native shell panel polls the latest text every second while visible. It uses line input and does not emulate a full-screen terminal. **Check Local Agent status** on the connection screen works with the Windows Local Agent Preview tray. Check the app’s process ID and path in that tray and authorize status checks for five minutes. Enter the tray process ID in the app. This grants no operations on local files. Signed distribution, automatic migration, persistent startup and updates remain separate.
+
+## Arrange the workspace
+
+The bottom of the session sidebar identifies the connected server. Hover over
+the address to see the full host and port. Select it to open workspace tools.
+Disconnect is a separate action. The conversation shows an abbreviated
+generated branch name. Hover over its context line for the complete branch.
+
+Drag the divider to resize the conversation and review. With keyboard focus
+on the divider, use the left and right arrow keys. Double-click or press Home
+to restore the default split. A compact window displays one pane at a time.
+
+Use **Review → Diff options** for side-by-side or unified changes, word
+wrap, highlighting and filters. Filters affect presentation only. The totals
+still include every reported change. Clear filters before staging a file or
+hunk. Large generated lines omit token highlighting to keep review responsive.
+
+In **Review**, choose the file list to jump to a changed file. With several
+files, filter the list by path. Selecting a folded file opens it. The file
+header's comment button offers the whole file and numbered lines on the new
+side of an eligible current review. Historical comparisons are read-only.
+A new review invalidates an open comment target.
 
 ## Local Agent repositories
 
@@ -72,7 +94,7 @@ The task shows results for its saved revision. **Checks passed** means every rec
 The following tools appear for paired, interactive managed reviews when the server grants the corresponding capability.
 
 - In **Review**, choose **Revision range** to compare the base, checkpoints, commit or current review. Pick different **From** and **To** revisions and choose **Compare**. The comparison is read-only.
-- In **Files**, open a text file and choose **Merge…**. Inspect the auto merge, current file, incoming file and common base. **Use in editor** transfers the selected version to the editor without writing to the server. Resolve the marked conflicts, review the result and choose **Save merge**. Saving checks the task version, current file revision and source branch tip. If the source changes, copy your draft before refreshing and comparing again.
+- In **Files**, open a text file and choose **Merge…**. For a conflict, the preview starts with the conflicting sections and their line numbers. Choose **Auto merge · Full file** for context or inspect the current file, incoming file or common base. **Use in editor** opens the whole selected version without writing to the server. Resolve the marked conflicts, review the result and choose **Save merge**. Saving checks the task version, current file revision and source branch tip. If the source changes, copy your draft before refreshing and comparing again.
 - In **Terminal**, choose **Extensions…** and inspect the approved image and command before choosing **Run extension**. The result belongs to that snapshot. Browser reports can include the viewport, content width, horizontal overflow, missing alt text and a JPEG capture. Treat output as untrusted.
 - For supported runtimes, open **Debugger** in the terminal. Local Agent targets can offer a **Debugger** tab with no shell input. See the isolated debugging instructions below.
 - On a clean, unpublished managed task branch, choose **Preview rebase**. Check the current head, old base and source tip. For each conflict, **Task** keeps the replayed commit and **Target** keeps the upstream version so far. One choice covers all paths in that conflict and may remove files. **Check choices** carries your decisions through additional conflict rounds. Review the complete list before choosing **Apply rebase**. Cancel to leave the task branch untouched. Verify the new revision and rerun checks before publishing.
@@ -128,17 +150,28 @@ $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
 dotnet run --project $app --no-build
 ```
 
-The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.11` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
+The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.12` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
 
 For the native control smoke test, run `dotnet build $app --no-restore -p:GaiaSmoke=true`. This copies the synthetic calendar snapshot to the debug output. Start `GaiaCode.exe` under `src/GaiaCode.WinUI/bin/Debug/net10.0-windows10.0.22621.0/win-x64` and inspect the freshly written `smoke.txt` there. The test instantiates the actual window without activating it, selects the diff, summary and passing test output and closes the review. Rebuild without that flag for interactive use. Smoke builds cannot be published.
+
+To verify encrypted drafts across process loss, run `./Tests/GaiaCode.Smoke/Test-DraftRestart.ps1 -Executable <path-to-smoke-GaiaCode.exe>` from the repository root. The script starts a disposable writer, terminates only that child after its save completes, then starts a reader under the same Windows account. The reader verifies the recovered text, rejects a changed base revision and removes the fixture. No pairing or live repository is required.
 
 The smoke build can also pair with a disposable loopback QA server through `GAIA_SMOKE_ENDPOINT`, `GAIA_SMOKE_SESSION` and a fresh one-time `GAIA_SMOKE_PAIR`. The default live check reads the repository review and files, then disconnects. Separate flags `GAIA_SMOKE_WRITE=1`, `GAIA_SMOKE_COMMAND=1` and `GAIA_SMOKE_RERUN=1` exercise a reversible marker in `docs/testing.md`, `node --version` and a rerun. Only use write mode on an isolated test checkout. `GAIA_SMOKE_CAPTURE=1` writes PNGs of the offscreen window with review and file contents. Use sanitized QA material only. With capture enabled, `GAIA_SMOKE_GUTTERS=1` also displays a synthetic patch with new, deleted and modified files and `GAIA_SMOKE_GRANT_FORM=1` exercises both local access forms without granting access. Selecting a local review as the smoke target also reads the base and agent path. The test neither copies the path nor invokes a command.
 
 On an unstaged local review that added `docs/local-guide.md` and edited `docs/testing.md` in a single turn, set `GAIA_SMOKE_LOCAL_SCOPES=1` to check that every applicable scope shows the expected two files and correct gutter counts. This check reads all six scopes without staging or editing.
 
+For an opt-in layout check, set `GAIA_SMOKE_LAYOUT=1` with capture enabled
+on the paired `docs/testing.md` fixture. This opens and dismisses the comment
+dialog, resizes the panes and checks full-width and collapsed navigation.
+Set `GAIA_SMOKE_GUTTERS=1` to exercise changed-path filtering and inspect
+added, removed and mixed line gutters on a synthetic three-file patch.
+
 For Linked tasks, set `GAIA_SMOKE_LINKED=1` on the smoke process. This uses two synthetic reviews, native WinUI controls and an isolated transport. It exercises model selection, summary insertion, editing, explicit submission, independent checks, a lost reply and reopening, resuming and forgetting a saved pair. Look for `linked-compare.png`, `linked-handoff.png`, `linked-recovery.png`, `linked-resume.png` and `linked-narrow.png` beside the executable. For a separate read-only comparison on a disposable paired QA workspace, use `GAIA_SMOKE_LINKED_READ=1` with the live pairing variables. It needs two active reviews.
 
 Set `GAIA_SMOKE_SHELL=1` on the disposable interactive lab to verify directory changes, state across reconnect, interruption and explicit closure.
+
+- Add `GAIA_SMOKE_DAP=1` to test the live Node.js adapter. In the fixture, `src/checkout.js` defines `const subtotal = 30;` and `const discount = 5;` on the first two lines, calculates `const total = subtotal - discount;` on line 3 and logs the total on line 4. The test pauses on line 3, verifies the subtotal, steps to line 4, checks the total and stops the debugger.
+- Run `GAIA_SMOKE_MERGESAVE=1` separately on a disposable, remote-free `example` target at `http://127.0.0.1:24794/api/v1`. This test writes a local commit and rebases it. Start with a single uncommitted edit adding a “Verifying acceptance URLs” section immediately before `## Compose configuration` in `docs/testing.md`. Advance the configured source branch by inserting `### Synthetic verification baseline` at the same position. The test opens the merge dialog, checks the save guard, saves the combined file and reruns checks. It then commits, resolves the replay conflict, applies the rebase and verifies both sections and the checks again. It never pushes.
 
 On a disposable review with only an unstaged edit in `docs/testing.md`, set `GAIA_SMOKE_V3=1` to exercise project management, pinning, filters, all six diff scopes, file folding, staging and unstaging and a read of the side discussion. The test restores the assignment and pin and removes its temporary project. Adding `GAIA_SMOKE_SIDE=1` sends one model question, verifies the changed path and checks that the session version is unchanged. The answer remains in the test discussion.
 
@@ -188,8 +221,26 @@ Open the generated `Code.wsb` once on the same host. Networking, clipboard shari
 
 ## Interrupted connections and work
 
-The workbench retries read-only status checks with backoff while a task runs or the paired Local Agent is offline. A changed worktree still needs a new review. It never automatically repeats a command or publication action. Use **Pair again** when the access warning appears. To restore an existing session, use a fresh code on the same server. The server must still authorize that exact session. Unsaved edits can only return to the same file version. If it changed, copy your edits before closing the comparison prompt. Drafts remain in memory. Closing the window or choosing **Forget workspace** clears them. Save drafts for new tasks before reconnecting.
+The workbench retries read-only status checks with backoff while a task runs or the paired Local Agent is offline. A changed worktree still needs a new review. It never automatically repeats a command or publication action. Choose **Pair again** and enter a fresh code for the same server. If another outage interrupts the read, repeat pairing. GAIA rechecks access to the task and file before showing saved edits.
 
-If the connection drops again while the editor is restoring, use another fresh pairing code. The workbench keeps the original draft in memory through the interrupted read. If the server denies access to the workspace during restoration, the workbench disconnects and clears the draft.
+### Recovering file edits on this PC
+
+When the server supplies `draftScope`, the editor saves an encrypted local draft after a 300 ms pause in typing. Windows Data Protection binds the draft to the current Windows user. The hashed folder and file names under `%LOCALAPPDATA%\GAIA Code\Drafts` separate each server, account, task, repository target and file. Pairing credentials, terminal commands, messages and unsent new tasks are excluded. Keep your own copy of any unsent prompts before closing the window.
+
+1. Choose **Keep draft** when closing an edited file with the workbench. After a restart, pair again and reopen that file in the original task.
+2. Choose **Restore** to review changes in the editor, **Discard** to delete the local copy or **Later** to leave it for another visit. Saving to the repository always requires a separate action.
+3. If the file revision, contents or source branch for a merge changed, you can copy the draft into a separate document for comparison. The editor will not apply it to the changed version.
+
+Saving or discarding removes that draft. **Disconnect**, **Forget workspace** and a confirmed workspace access denial clear encrypted drafts for that account on this server. Drafts expire after seven days and are deleted when next read. Servers without an account scope do not support recovery after re-pairing or restart.
 
 For an interrupted run on an authorized interactive host, choose **Inspect retained changes**. Review the diff and choose **Verify retained checkout**. This compares retained files against the review. Run checks again before approving a commit. If those actions are unavailable, verify the task with the host administrator. A previous publication outcome cannot be inferred from the files.
+
+## Trusted distribution
+
+Use the Framework release helper at
+`apps/local-agent/installers/windows/Invoke-ArtifactSigning.ps1` and its
+adjacent signing guide. Sign the final unsigned first-party files in the
+publish directory, including GaiaCode.exe, before WiX reads them. Keep
+third-party signatures intact. Sign and verify the resulting MSI separately,
+then calculate the distribution hash. Repeat install, upgrade and removal
+tests on the signed package. Ordinary local builds stay unsigned.

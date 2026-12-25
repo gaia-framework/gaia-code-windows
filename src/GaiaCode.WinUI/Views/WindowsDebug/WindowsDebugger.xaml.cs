@@ -22,6 +22,7 @@ public sealed partial class WindowsDebugger : Window
     public WindowsDebugger()
     {
         InitializeComponent();
+        App.ApplyWindowBrand(this);
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
         AppWindow.Resize(new Windows.Graphics.SizeInt32(Math.Min(1100, area.Width), Math.Min(820, area.Height)));
         if (AppWindow.Presenter is OverlappedPresenter presenter)

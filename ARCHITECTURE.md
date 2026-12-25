@@ -22,7 +22,7 @@ Open [GaiaCode.sln](src/GaiaCode.sln) with the .NET 10 and WinUI 3 toolchain. Th
 
 ## Managed review tools
 
-[WorkspaceReview](src/GaiaCode.Shared/ViewModels/WorkspaceReview.cs) builds ordered revision choices and recognizes the server’s conflict markers. [Workbench.ReviewTools](src/GaiaCode.WinUI/Views/Workbench/Workbench.ReviewTools.cs) reads previews and sends the chosen text to the existing editor. The versioned source tip stays with that in-memory draft across an authorized re-pair. The SDK validates range endpoints, preview identity and the approved extension recipe for the paired target.
+[WorkspaceReview](src/GaiaCode.Shared/ViewModels/WorkspaceReview.cs) builds ordered revision choices and recognizes the server’s conflict markers. [Workbench.ReviewTools](src/GaiaCode.WinUI/Views/Workbench/Workbench.ReviewTools.cs) reads previews and sends the chosen text to the existing editor. EditorDraftStore encrypts file drafts with Windows user protection and binds them to the server, account, repository target, task and path. Restore requires an authorized read, matching revision, content hash and unchanged source tip for merges. The SDK validates range endpoints, preview identity and the approved extension recipe for the paired target.
 
 [BrowserEvidence](src/GaiaCode.Shared/Models/BrowserEvidence.cs) interprets bounded reports for isolated guest files. The UI decodes embedded JPEGs in memory without navigating to the reported URL.
 

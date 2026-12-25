@@ -15,6 +15,14 @@
           <RemoveFolder Id="RemoveApp" On="uninstall"/>
           <?include Payload.wxi?>
         </Component>
+        <Directory Id="BrandFolder" Name="Assets">
+          <Component Id="BrandAssets" Guid="768527C0-D595-426C-A9AC-475639312098">
+            <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Brand" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+            <RemoveFolder Id="RemoveBrand" On="uninstall"/>
+            <File Source="$(var.CodeDirectory)\Assets\Gaia.png"/>
+            <File Source="$(var.CodeDirectory)\Assets\Gaia.ico"/>
+          </Component>
+        </Directory>
         <Directory Id="WinUI" Name="Microsoft.UI.Xaml">
           <Directory Id="WinUIAssets" Name="Assets">
             <Component Id="Assets" Guid="BA650993-2589-4CAE-B178-0DFA82B07DEF">
@@ -55,6 +63,7 @@
           <Component Id="Views" Guid="83E1D107-6949-4F11-8BB7-02B5DF2A80D1">
             <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Controls" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
             <RemoveFolder Id="RemoveControls" On="uninstall"/>
+            <File Id="PaneDivider" Source="$(var.CodeDirectory)\Controls\PaneDivider.xbf"/>
             <File Id="Changes" Source="$(var.CodeDirectory)\Controls\ChangesView.xbf"/>
             <File Id="DebuggerView" Source="$(var.CodeDirectory)\Controls\DebuggerView.xbf"/>
             <File Id="Repository" Source="$(var.CodeDirectory)\Controls\RepositoryAccess.xbf"/>
@@ -74,6 +83,7 @@
       <ComponentRef Id="Application"/>
       <ComponentRef Id="Views"/>
       <ComponentRef Id="Assets"/>
+      <ComponentRef Id="BrandAssets"/>
       <ComponentRef Id="WorkbenchView"/>
       <ComponentRef Id="WindowsDebugView"/>
       <ComponentRef Id="OfflineView"/>

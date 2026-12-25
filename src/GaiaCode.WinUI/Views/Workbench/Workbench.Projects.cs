@@ -2,6 +2,8 @@ using Gaia.Sdk.Code;
 using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Input;
 
 namespace GaiaCode.Views;
 
@@ -11,6 +13,31 @@ public sealed partial class Workbench
 
     private ProjectChoice? CurrentProject => Project.SelectedItem as ProjectChoice;
 
+    private void ToggleProjectList(object sender, RoutedEventArgs args)
+    {
+        Project.Visibility = Show(Project.Visibility != Visibility.Visible);
+        UpdateProjectHeader();
+    }
+
+    private void UpdateProjectHeader()
+    {
+        if (NewSessionProject != null)
+        {
+            NewSessionProject.Visibility = Show(!string.IsNullOrEmpty(CurrentProject?.Id));
+            NewSessionProject.Text = $"New session in {CurrentProject?.Title}";
+        }
+        bool open = Project.Visibility == Visibility.Visible;
+        ProjectTitle.Text = open ? "Projects" : CurrentProject?.Title ?? "Projects";
+        ProjectChevron.Glyph = open ? "\uE70D" : "\uE76C";
+        AutomationProperties.SetName(ToggleProjects, open ? "Collapse projects" : "Expand projects");
+        QuickPinProject.Visibility = ManageProject.Visibility = Show(!string.IsNullOrEmpty(CurrentProject?.Id));
+        bool pinned = CurrentProject?.Pinned == true;
+        ProjectPinGlyph.Glyph = pinned ? "\uE77A" : "\uE718";
+        var action = pinned ? "Unpin project" : "Pin project";
+        AutomationProperties.SetName(QuickPinProject, action);
+        ToolTipService.SetToolTip(QuickPinProject, action);
+    }
+
     private void RefreshProjects()
     {
         ProjectsBar.Visibility = Show(navigator.Projects != null);
@@ -18,8 +45,10 @@ public sealed partial class Workbench
         if (Archived.Visibility != Visibility.Visible) Archived.IsChecked = false;
         var selected = CurrentProject?.Id;
         var choices = navigator.Choices;
-        Project.ItemsSource = choices;
+        if (Project.ItemsSource is not ProjectChoice[] prior || !prior.SequenceEqual(choices))
+            Project.ItemsSource = choices;
         Project.SelectedItem = choices.FirstOrDefault(item => item.Id == selected) ?? choices[0];
+        UpdateProjectHeader();
         RefreshPinButtons();
         FilterSessions();
     }
@@ -31,16 +60,20 @@ public sealed partial class Workbench
         Archive.Content = detail != null && navigator.IsArchived(detail) ? "Restore" : "Archive";
         var pinned = navigator.Find(detail?.Id)?.Pinned == true;
         PinGlyph.Glyph = pinned ? "\uE77A" : "\uE718";
+        AutomationProperties.SetName(Pin, pinned ? "Unpin session" : "Pin session");
         ToolTipService.SetToolTip(Pin, pinned ? "Unpin session" : "Pin session");
     }
 
     private void ChooseProject(object sender, SelectionChangedEventArgs args)
     {
-        bool hasProject = !string.IsNullOrEmpty(CurrentProject?.Id);
-        RenameProjectButton.IsEnabled = PinProjectButton.IsEnabled = RemoveProjectButton.IsEnabled = hasProject;
-        PinProjectButton.Text = CurrentProject?.Pinned == true ? "Unpin project" : "Pin project";
-
+        UpdateProjectHeader();
         FilterSessions();
+    }
+
+    private void SelectAllSessions()
+    {
+        if (Project.Items.Count > 0) Project.SelectedIndex = 0;
+        Search.Text = "";
     }
 
     private void ChooseArchive(object sender, RoutedEventArgs args) => FilterSessions();
@@ -59,23 +92,42 @@ public sealed partial class Workbench
         });
     }
 
-    private async void CreateProject(object sender, RoutedEventArgs args) => await NameProjectAsync(null);
+    private async void CreateProject(object sender, RoutedEventArgs args)
+    {
+        if (navigator.Projects == null || busy) return;
+        string? createdId = null;
+        await NameProjectAsync(null, id => createdId = id);
+        if (closed || createdId == null || navigator.Projects == null) return;
+        var created = Project.Items.OfType<ProjectChoice>().FirstOrDefault(item => item.Id == createdId);
+        if (created == null) return;
+        Archived.IsChecked = false;
+        Search.Text = "";
+        Project.Visibility = Visibility.Visible;
+        Project.SelectedItem = created;
+        Project.ScrollIntoView(created);
+        UpdateProjectHeader();
+    }
 
     private async void RenameProject(object sender, RoutedEventArgs args)
     {
         if (CurrentProject is { Id.Length: > 0 } project) await NameProjectAsync(project);
     }
 
-    private Task NameProjectAsync(ProjectChoice? project) => UpdateProjectsAsync(async (api, version) =>
+    private Task NameProjectAsync(ProjectChoice? project, Action<string>? onCreated = null) => UpdateProjectsAsync(async (api, version) =>
     {
         var text = new TextBox { Header = "Project name", Text = project?.Title ?? "", MaxLength = 100 };
         var confirm = await ConfirmAsync(project == null ? "Create project" : "Rename project",
             "Organize Code sessions across repositories.", project == null ? "Create" : "Rename", text);
         if (!confirm || string.IsNullOrWhiteSpace(text.Text)) return null;
 
-        return project?.Id == null
-            ? await api.CreateProjectAsync(version, text.Text.Trim())
-            : await api.RenameProjectAsync(version, project.Id, text.Text.Trim());
+        var name = text.Text.Trim();
+        if (project?.Id != null) return await api.RenameProjectAsync(version, project.Id, name);
+
+        var known = navigator.Projects!.Projects.Select(item => item.Id).ToHashSet();
+        var result = await api.CreateProjectAsync(version, name);
+        var additions = result.Projects.Where(item => !known.Contains(item.Id)).ToArray();
+        if (additions.Length == 1) onCreated?.Invoke(additions[0].Id);
+        return result;
     });
 
     private async void PinProject(object sender, RoutedEventArgs args)
@@ -96,17 +148,50 @@ public sealed partial class Workbench
         });
     }
 
+    private void SessionMenu(UIElement sender, ContextRequestedEventArgs args)
+    {
+        if (sender is not FrameworkElement { DataContext: SessionRow row } anchor ||
+            busy || navigator.Projects == null || requiresRefresh) return;
+
+        var menu = new MenuFlyout();
+        var pin = new MenuFlyoutItem { Text = row.PinLabel };
+        var move = new MenuFlyoutItem { Text = "Move to project" };
+        var peer = connection;
+        pin.Click += async (_, _) =>
+        {
+            if (peer == connection && navigator.Projects != null)
+                await SetSessionPinAsync(row.Session.Id, !row.Pinned);
+        };
+        move.Click += async (_, _) =>
+        {
+            if (peer == connection && navigator.Projects != null)
+                await MoveSessionAsync(row.Session.Id);
+        };
+        menu.Items.Add(pin);
+        menu.Items.Add(move);
+        if (args.TryGetPosition(anchor, out var position)) menu.ShowAt(anchor, position);
+        else menu.ShowAt(anchor);
+        args.Handled = true;
+    }
+
+    private Task SetSessionPinAsync(string id, bool pinned) =>
+        UpdateProjectsAsync(async (api, version) => await api.PinSessionAsync(version, id, pinned));
+
     private async void PinCurrent(object sender, RoutedEventArgs args)
     {
         if (detail == null) return;
         var id = detail.Id;
-        await UpdateProjectsAsync(async (api, version) => await api.PinSessionAsync(version, id, navigator.Find(id)?.Pinned != true));
+        await SetSessionPinAsync(id, navigator.Find(id)?.Pinned != true);
     }
 
     private async void MoveCurrent(object sender, RoutedEventArgs args)
     {
         if (detail == null) return;
-        var id = detail.Id;
+        await MoveSessionAsync(detail.Id);
+    }
+
+    private async Task MoveSessionAsync(string id)
+    {
         await UpdateProjectsAsync(async (api, version) =>
         {
             var selected = navigator.Find(id)?.ProjectId;

@@ -64,14 +64,31 @@ public sealed partial class LineGutter : Canvas
     }
 
 #if GAIA_SMOKE
-    internal async Task TestScrollAsync()
+    internal async Task TestScrollAsync(Func<Task> capture)
     {
         if (scroll == null || scroll.ScrollableHeight < 180) return;
-        if (!scroll.ChangeView(null, 180, null, true)) throw new InvalidDataException("Scroll unavailable");
-        await Task.Delay(300);
-        if (Children.Count == 0 || ((TextBlock)Children[0]).Text == "1") throw new InvalidDataException("Gutter did not move.");
-        scroll.ChangeView(null, 0, null, true);
-        await Task.Delay(300);
+        var viewer = scroll;
+
+        async Task VerifyAsync(double target, bool atTop)
+        {
+            if (!viewer.ChangeView(null, target, null, true))
+                throw new InvalidDataException("Scroll unavailable");
+
+            // Wait for the real ScrollViewer and the deferred gutter render.
+            for (var i = 0; i < 40; i++)
+            {
+                await Task.Delay(50);
+                if (Math.Abs(viewer.VerticalOffset - target) <= 1 && Children.Count > 0 &&
+                    (((TextBlock)Children[0]).Text == "1") == atTop) return;
+            }
+
+            var first = Children.Count == 0 ? "-" : ((TextBlock)Children[0]).Text;
+            throw new InvalidDataException($"Expected offset {target}, got {viewer.VerticalOffset}, first label {first}.");
+        }
+
+        await VerifyAsync(180, false);
+        await capture();
+        await VerifyAsync(0, true);
     }
 #endif
 
@@ -86,11 +103,14 @@ public sealed partial class LineGutter : Canvas
             Children.Clear();
             return;
         }
+        // Character rectangles can use document coordinates. Anchor them to
+        // the first character so the viewport offset is applied exactly once.
+        var origin = editor.GetRectFromCharacterIndex(0, false).Top + (scroll?.VerticalOffset ?? 0);
         Rect Measure(int start)
         {
-            if (start < length) return editor.GetRectFromCharacterIndex(start, false);
-            var last = editor.GetRectFromCharacterIndex(length - 1, false);
-            return new Rect(last.Left, last.Bottom, last.Width, last.Height);
+            var rect = editor.GetRectFromCharacterIndex(Math.Min(start, length - 1), false);
+            var top = start == length ? rect.Bottom : rect.Top;
+            return new Rect(rect.Left, top - origin, rect.Width, rect.Height);
         }
         var inset = editor.Padding.Top + editor.BorderThickness.Top;
         var height = Math.Max(0, ActualHeight - inset - editor.BorderThickness.Bottom);
@@ -100,7 +120,7 @@ public sealed partial class LineGutter : Canvas
         {
             var mid = first + (end - first) / 2;
             var rect = Measure(starts[mid]);
-            if (rect.Bottom < 0) first = mid + 1;
+            if (rect.Bottom <= 0) first = mid + 1;
             else end = mid;
         }
 

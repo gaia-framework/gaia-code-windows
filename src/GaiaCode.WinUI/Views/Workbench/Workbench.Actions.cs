@@ -1,3 +1,5 @@
+using System.Net;
+using Gaia.Sdk.Core;
 using Gaia.Sdk.Code;
 using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
@@ -14,7 +16,10 @@ public sealed partial class Workbench
         if (!dirty && string.IsNullOrWhiteSpace(Comment.Text) && string.IsNullOrWhiteSpace(Prompt.Text) &&
             string.IsNullOrWhiteSpace(Command.Text) && string.IsNullOrWhiteSpace(Question.Text)) return true;
 
-        return await ConfirmAsync("Discard unsaved changes?", "Any unsaved file edits or drafts will be lost.", "Discard");
+        if (!await ConfirmAsync("Discard unsaved changes?", "Any unsaved file edits or drafts will be lost.", "Discard"))
+            return false;
+
+        return await RemoveDraftAsync();
     }
 
     private async Task<bool> ConfirmAsync(string title, string text, string accept, TextBox? message = null)
@@ -45,6 +50,7 @@ public sealed partial class Workbench
         if (detail == null && target == null) return;
         var model = access.CanChooseModel(detail) ? ModelPicker.SelectedItem as string : null;
         if (model != null && access.SelectModel(model) != model) return;
+        var project = detail == null ? CurrentProject : null;
         var prompt = Prompt.Text.Trim();
         var debug = OffersAgentDebug && AgentDebug.IsChecked == true;
         await GuardedAsync(async () =>
@@ -70,7 +76,33 @@ public sealed partial class Workbench
             Prompt.Text = "";
             ResetFiles();
             Accept(next);
+            if (target != null) await OrganizeNewSessionAsync(next.Id, project);
         });
+    }
+
+    // Creating a session and organizing it are separate operations. A failed move
+    // must never make a successful task submission look like it needs retrying.
+    private async Task OrganizeNewSessionAsync(string id, ProjectChoice? project)
+    {
+        Search.Text = "";
+        if (project is not { Id.Length: > 0 } || navigator.Projects == null)
+        {
+            SelectAllSessions();
+            return;
+        }
+
+        try
+        {
+            var result = await connection!.AssignSessionAsync(navigator.Projects.Version, id, project.Id);
+            navigator.Load(result);
+            RefreshProjects();
+        }
+        catch (Exception error) when (error is GaiaApiException { StatusCode: HttpStatusCode.Conflict }
+            or HttpRequestException { StatusCode: null or HttpStatusCode.Conflict } or OperationCanceledException)
+        {
+            SelectAllSessions();
+            Warn("Session started. Refresh to check its project before moving it again.");
+        }
     }
 
     private async void StopTask(object sender, RoutedEventArgs args)
@@ -175,6 +207,7 @@ public sealed partial class Workbench
         ToolTipService.SetToolTip(Paths, file.Path);
         Source.Text = file.Content;
         MeasureEdit();
+        await OfferDraftAsync(file);
     }
 
     private void Edited(object sender, TextChangedEventArgs args)
@@ -188,7 +221,7 @@ public sealed partial class Workbench
 
     private void MeasureEdit()
     {
-        dirty = opened != null && EditedText() != opened.Content;
+        dirty = opened != null && Source.Text.ReplaceLineEndings("\n") != opened.Content.ReplaceLineEndings("\n");
         FileStatus.Text = (dirty, mergeDraft) switch
         {
             (false, null) => "Up to date",
@@ -197,12 +230,16 @@ public sealed partial class Workbench
             _ => MergeResolution.HasMarkers(Source.Text) ? "Resolve conflict markers to save" : "Unsaved merge"
         };
         UpdateControls();
+        TrackDraft();
     }
 
     private async void Revert(object sender, RoutedEventArgs args)
         => await GuardedAsync(async () =>
         {
             if (opened == null || !await ConfirmAsync("Discard file changes?", opened.Path, "Discard")) return;
+            if (!await RemoveDraftAsync())
+                return;
+
             mergeDraft = null;
             Source.Text = opened.Content;
             MeasureEdit();
@@ -220,6 +257,7 @@ public sealed partial class Workbench
         var saved = mergeDraft == null
             ? await connection.SaveAsync(detail.Id, Guid.NewGuid(), detail.Version, opened, EditedText())
             : await connection.Sessions.SaveMergeAsync(access!, detail, Guid.NewGuid(), mergeDraft, EditedText());
+        await RemoveDraftAsync();
         mergeDraft = null;
         Accept(saved);
         if (Interactive)

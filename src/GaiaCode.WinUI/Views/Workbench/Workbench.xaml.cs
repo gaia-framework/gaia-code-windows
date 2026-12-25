@@ -47,7 +47,11 @@ public sealed partial class Workbench : Window
     public Workbench()
     {
         InitializeComponent();
+        Divider.Adjust += ResizeSplit;
+        Divider.Reset += ResetSplit;
+        App.ApplyWindowBrand(this);
         Bindings.Update();
+        Workspace.RegisterPropertyChangedCallback(SplitView.IsPaneOpenProperty, (_, _) => LayoutPanes());
         LineNumbers.Bind(Source);
         timer.Tick += Poll;
         shellTimer.Tick += PollConsole;
@@ -55,6 +59,8 @@ public sealed partial class Workbench : Window
         Scope.ItemsSource = ReviewModel.Scopes;
         Scope.SelectedIndex = 0;
         Patch.StageRequested += StageRequested;
+        Patch.FoldChanged += UpdateFold;
+        Patch.CommentRequested += CommentOnFile;
         AppWindow.Closing += BeforeClose;
         Closed += (_, _) =>
         {
@@ -71,7 +77,8 @@ public sealed partial class Workbench : Window
         var wasNarrow = narrow;
         narrow = args.NewSize.Width < 820;
         Workspace.DisplayMode = narrow ? SplitViewDisplayMode.Overlay : SplitViewDisplayMode.Inline;
-        Workspace.OpenPaneLength = Math.Min(275, args.NewSize.Width);
+        Workspace.OpenPaneLength = Math.Min(286, args.NewSize.Width);
+        Project.MaxHeight = Math.Clamp(args.NewSize.Height - 525, 74, 190);
         if (!initializedLayout || wasNarrow != narrow) Workspace.IsPaneOpen = !narrow;
         initializedLayout = true;
         LayoutPanes();
@@ -131,13 +138,20 @@ public sealed partial class Workbench : Window
         if (busy) return;
         await GuardedAsync(async () =>
         {
-            if (!await MayLeaveAsync()) return;
+            if (!await MayCloseWithDraftAsync()) return;
 
             resume = null;
-            await DisconnectAsync();
+            await DisconnectAsync(preserveDrafts: true);
             closing = true;
             Close();
         });
+    }
+
+    private void PairKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)
+    {
+        if (args.Key != Windows.System.VirtualKey.Enter || !ConnectButton.IsEnabled) return;
+        args.Handled = true;
+        Pair(sender, args);
     }
 
     private async void Pair(object sender, RoutedEventArgs args)
@@ -176,14 +190,16 @@ public sealed partial class Workbench : Window
 
         pairedEndpoint = endpoint.AbsoluteUri.TrimEnd('/');
         ServerName.Text = endpoint.Authority;
+        ToolTipService.SetToolTip(WorkspaceTools, $"Connected to {endpoint.Authority} · Workspace tools");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(WorkspaceTools, $"Connected to {endpoint.Authority}. Workspace tools");
         Entry.Visibility = Visibility.Collapsed;
-        Workspace.Visibility = Disconnect.Visibility = Menu.Visibility = Visibility.Visible;
+        Workspace.Visibility = Visibility.Visible;
         Target.ItemsSource = access.Targets;
         Target.SelectedIndex = access.Targets?.Length > 0 ? 0 : -1;
         RefreshProjects();
         Render();
         timer.Start();
-        if (resume is { } prior && pairedEndpoint == prior.Endpoint &&
+        if (resume is { } prior && pairedEndpoint == prior.Endpoint && prior.Scope == AccountScope &&
             sessions.Any(item => item.Id == prior.Id && item.TargetId == prior.Target))
         {
             await ResumeAsync(prior);
@@ -199,12 +215,15 @@ public sealed partial class Workbench : Window
         => await GuardedAsync(async () =>
         {
             if (!await MayLeaveAsync()) return;
-            resume = null;
             await DisconnectAsync();
+            resume = null;
         });
 
-    private async Task DisconnectAsync()
+    private Task DisconnectAsync() => DisconnectAsync(preserveDrafts: false);
+
+    private async Task DisconnectAsync(bool preserveDrafts)
     {
+        await EndDraftAccessAsync(preserveDrafts);
         await ReleaseShellAsync();
         var previous = connection;
         timer.Stop();
@@ -220,8 +239,11 @@ public sealed partial class Workbench : Window
         lastTurn = null;
         lastRoutine = null;
         Target.ItemsSource = Sessions.ItemsSource = null;
+        visibleRows = [];
+        ToolTipService.SetToolTip(WorkspaceTools, null);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(WorkspaceTools, "Connection and workspace tools");
         Search.Text = ServerName.Text = Ticket.Password = "";
-        Workspace.Visibility = Disconnect.Visibility = Menu.Visibility = Visibility.Collapsed;
+        Workspace.Visibility = Visibility.Collapsed;
         Entry.Visibility = Visibility.Visible;
         ResetWorkspace();
         Render();
@@ -272,7 +294,7 @@ public sealed partial class Workbench : Window
             else if (resume != null)
             {
                 await ExpireAsync();
-                Warn("Restoring your workspace was interrupted. Your drafts are still held in memory. Pair again to retry.");
+                Warn("Restoring your workspace was interrupted. Pair again to retry with your saved drafts.");
             }
             else
             {
@@ -307,6 +329,7 @@ public sealed partial class Workbench : Window
         Endpoint.IsEnabled = !value && resume == null;
         Renew.IsEnabled = Forget.IsEnabled = Ticket.IsEnabled = ConnectButton.IsEnabled = Refresh.IsEnabled = Disconnect.IsEnabled =
             Sessions.IsEnabled = Create.IsEnabled = !value;
+        AddProject.IsEnabled = ManageProject.IsEnabled = QuickPinProject.IsEnabled = !value;
         Archived.IsEnabled = Project.IsEnabled = Pin.IsEnabled = Move.IsEnabled = Scope.IsEnabled = Patch.IsEnabled =
             SidePane.IsHitTestVisible = !value;
         UpdateControls();
@@ -359,7 +382,15 @@ public sealed partial class Workbench : Window
     {
         if (connection == null) return;
         if (dirty && !await ConfirmAsync("Reload the file?", "This discards unsaved file edits. Message drafts are kept.", "Reload")) return;
+        if (dirty && !await RemoveDraftAsync()) return;
+
         var next = await connection.Sessions.RefreshCapabilitiesAsync();
+        if (next?.DraftScope != access?.DraftScope)
+        {
+            await DisconnectAsync();
+            Warn("Workspace identity changed. Pair again to continue.");
+            return;
+        }
         if (next?.CanReview != true)
         {
             await DisconnectAsync();
@@ -415,14 +446,29 @@ public sealed partial class Workbench : Window
 
     private void Filter(object sender, TextChangedEventArgs args) => FilterSessions();
 
+    private SessionRow[] visibleRows = [];
+
     private void FilterSessions()
     {
         if (Sessions == null) return;
         bool archived = Archived.IsChecked == true;
         var items = navigator.Sections(sessions, Search.Text, CurrentProject?.Id, access?.Archive == true ? archived : null).ToArray();
-        SessionHeading.Text = items.Length == 0 ? "No matches" : archived ? $"{items.Length} archived" :
+        SessionHeading.Text = items.Length == 0
+            ? Search.Text.Length > 0 ? "No matches" : archived ? "No archived sessions" :
+              CurrentProject?.Id == "" ? "No pinned sessions" : "No sessions yet"
+            : archived ? $"{items.Length} archived" :
             items.Length == 1 ? "1 session" : $"{items.Length} sessions";
-        if (Sessions.ItemsSource is not SessionRow[] prior || !prior.SequenceEqual(items)) Sessions.ItemsSource = items;
+        if (!visibleRows.SequenceEqual(items))
+        {
+            var source = new Microsoft.UI.Xaml.Data.CollectionViewSource
+            {
+                IsSourceGrouped = true,
+                ItemsPath = new PropertyPath(nameof(SessionGroup.Rows)),
+                Source = SessionGroup.FromRows(items)
+            };
+            Sessions.ItemsSource = source.View;
+            visibleRows = items;
+        }
         var match = Sessions.Items.OfType<SessionRow>().FirstOrDefault(row => row.Session.Id == detail?.Id);
         Sessions.SelectedItem = match;
         if (match != null && !closed) Sessions.ScrollIntoView(match);
@@ -554,8 +600,11 @@ public sealed partial class Workbench : Window
         bool interactive = Interactive;
         ThreadTitle.Text = live?.Repository ?? (create ? "New session" : "Choose a session");
         var conversation = ViewModel.Conversation;
+        ToolTipService.SetToolTip(Context, live?.Branch);
         History.Visibility = Show(conversation.History.Length > 0);
         TurnSummary.Visibility = Show(conversation.TurnSummary.Length > 0);
+        Summary.Visibility = Show(!string.IsNullOrWhiteSpace(conversation.Summary) &&
+            !(live?.State == "review" && conversation.Summary.TrimEnd('.') == conversation.Checks.Heading));
         var chosen = modelChoice.Resolve(access, live, ModelPicker.SelectedItem as string);
         var choices = access?.ModelChoices ?? [];
         ModelPicker.Visibility = Show(access?.CanChooseModel(live) == true);
