@@ -8,6 +8,26 @@ namespace GaiaCode.Tests;
 public sealed class WorkspaceToolsTests
 {
     [Fact]
+    public void OptimizedDotNetStackRemainsUsableWhenNoVariablesAreAvailable()
+    {
+        var model = new DebuggerViewModel();
+        var snapshot = new CodeDebugSnapshot("paused", "dotnet-release", "server/Server.csproj", "", [5],
+            [new("Count", "lib/Data.cs", 5, 1), new("Main", "server/Program.cs", 3, 2)], []);
+        model.Update(snapshot);
+        Assert.Contains("Release", model.VariableSummary);
+        Assert.Contains("Debug", model.VariableSummary);
+        Assert.Contains("server/Program.cs", model.Frames);
+        Assert.Contains("lib/Data.cs", model.Location);
+        Assert.NotNull(model.Request("continue"));
+        Assert.NotNull(model.Request("stop"));
+
+        model.Update(snapshot with { Variables = [new("n", "3")] });
+        Assert.Equal("n = 3", model.VariableSummary);
+        model.Update(snapshot with { Runtime = "dotnet" });
+        Assert.DoesNotContain("Release", model.VariableSummary);
+    }
+
+    [Fact]
     public void RangeChoicesAreOrderedAndUnique()
     {
         var session = new CodeSession("task", "Title", "repo", "branch", "host", "model", "review", 7,
@@ -85,6 +105,29 @@ public sealed class WorkspaceToolsTests
         Assert.Null(model.Request("watch"));
         model.Expression = " state.value ";
         Assert.Equal("state.value", model.Request("watch")!.Expression);
+    }
+
+    [Fact]
+    public void BrowserClicksRequireLivePreviewAndIgnoreMargins()
+    {
+        var model = new DebuggerViewModel();
+        var shell = new CodeShell("lease", "r2", 1, "") { Dap = true, Adapters = [Browser] };
+        model.Bind(shell);
+        var state = new CodeDebugSnapshot("running", "browser", "demo.js", "", [], [], []);
+        model.Update(state);
+        Assert.Null(model.PreviewClick(320, 240, 640, 480, 1280, 720));
+
+        model.Update(state with { Screenshot = "synthetic" });
+        Assert.Null(model.PreviewClick(320, 59, 640, 480, 1280, 720));
+        Assert.Null(model.PreviewClick(320, 420, 640, 480, 1280, 720));
+        Assert.Null(model.PreviewClick(79, 180, 800, 360, 1280, 720));
+        Assert.Null(model.PreviewClick(720, 180, 800, 360, 1280, 720));
+        Assert.Null(model.PreviewClick(0, 0, 0, 360, 1280, 720));
+        Assert.True(model.PreviewClick(9.5, 68.5, 640, 480, 1280, 720) is { Action: "click", X: 19, Y: 17 });
+        Assert.True(model.PreviewClick(400, 180, 800, 360, 640, 360) is { X: 640, Y: 360 });
+
+        model.Update(state with { State = "paused", Screenshot = "synthetic" });
+        Assert.Null(model.PreviewClick(320, 240, 640, 480, 1280, 720));
     }
 
     [Fact]

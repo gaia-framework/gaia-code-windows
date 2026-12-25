@@ -173,12 +173,16 @@ public sealed partial class Workbench
         ClearListing();
         Source.Text = FileStatus.Text = "";
         dirty = false;
+        Source.PlaceholderText = "Select a file to view its contents.";
+        Source.IsReadOnly = true;
+        Discard.Visibility = Save.Visibility = Visibility.Collapsed;
     }
 
     private async void ChooseView(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         if (rendering || busy || detail == null) return;
         DisplayPanel();
+        if (View.SelectedItem == FilesTab) UpdateControls();
         if (View.SelectedItem?.Text == "Ask") await GuardedAsync(LoadSideAsync);
         if (View.SelectedItem?.Text == "Files" && Paths.ItemsSource == null)
             await LoadFilesAsync();

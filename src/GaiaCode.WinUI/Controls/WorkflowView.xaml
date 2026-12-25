@@ -1,0 +1,20 @@
+<UserControl x:Class="GaiaCode.Controls.WorkflowView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Spacing="12" Margin="2">
+        <TextBlock x:Name="Help" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <StackPanel x:Name="Summary" Spacing="8"/>
+        <StackPanel x:Name="Editor" Spacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock x:Name="Count" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                <Button x:Name="Undo" Grid.Column="1" Content="Remove last" Click="RemoveLast"/>
+            </Grid>
+            <ComboBox x:Name="Routine" Header="Next approved routine" HorizontalAlignment="Stretch"
+                      DisplayMemberPath="Name" SelectionChanged="SelectRoutine"/>
+            <TextBlock x:Name="Details" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+            <StackPanel Spacing="4" x:Name="Requirements"/>
+            <Button x:Name="Add" Content="Add step" Click="AddStep" HorizontalAlignment="Stretch"/>
+        </StackPanel>
+        <Button x:Name="NewPlan" Content="Plan another workflow" Click="PlanAnother"/>
+    </StackPanel>
+</UserControl>

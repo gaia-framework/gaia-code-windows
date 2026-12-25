@@ -53,6 +53,7 @@ public sealed partial class LinkedTasksView : UserControl
     private void SizeChangedView(object sender, SizeChangedEventArgs args)
     {
         bool stacked = args.NewSize.Width < 760;
+        GroupActions.Orientation = args.NewSize.Width < 570 ? Orientation.Vertical : Orientation.Horizontal;
         Surface.Width = Math.Min(1140, args.NewSize.Width);
         Draft.Width = Math.Clamp(args.NewSize.Width - 48, 0, 700);
         Grid.SetColumnSpan(First, stacked ? 2 : 1);
@@ -90,6 +91,7 @@ public sealed partial class LinkedTasksView : UserControl
 
     private void Render()
     {
+        RenderGroup();
         Project.IsEnabled = One.IsEnabled = Two.IsEnabled = !model.HasPending;
         Saved.Visibility = model.SavedPair == null || model.HasPending ? Visibility.Collapsed : Visibility.Visible;
         var pending = model.PendingCount;
@@ -132,7 +134,7 @@ public sealed partial class LinkedTasksView : UserControl
                 HttpRequestException { StatusCode: HttpStatusCode.Unauthorized }) { Expire(); return; }
             if (drafting == null) Render();
             Problem.Message = error is InvalidOperationException ? error.Message : drafting == null
-                ? "Couldn’t confirm the saved pair. Reopen Linked tasks to refresh before retrying."
+                ? "Couldn’t confirm these requests. Reopen Linked tasks to refresh before retrying."
                 : "Couldn’t verify the destination. Check the Local Agent and retry. No handoff was sent.";
             Problem.IsOpen = true;
         }

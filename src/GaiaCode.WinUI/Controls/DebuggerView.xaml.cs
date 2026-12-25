@@ -85,7 +85,9 @@ public sealed partial class DebuggerView : UserControl
 
         Heading.Text = Model.Heading;
         Location.Text = Model.Location;
-        ExceptionNote.Text = snapshot?.Exception ?? "";
+        ExceptionNote.Text = string.IsNullOrWhiteSpace(snapshot?.Exception)
+            ? ""
+            : $"Exception message · {snapshot.Exception}";
         ExceptionNote.Visibility = Show(ExceptionNote.Text.Length > 0);
         if (Model.Active != wasActive)
         {
@@ -119,6 +121,7 @@ public sealed partial class DebuggerView : UserControl
         BrowserPage.Text = snapshot?.Page ?? "";
         BrowserPage.Visibility = Show(BrowserPage.Text.Length > 0);
         Browser.Visibility = Show(Model.Offers("browser") && Model.Active);
+        CaptureBrowser.IsEnabled = Model.Request("capture") != null;
         RenderScreenshot(snapshot?.Screenshot);
         ProgramOutput.Text = snapshot?.Output is { Length: > 0 } output ? output : "No program output yet.";
         RefreshInspection();
@@ -137,10 +140,11 @@ public sealed partial class DebuggerView : UserControl
         Options(FramePicker, frames, frames.FirstOrDefault(f => f.Id == state?.FrameId));
         Frames.Text = Model.Frames.Length > 0 ? Model.Frames : "No stack frames reported.";
 
-        Variables.Text = Model.Variables.Length > 0 ? Model.Variables : "No variables reported.";
+        Variables.Text = Model.VariableSummary;
         WatchRow.Visibility = Show(Model.Offers("watches"));
         Watches.Text = string.Join("\n", (state?.Watches ?? []).Select(v => $"{v.Name} = {v.Value}"));
-        Watches.Visibility = Show(Model.Paused && Watches.Text.Length > 0);
+        WatchHeading.Visibility = Watches.Visibility = FrameHeading.Visibility =
+            Show(Model.Paused && Watches.Text.Length > 0);
 
         var expandable = Model.Offers("variables") && state != null
             ? state.Variables.Concat(state.Expanded ?? []).Where(v => v.Reference > 0).DistinctBy(v => v.Reference).ToArray()

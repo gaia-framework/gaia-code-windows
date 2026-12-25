@@ -51,6 +51,12 @@ public sealed partial class Workbench
             : new GridLength(visible ? 0 : 1, GridUnitType.Star);
         CanvasGrid.ColumnDefinitions[1].Width = new GridLength(visible ? 1 : 0, GridUnitType.Star);
         Expand.Visibility = Show(CanvasGrid.ActualWidth >= 950);
+        // Keep every tab reachable when the navigation and close buttons would crowd it out.
+        bool compact = visible && Body.ActualWidth is > 0 and < 430;
+        CompactPaneTitle.Visibility = Show(compact);
+        Grid.SetRow(View, compact ? 1 : 0);
+        Grid.SetColumn(View, compact ? 0 : 1);
+        Grid.SetColumnSpan(View, compact ? 4 : 1);
         ExpandGlyph.Glyph = expanded ? "\uE73F" : "\uE740";
         ToolTipService.SetToolTip(Expand, expanded ? "Restore split view" : "Expand workspace panel");
         FilePanel.OpenPaneLength = Math.Clamp(Body.ActualWidth - 24, 180, 300);

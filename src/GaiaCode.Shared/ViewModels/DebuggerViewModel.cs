@@ -79,6 +79,14 @@ public sealed partial class DebuggerViewModel : ObservableObject
         ? string.Join("\n", Snapshot!.Variables.Select(v => $"{v.Name} = {v.Value}"))
         : "";
 
+    public string VariableSummary => Snapshot switch
+    {
+        { State: "paused", Variables.Length: > 0 } => Variables,
+        { State: "paused", Runtime: "dotnet-release" } =>
+            "No locals available in this frame. Release builds may optimize variables away. Try .NET · Debug to inspect them.",
+        _ => "No variables reported."
+    };
+
     public static int[]? ParseLines(string input)
     {
         if (string.IsNullOrWhiteSpace(input))
@@ -193,6 +201,24 @@ public sealed partial class DebuggerViewModel : ObservableObject
         Runtime = "node";
         Script = "";
         Lines = "";
+    }
+
+    // The preview uses uniform scaling. Its letterbox margins are outside the browser.
+    public CodeDebugRequest? PreviewClick(double x, double y, double viewportWidth, double viewportHeight,
+        int imageWidth, int imageHeight)
+    {
+        if (!Running || !Offers("browser") || string.IsNullOrEmpty(Snapshot?.Screenshot) ||
+            viewportWidth <= 0 || viewportHeight <= 0 || imageWidth <= 0 || imageHeight <= 0)
+            return null;
+
+        var scale = Math.Min(viewportWidth / imageWidth, viewportHeight / imageHeight);
+        var width = scale * imageWidth;
+        var height = scale * imageHeight;
+        var relativeX = (x - (viewportWidth - width) / 2) / width;
+        var relativeY = (y - (viewportHeight - height) / 2) / height;
+        return relativeX is >= 0 and < 1 && relativeY is >= 0 and < 1
+            ? new("click") { X = (int)(relativeX * 1280), Y = (int)(relativeY * 720) }
+            : null;
     }
 
     public CodeDebugRequest? Request(string action)

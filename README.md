@@ -63,6 +63,10 @@ Open a session detail JSON file up to 2 MiB and switch between changes, summary 
 
 When the server offers **Routines**, select an approved task in the sidebar. Review its prompt, repository, host, branch and model before choosing **Run once**. Checks run without a model. A run opens a new session and never publishes automatically.
 
+Choose **Routines → Workflows** to combine 2–8 approved routines. Add steps in order. A routine with a required prerequisite appears after you add that prerequisite. You can require other earlier steps to pass as well. Expand a step to review its approved instructions, or use **Remove last** to revise the plan. Choose **Start workflow** to run up to two independent steps concurrently. A failed check blocks dependent steps.
+
+Close the dialog to continue other work while the server coordinates the steps under your current grant. Reopen **Workflows** and choose **Refresh** to inspect progress or **Open task** to review the output. **Cancel pending** asks for confirmation and leaves tasks already running alone. A revoked or expired grant can block further steps. Check the latest workflow before starting a new one after an interrupted request.
+
 Use **Routines** in GAIA Assistant to schedule or cancel future runs. A schedule runs every 60 to 10,080 minutes for up to 30 runs. The paired app shows the next run in local time and the remaining count. Choose a row under **Recent runs** to review up to five previous sessions and their saved checks. Opening a run does not start another one.
 
 For a pushed GitHub session, open **View GitHub checks** to read the checks for that exact commit when available. Reopen to refresh. Partial or unavailable reports do not confirm success. Local test results are shown separately.
@@ -132,6 +136,8 @@ Choose **Rerun checks** on either eligible review or **Rerun both checks** to su
 
 When the workspace supports saved checks, **Rerun both checks** saves the latest pair on the server before sending either request. **Open last check pair** loads the reviews without running them. **Resume pending checks** reuses the saved request IDs for reviews that still match the saved versions and revisions. **Forget pair** removes the saved pairing without cancelling runs or changing tasks. Handoff drafts are never saved with the pair.
 
+For a larger set, expand **Check a group of tasks** and select 2–8 active reviews. **Run selected checks** saves a separate group on the server before sending requests two at a time. **Refresh results** only reads the latest reviews. **Resume unchanged checks** reuses the original request IDs for matching versions and revisions. **Forget group** clears the saved references and leaves running tasks alone. An accepted request means GAIA received it. Open the task or refresh results to find out whether its tests passed.
+
 Choose **Prepare handoff here** on the destination. Instructions start blank. You can insert the other reviewed task’s last summary, edit it and select an allowed model. Check for private details before choosing **Send handoff**. Only your approved instructions go to the destination agent. A new turn can edit files and run checks. Local destinations require a current worktree check. Automated routines, interrupted tasks and tasks with a queued prompt cannot receive a handoff. Save or discard unsaved file edits before opening the comparison.
 
 ## Local build
@@ -150,9 +156,25 @@ $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
 dotnet run --project $app --no-build
 ```
 
-The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.12` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
+The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.15` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
 
 For the native control smoke test, run `dotnet build $app --no-restore -p:GaiaSmoke=true`. This copies the synthetic calendar snapshot to the debug output. Start `GaiaCode.exe` under `src/GaiaCode.WinUI/bin/Debug/net10.0-windows10.0.22621.0/win-x64` and inspect the freshly written `smoke.txt` there. The test instantiates the actual window without activating it, selects the diff, summary and passing test output and closes the review. Rebuild without that flag for interactive use. Smoke builds cannot be published.
+
+### Live debugger and branch fixtures
+
+Run `./Tests/GaiaCode.Smoke/New-DebugSource.ps1` to create a fresh temporary Git repository. It has no remote. The files use stable line numbers for [the WinUI debugger matrix](Tests/GaiaCode.Smoke/Workbench.DebugMatrix.cs). Keep the Java package aligned with its directory and retain the Python test package markers. The optional debugger images run only on the lab backend.
+
+The generator uses the .NET 10 SDK to build a test assembly with portable symbols mapped to the container source path. No precompiled executable is stored in this repository.
+
+Use `GAIA_SMOKE_MATRIX=server/Server.csproj` for .NET Debug and Release on the same ASP.NET project. Both stop in the separate library at `lib/Data.cs:5`, switch between the two frames, continue to server startup, then stop. Release may optimize away locals. The test verifies the stack and checks that an unavailable watch stays distinct from a variable outside the selected scope.
+
+To verify sidebar navigation with a real project, set `GAIA_SMOKE_SIDEBAR=1` alongside the matrix on a fresh, unorganized lab account. The harness creates a temporary Code project, checks the empty and populated states, verifies All sessions and Pinned while Projects is collapsed, scrolls a short sidebar, then removes the project.
+
+For a layout regression check, use the lab setup below with `GAIA_SMOKE_MATRIX=extra/cpp/demo.cc`, `GAIA_SMOKE_RESPONSIVE=1` and `GAIA_SMOKE_CAPTURE=1`. While the debugger is paused, the harness resizes the window, exercises both split limits, opens each tab, checks pointer and keyboard access to Ask, and scrolls to Recent in a short window. Inspect `responsive.txt` and the `layout-*.png` files beside the executable.
+
+Use an isolated Code QA backend at `http://127.0.0.1:24794/api/v1` with that repository registered as `example`, named `Windows smoke fixtures`, on branch `develop`. Enable managed interactive debugging and create an unchanged task with a passing check. The Windows smoke harness takes the loopback endpoint, disposable task ID and a per-run pipe name in `GAIA_SMOKE_ENDPOINT`, `GAIA_SMOKE_SESSION` and `GAIA_SMOKE_PIPE`. Send the one-use pairing code through that current-user pipe after launch. Never put credentials on a command line or in a fixture. Set `GAIA_SMOKE_MATRIX=1` for all cases, or provide comma-separated runtime IDs or exact fixture paths. Inspect the fresh `debug-matrix.txt` and `smoke.txt` beside the executable. Enable `GAIA_SMOKE_CAPTURE=1` for screenshots of synthetic data only.
+
+The separate `GAIA_SMOKE_GITSTRESS=1` case rewrites an unpublished test branch. Use a fresh managed task for `gitqa` named `Git stress` with no destination and no existing commits on its task branch. Begin with `info.md` containing `initial`, a text `asset.bin`, and `docs/source.txt` starting with `First`. The lab fixture renames the file to `docs/task.txt` in the task index and `docs/incoming.txt` upstream. It makes a competing text edit in the task and commits a binary replacement upstream. The test verifies both conflicts, keeps the upstream binary and task path, and checks that a second commit survives replay. Use only a disposable repository for this test.
 
 To verify encrypted drafts across process loss, run `./Tests/GaiaCode.Smoke/Test-DraftRestart.ps1 -Executable <path-to-smoke-GaiaCode.exe>` from the repository root. The script starts a disposable writer, terminates only that child after its save completes, then starts a reader under the same Windows account. The reader verifies the recovered text, rejects a changed base revision and removes the fixture. No pairing or live repository is required.
 
@@ -239,8 +261,19 @@ For an interrupted run on an authorized interactive host, choose **Inspect retai
 
 Use the Framework release helper at
 `apps/local-agent/installers/windows/Invoke-ArtifactSigning.ps1` and its
-adjacent signing guide. Sign the final unsigned first-party files in the
+adjacent signing guide. For Public Trust, use the privacy settings in
+`PublicTrustProfile.json`. Inspect the profile preview and run
+`Test-SigningPrivacy.ps1` before signing. The helper rejects certificates that
+contain a street address or postal code.
+Sign the final unsigned first-party files in the
 publish directory, including GaiaCode.exe, before WiX reads them. Keep
 third-party signatures intact. Sign and verify the resulting MSI separately,
 then calculate the distribution hash. Repeat install, upgrade and removal
 tests on the signed package. Ordinary local builds stay unsigned.
+
+Before the Sandbox rehearsal, run the Framework helper
+`apps/local-agent/installers/windows/Test-SignedInstaller.ps1` with
+`-Product Code -Package $msi -Publisher $publisher` for both versions.
+It checks the MSI and the embedded GaiaCode.exe, GaiaCode.dll,
+GaiaCode.Shared.dll and Gaia.Sdk.dll. Compare against the signed publish
+directories. Never sign or distribute the intentionally broken rollback MSI.

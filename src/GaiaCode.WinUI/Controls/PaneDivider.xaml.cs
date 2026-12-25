@@ -1,4 +1,5 @@
 using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
@@ -18,6 +19,12 @@ public sealed partial class PaneDivider : UserControl
         Grip.DragDelta += (_, args) => Adjust?.Invoke(args.HorizontalChange);
         Grip.DoubleTapped += (_, _) => Reset?.Invoke();
         Grip.KeyDown += MoveWithKeyboard;
+        Grip.SizeChanged += (_, args) =>
+        {
+            // Keep keyboard focus visible near the grip without framing the entire workbench.
+            var inset = Math.Max(0, (args.NewSize.Height - 60) / 2);
+            Grip.FocusVisualMargin = new Thickness(-1, -inset, -1, -inset);
+        };
     }
 
     private void MoveWithKeyboard(object sender, KeyRoutedEventArgs args)

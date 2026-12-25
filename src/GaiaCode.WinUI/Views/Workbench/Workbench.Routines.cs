@@ -124,9 +124,15 @@ public sealed partial class Workbench
             content.Children.Add(recent);
             dialog.DefaultButton = ContentDialogButton.None;
             dialog.PrimaryButtonText = "Run once";
+            if (approved.Workflows && approved.CanReview) dialog.SecondaryButtonText = "Workflows";
             dialog.CloseButtonText = "Cancel";
             var choice = await dialog.ShowAsync();
             if (closed) return;
+            if (choice == ContentDialogResult.Secondary && approved.Workflows && approved.CanReview)
+            {
+                await ManageWorkflowsAsync(approved, available);
+                return;
+            }
             if (picked != null)
             {
                 if (picked.Id != detail?.Id && await MayLeaveAsync()) await OpenAsync(picked.Id);
@@ -142,8 +148,7 @@ public sealed partial class Workbench
             lastRoutine = null;
             await ReleaseShellAsync();
             ResetWorkspace();
-            Project.SelectedIndex = 0;
-            Search.Text = "";
+            SelectAllSessions();
             Accept(started);
             if (narrow) Workspace.IsPaneOpen = false;
         });

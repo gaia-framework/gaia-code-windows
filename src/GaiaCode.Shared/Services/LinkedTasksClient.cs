@@ -15,8 +15,23 @@ public interface ILinkedTasksClient
     Task<CodeSession> SendAsync(LinkedOperation operation, CancellationToken token);
 }
 
-public sealed class LinkedTasksClient(CodeSessionsClient client) : ILinkedTasksClient
+public interface ICheckGroupClient : ILinkedTasksClient
 {
+    Task<CodeCapabilities?> RefreshAccessAsync(CancellationToken token);
+    Task<CodeProjects> SaveChecksAsync(long version, CodeSession[] reviews, CancellationToken token);
+    Task<CodeProjects> ForgetChecksAsync(long version, CancellationToken token);
+}
+
+public sealed class LinkedTasksClient(CodeSessionsClient client) : ICheckGroupClient
+{
+    public Task<CodeCapabilities?> RefreshAccessAsync(CancellationToken token) => client.RefreshCapabilitiesAsync(token);
+
+    public Task<CodeProjects> SaveChecksAsync(long version, CodeSession[] reviews, CancellationToken token)
+        => client.SaveCheckBatchAsync(version, reviews, token);
+
+    public Task<CodeProjects> ForgetChecksAsync(long version, CancellationToken token)
+        => client.ForgetCheckBatchAsync(version, token);
+
     public Task<CodeSession> ReadAsync(string id, CancellationToken token) => client.GetAsync(id, token);
 
     public Task<CodeProjects> ProjectsAsync(CancellationToken token) => client.ProjectsAsync(token);

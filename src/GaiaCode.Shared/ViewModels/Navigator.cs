@@ -73,7 +73,9 @@ public sealed class Navigator
 
     public CodeProjects? Projects { get; private set; }
 
-    public ProjectChoice[] Choices => [new(null, "All sessions"), new("", "Pinned"), .. (Projects?.Projects ?? [])
+    public IReadOnlyList<ProjectChoice> Filters { get; } = [new(null, "All sessions"), new("", "Pinned")];
+
+    public ProjectChoice[] Choices => [.. (Projects?.Projects ?? [])
         .OrderByDescending(item => item.Pinned)
         .ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
         .Select(item => new ProjectChoice(item.Id, item.Name, item.Pinned))];

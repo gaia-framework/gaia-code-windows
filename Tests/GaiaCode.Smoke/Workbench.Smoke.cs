@@ -76,7 +76,29 @@ public sealed partial class Workbench
         {
             await ConnectAsync(endpoint, code);
             timer.Stop();
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_WORKFLOWS") == "1")
+            {
+                await VerifyWorkflowAsync();
+                return proof + ", approved steps, independent checks, blocked dependent, refresh and cancellation";
+            }
             Ensure(Workspace.Visibility == Visibility.Visible && sessions.Any(item => item.Id == id));
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_MATRIX") is { Length: > 0 } selection)
+            {
+                await OpenAsync(id);
+                await VerifyDebuggerMatrixAsync(selection);
+                return proof + ", debugger adapter matrix and explicit shutdown";
+            }
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_GITSTRESS") == "1")
+            {
+                await OpenAsync(id);
+                await VerifyBranchReplayAsync();
+                return proof + ", rename and binary conflicts, two commits replayed, edits retained and rechecked";
+            }
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_GROUPS") == "1")
+            {
+                await VerifyCheckGroupsAsync();
+                return proof + ", native group run, refresh, resume without duplicate requests and forget";
+            }
             if (Environment.GetEnvironmentVariable("GAIA_SMOKE_LINKED_READ") == "1")
             {
                 await VerifyLinkedReadAsync(id);

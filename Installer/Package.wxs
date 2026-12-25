@@ -68,6 +68,7 @@
             <File Id="DebuggerView" Source="$(var.CodeDirectory)\Controls\DebuggerView.xbf"/>
             <File Id="Repository" Source="$(var.CodeDirectory)\Controls\RepositoryAccess.xbf"/>
             <File Id="LinkedTasks" Source="$(var.CodeDirectory)\Controls\LinkedTasksView.xbf"/>
+            <File Id="WorkflowView" Source="$(var.CodeDirectory)\Controls\WorkflowView.xbf"/>
           </Component>
         </Directory>
       </Directory>

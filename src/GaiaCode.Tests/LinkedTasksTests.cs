@@ -17,7 +17,7 @@ public sealed class LinkedTasksTests
         5, DateTimeOffset.UnixEpoch, Review: new("r5", "private patch", false, [new("suite", "passed", "ok")]),
         TargetId: id == "a" ? "pc" : "remote", History: [new("original prompt", "private summary")]);
 
-    private sealed class Peer : ILinkedTasksClient
+    private sealed class Peer : ICheckGroupClient
     {
         public Func<string, CodeSession> Read { get; set; } = TaskRow;
         public Func<LinkedOperation, Task<CodeSession>> Reply { get; set; } = Accepted;
@@ -28,6 +28,26 @@ public sealed class LinkedTasksTests
             [new("a", false, "group"), new("b", false, null, 4), new("hidden", true, "group", 5)], 1);
 
         public Task<CodeProjects> ProjectsAsync(CancellationToken token) => Task.FromResult(Organization);
+
+        public CodeCapabilities Grant { get; set; } = Access with { CheckBatches = true };
+
+        public Task<CodeCapabilities?> RefreshAccessAsync(CancellationToken token) =>
+            Task.FromResult<CodeCapabilities?>(Grant);
+
+        public Task<CodeProjects> SaveChecksAsync(long version, CodeSession[] rows, CancellationToken token)
+        {
+            Assert.Equal(Organization.Version, version);
+            var saved = rows.Select(row => new CodeLinkedCheck(row.Id, row.Version, row.Review!.Revision, Guid.NewGuid()));
+            Organization = Organization with { Version = version + 1, CheckBatch = saved.ToArray() };
+            return Task.FromResult(Organization);
+        }
+
+        public Task<CodeProjects> ForgetChecksAsync(long version, CancellationToken token)
+        {
+            Assert.Equal(Organization.Version, version);
+            Organization = Organization with { Version = version + 1, CheckBatch = null };
+            return Task.FromResult(Organization);
+        }
 
         public Task<CodeProjects> LinkAsync(long version, string first, string second, CancellationToken token)
         {
@@ -64,6 +84,91 @@ public sealed class LinkedTasksTests
             Writes.Add(operation);
             return Reply(operation);
         }
+    }
+
+    private static LinkedTasksViewModel Group(Peer peer) =>
+        new(peer, peer.Grant, peer.Organization, Enumerable.Range(1, 9).Select(i => TaskRow($"r{i}")).ToArray());
+
+    [Fact]
+    public async Task GroupResumesOnlyMatchingReceiptsAfterReopening()
+    {
+        var peer = new Peer();
+        await Group(peer).StartGroupAsync(["r1", "r2", "r3"]);
+        var saved = peer.Organization.CheckBatch!;
+        Assert.Equal(saved.Select(row => row.RequestId), peer.Writes.Select(write => write.RequestId));
+        peer.Writes.Clear();
+        peer.Read = id => id switch
+        {
+            "r1" => TaskRow(id) with { Version = 6 },
+            "r2" => TaskRow(id) with { Review = TaskRow(id).Review! with { Revision = "changed" } },
+            _ => TaskRow(id)
+        };
+        var model = Group(peer);
+        await model.RefreshGroupAsync();
+        Assert.Empty(peer.Writes);
+        await model.ResumeGroupAsync();
+        Assert.Equal(saved[2].RequestId, Assert.Single(peer.Writes).RequestId);
+        Assert.Equal(2, model.GroupRows.Count(row => row.Status.StartsWith("Skipped", StringComparison.Ordinal)));
+        await model.ForgetGroupAsync();
+        Assert.False(model.GroupSaved);
+        Assert.Single(peer.Writes);
+    }
+
+    [Fact]
+    public async Task GroupBoundsAndAccessChangesFailClosed()
+    {
+        var peer = new Peer();
+        var model = Group(peer);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => model.StartGroupAsync(["r1", "r1"]));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => model.StartGroupAsync(["r1"]));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            model.StartGroupAsync(model.GroupChoices(null).Select(row => row.Id).ToArray()));
+        peer.Read = id => TaskRow(id) with { Version = 7 };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => model.StartGroupAsync(["r1", "r2"]));
+        peer.Read = TaskRow;
+        peer.Grant = peer.Grant with { Actions = [] };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => model.StartGroupAsync(["r1", "r2"]));
+        Assert.Null(peer.Organization.CheckBatch);
+        Assert.Empty(peer.Writes);
+    }
+
+    [Fact]
+    public async Task GroupStopsAfterAccessDenialAndRejectsReplacedReceipts()
+    {
+        var peer = new Peer
+        {
+            Reply = _ => throw new HttpRequestException("denied", null, HttpStatusCode.Forbidden)
+        };
+        var model = Group(peer);
+        await model.StartGroupAsync(["r1", "r2", "r3", "r4"]);
+        Assert.Equal(2, peer.Writes.Count);
+        Assert.Equal("Not sent", model.GroupRows.Last().Status);
+        await peer.SaveChecksAsync(peer.Organization.Version, [TaskRow("r1"), TaskRow("r2")], default);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => model.ResumeGroupAsync());
+        Assert.Equal(2, peer.Writes.Count);
+    }
+
+    [Fact]
+    public void WorkflowRequiresApprovedPrerequisitesAndLimitsIndependentSteps()
+    {
+        var routines = Enumerable.Range(1, 9).Select(i =>
+            new CodeRoutine($"r{i}", $"Check {i}", "remote", null, "checks", "", $"revision{i}")).ToArray();
+        routines[2] = routines[2] with { RequiresPassing = "r1" };
+        var plan = new WorkflowPlan(Access with { Routines = true, Workflows = true }, routines);
+        Assert.Throws<InvalidOperationException>(() => plan.Add("r3", []));
+        plan.Add("r1", []);
+        Assert.False(plan.CanStart);
+        plan.Add("r2", []);
+        plan.Add("r3", ["r2"]);
+        Assert.Equal(new[] { "r1", "r2" }, plan.Steps.Last().After);
+        var key = plan.RequestId;
+        plan.Undo();
+        Assert.NotEqual(key, plan.RequestId);
+        Assert.Throws<InvalidOperationException>(() => plan.Add("r3", ["r4"]));
+        foreach (int i in Enumerable.Range(3, 6)) plan.Add($"r{i}", []);
+        Assert.True(plan.CanStart);
+        Assert.Empty(plan.Choices);
+        Assert.Throws<InvalidOperationException>(() => plan.Add("r9", []));
     }
 
     private static async Task<LinkedTasksViewModel> Pair(Peer peer, CodeCapabilities? capabilities = null)

@@ -80,7 +80,7 @@
             <Border x:Name="Browser" Style="{StaticResource Card}">
                 <StackPanel Spacing="8">
                     <TextBlock x:Name="BrowserPage" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                    <Button Content="Capture browser" Click="ClickAction" Tag="capture"/>
+                    <Button x:Name="CaptureBrowser" Content="Capture browser" Click="ClickAction" Tag="capture"/>
                     <TextBlock x:Name="PreviewHint" TextWrapping="Wrap"/>
                     <Image x:Name="Preview" Stretch="Uniform" HorizontalAlignment="Stretch" Tapped="PreviewTapped"
                            AutomationProperties.Name="Isolated browser, tap to send a click"/>
@@ -93,7 +93,9 @@
                                  AutomationProperties.Name="Watch a variable" TextChanged="Edited"/>
                         <Button Grid.Column="1" x:Name="Watch" Content="Watch" Click="ClickAction" Tag="watch"/>
                     </Grid>
+                    <TextBlock x:Name="WatchHeading" Text="Watches" Style="{StaticResource BodyStrongTextBlockStyle}"/>
                     <TextBlock x:Name="Watches" Style="{StaticResource Code}"/>
+                    <TextBlock x:Name="FrameHeading" Text="Selected frame" Style="{StaticResource BodyStrongTextBlockStyle}"/>
                     <TextBlock x:Name="Variables" Style="{StaticResource Code}"/>
                     <ComboBox x:Name="Objects" Header="Inspect object" PlaceholderText="Select a variable" DisplayMemberPath="Name" SelectionChanged="ObjectChanged" HorizontalAlignment="Stretch"/>
                     <TextBlock x:Name="Expanded" Style="{StaticResource Code}"/>

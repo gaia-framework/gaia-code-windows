@@ -42,6 +42,10 @@ The local pilot depends on the companion `gaia-windows` feature branch. Use [Bui
 
 With `linkedChecks`, paired reruns first save both task IDs against the current organization version. Both returned snapshots must match the reviewed task versions and revisions before either action is sent. Resume rereads the saved pair and both tasks, reusing the original server request IDs only for matching reviews. Forget clears the pair using optimistic concurrency. Older peers keep independent in-memory request IDs.
 
+With `checkBatches`, [check groups](src/GaiaCode.Shared/ViewModels/LinkedTasksViewModel.CheckGroups.cs) save 2–8 task IDs, versions and revisions before sending checks. The SDK validates ordered receipts and distinct server-generated request IDs. The view model rechecks capabilities, target access and the saved group before dispatching each pair. Denial stops later pairs. Results refresh never sends a command. The two-task comparison and the saved group have separate request sets.
+
+With `workflows`, [WorkflowPlan](src/GaiaCode.Shared/ViewModels/WorkflowPlan.cs) restricts choices to approved catalog entries and earlier dependencies. [WorkflowView](src/GaiaCode.WinUI/Controls/WorkflowView.xaml) lets the user review dependencies, start a plan, inspect tasks and cancel pending work. Only routine IDs, revisions and dependency IDs accompany the workflow request ID. The server owns execution and recovery. The WinUI app never queues offline launches or replays a start when reading status.
+
 Keep MSI and updater qualification separate from application tests. Test both removal orders with the Agent and check that approved folders and retained work survive.
 
 ## Windows desktop debugging

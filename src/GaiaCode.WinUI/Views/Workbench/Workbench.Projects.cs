@@ -11,11 +11,11 @@ public sealed partial class Workbench
 {
     private Navigator navigator => ViewModel.Navigator;
 
-    private ProjectChoice? CurrentProject => Project.SelectedItem as ProjectChoice;
+    private ProjectChoice? CurrentProject => (Project.SelectedItem ?? SessionFilter.SelectedItem) as ProjectChoice;
 
     private void ToggleProjectList(object sender, RoutedEventArgs args)
     {
-        Project.Visibility = Show(Project.Visibility != Visibility.Visible);
+        ProjectList.Visibility = Show(ProjectList.Visibility != Visibility.Visible);
         UpdateProjectHeader();
     }
 
@@ -26,8 +26,7 @@ public sealed partial class Workbench
             NewSessionProject.Visibility = Show(!string.IsNullOrEmpty(CurrentProject?.Id));
             NewSessionProject.Text = $"New session in {CurrentProject?.Title}";
         }
-        bool open = Project.Visibility == Visibility.Visible;
-        ProjectTitle.Text = open ? "Projects" : CurrentProject?.Title ?? "Projects";
+        bool open = ProjectList.Visibility == Visibility.Visible;
         ProjectChevron.Glyph = open ? "\uE70D" : "\uE76C";
         AutomationProperties.SetName(ToggleProjects, open ? "Collapse projects" : "Expand projects");
         QuickPinProject.Visibility = ManageProject.Visibility = Show(!string.IsNullOrEmpty(CurrentProject?.Id));
@@ -44,10 +43,16 @@ public sealed partial class Workbench
         Archived.Visibility = Show(access?.Archive == true && navigator.Projects != null);
         if (Archived.Visibility != Visibility.Visible) Archived.IsChecked = false;
         var selected = CurrentProject?.Id;
+        SessionFilter.ItemsSource ??= navigator.Filters;
         var choices = navigator.Choices;
         if (Project.ItemsSource is not ProjectChoice[] prior || !prior.SequenceEqual(choices))
             Project.ItemsSource = choices;
-        Project.SelectedItem = choices.FirstOrDefault(item => item.Id == selected) ?? choices[0];
+        NoProjects.Visibility = Show(choices.Length == 0);
+        Project.Visibility = Show(choices.Length != 0);
+        if (choices.FirstOrDefault(item => item.Id == selected) is { } choice)
+            Project.SelectedItem = choice;
+        else
+            SessionFilter.SelectedIndex = selected == "" ? 1 : 0;
         UpdateProjectHeader();
         RefreshPinButtons();
         FilterSessions();
@@ -66,13 +71,17 @@ public sealed partial class Workbench
 
     private void ChooseProject(object sender, SelectionChangedEventArgs args)
     {
+        if (args.AddedItems.Count == 0) return;
+        // The two lists form one filter. Collapsing Projects must never hide the global options.
+        var other = ReferenceEquals(sender, Project) ? SessionFilter : Project;
+        other.SelectedIndex = -1;
         UpdateProjectHeader();
         FilterSessions();
     }
 
     private void SelectAllSessions()
     {
-        if (Project.Items.Count > 0) Project.SelectedIndex = 0;
+        if (SessionFilter.Items.Count > 0) SessionFilter.SelectedIndex = 0;
         Search.Text = "";
     }
 
@@ -102,7 +111,7 @@ public sealed partial class Workbench
         if (created == null) return;
         Archived.IsChecked = false;
         Search.Text = "";
-        Project.Visibility = Visibility.Visible;
+        ProjectList.Visibility = Visibility.Visible;
         Project.SelectedItem = created;
         Project.ScrollIntoView(created);
         UpdateProjectHeader();
@@ -195,7 +204,7 @@ public sealed partial class Workbench
         await UpdateProjectsAsync(async (api, version) =>
         {
             var selected = navigator.Find(id)?.ProjectId;
-            var choices = navigator.Choices.Skip(2).Prepend(new ProjectChoice(null, "No project")).ToArray();
+            var choices = navigator.Choices.Prepend(new ProjectChoice(null, "No project")).ToArray();
             var selector = new ComboBox
             {
                 DisplayMemberPath = nameof(ProjectChoice.Title),

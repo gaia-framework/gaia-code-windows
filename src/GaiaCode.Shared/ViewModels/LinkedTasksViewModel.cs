@@ -7,7 +7,8 @@ using GaiaCode.Services;
 
 namespace GaiaCode.ViewModels;
 
-public sealed record LinkedChoice(string Id, string Caption, string? ProjectId, string? TargetId, long Version);
+public sealed record LinkedChoice(string Id, string Caption, string? ProjectId, string? TargetId, long Version,
+    bool Reviewable = false);
 
 public sealed record LinkedSide(CodeSession? Session, string Notice = "", LinkedOperation? Retry = null);
 
@@ -29,9 +30,17 @@ public sealed partial class LinkedTasksViewModel : ObservableObject
         var membership = organization.Items.ToDictionary(item => item.SessionId, StringComparer.Ordinal);
         choices = sessions.Where(row => membership.GetValueOrDefault(row.Id)?.ArchivedVersion is not long archived ||
                 archived < row.Version)
-            .Select(row => new LinkedChoice(row.Id, $"{row.Repository} · {row.Branch} · {row.Title}",
-                membership.GetValueOrDefault(row.Id)?.ProjectId, row.TargetId, row.Version))
+            .Select(row => new LinkedChoice(row.Id, Caption(row),
+                membership.GetValueOrDefault(row.Id)?.ProjectId, row.TargetId, row.Version,
+                row.State == "review" && row.QueuedPrompt == null))
             .ToArray();
+    }
+
+    private static string Caption(CodeSession row)
+    {
+        var branch = row.Branch == $"gaia/{row.Id}" && Guid.TryParse(row.Id, out _)
+            ? row.Branch[..13] : row.Branch;
+        return $"{row.Repository} · {branch} · {row.Title}";
     }
 
     public ProjectChoice[] Projects { get; }
