@@ -1,0 +1,166 @@
+name: Windows release build
+on:
+  workflow_dispatch:
+    inputs:
+      product:
+        description: Windows product
+        type: choice
+        options: [Code, Agent]
+        required: true
+      stage:
+        description: Build app files first, then package the approved signed files
+        type: choice
+        options: [Payload, Installer]
+        required: true
+      version:
+        description: Windows version (major.minor.patch)
+        required: true
+        type: string
+      build_run:
+        description: Original Payload build run ID (Installer only)
+        type: string
+      signing_run:
+        description: Approved Payload signing run ID (Installer only)
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  produce:
+    if: github.repository_id == '1509513993' && github.ref == 'refs/heads/develop'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PRODUCT: ${{ inputs.product }}
+      VERSION: ${{ inputs.version }}
+      STAGE: ${{ inputs.stage }}
+      BUILD_ID: ${{ inputs.build_run }}
+      SIGNING_ID: ${{ inputs.signing_run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: release
+          sparse-checkout: eng/Signing
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Check release inputs and source runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:VERSION -notmatch '\A[0-9]+\.[0-9]+\.[0-9]+\z') { throw 'Invalid version.' }
+          if ($env:STAGE -eq 'Installer') {
+              ./release/eng/Signing/Test-BuildInputs.ps1
+          }
+      - name: Fetch the reviewed WinUI application and installer
+        if: inputs.product == 'Code'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 949da453efdc31b89b6670a6bf364a11e034f4f6
+          path: code
+          persist-credentials: false
+      - name: Fetch the matching public Windows SDK sources
+        if: inputs.stage == 'Payload' && inputs.product == 'Code'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gaia-framework/gaia-windows
+          ref: ca574aa7b3e4a97e044a3fff2c37f657d469bba9
+          path: sdk
+          persist-credentials: false
+      - name: Build and test unsigned Code
+        if: inputs.stage == 'Payload' && inputs.product == 'Code'
+        working-directory: code
+        run: |
+          $env:NUGET_PACKAGES = Join-Path $PWD 'artifacts/nuget-packages'
+          ./eng/Build-Preview.ps1 -WindowsRepository (Resolve-Path ../sdk).Path -Configuration Release
+          dotnet publish src/GaiaCode.WinUI/GaiaCode.WinUI.csproj --no-restore -c Release -o ../layout "-p:Version=$env:VERSION"
+          if ($LASTEXITCODE) { throw 'Publish failed.' }
+          New-Item -ItemType Directory ../unsigned | Out-Null
+          foreach ($file in 'GaiaCode.exe', 'GaiaCode.dll', 'GaiaCode.Shared.dll', 'Gaia.Sdk.dll') {
+              Copy-Item -LiteralPath "../layout/$file" -Destination ../unsigned
+          }
+      - name: Fetch approved Framework sources
+        if: inputs.product == 'Agent'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gaia-framework/gaia-framework
+          ref: 5e67e7f0eb345ee4d52f4d80b395c22de8678dd5
+          path: framework
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: inputs.product == 'Agent' && inputs.stage == 'Payload'
+        with:
+          node-version: '24.23.0'
+          package-manager-cache: false
+      - name: Build and test the Local Agent and tray
+        if: inputs.product == 'Agent' && inputs.stage == 'Payload'
+        working-directory: framework
+        run: |
+          $sdk = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' |
+              Sort-Object FullName -Descending | Select-Object -First 1
+          $env:Path = "$($sdk.DirectoryName);$env:Path"
+          corepack enable
+          if ($LASTEXITCODE) { throw 'Corepack unavailable.' }
+          yarn install --immutable
+          if ($LASTEXITCODE) { throw 'Dependency install failed.' }
+          yarn build:local-agent
+          if ($LASTEXITCODE) { throw 'Local Agent build failed.' }
+          yarn workspace @gaia-framework/local-agent-app sea:build
+          if ($LASTEXITCODE) { throw 'SEA packaging failed.' }
+          dotnet publish apps/local-agent/tray/windows/Gaia.Agent.Tray.csproj -c Release -o ../tray "-p:Version=$env:VERSION"
+          if ($LASTEXITCODE) { throw 'Tray build failed.' }
+          New-Item -ItemType Directory ../layout | Out-Null
+          Copy-Item -LiteralPath apps/local-agent/dist/sea/gaia-local-agent.exe,../tray/Gaia.Agent.Tray.exe -Destination ../layout
+          $test = Start-Process -FilePath ../layout/Gaia.Agent.Tray.exe -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
+          if ($test.ExitCode) { throw 'Tray self-test failed.' }
+          Copy-Item -LiteralPath ../layout -Destination ../unsigned -Recurse
+      - name: Save the complete unsigned layout for packaging
+        if: inputs.stage == 'Payload'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: layout-${{ inputs.product }}
+          path: layout/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Restore original layout
+        if: inputs.stage == 'Installer'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run }}
+          name: layout-${{ inputs.product }}
+          path: layout
+          digest-mismatch: error
+      - name: Restore signed first-party files
+        if: inputs.stage == 'Installer'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.signing_run }}
+          name: ${{ env.SIGNED_OUTPUT }}
+          path: signed
+          digest-mismatch: error
+      - name: Build and inspect the MSI without signing credentials
+        if: inputs.stage == 'Installer'
+        run: |
+          ./release/eng/Signing/New-ReviewedInstaller.ps1 -Product $env:PRODUCT -CodeRepository ./code -AgentRepository ./framework -Published ./layout -Signed ./signed -Publisher 'Johnson Tech LLC' -Version $env:VERSION -ExpectedArchive $env:PAYLOAD_HASH
+          New-Item -ItemType Directory unsigned | Out-Null
+          $msi = if ($env:PRODUCT -eq 'Code') {
+              'code/Installer/bin/Release/GaiaCode-preview-x64.msi'
+          } else {
+              'framework/apps/local-agent/installers/windows/bin/Release/GaiaLocalAgent-preview-x64.msi'
+          }
+          Copy-Item -LiteralPath $msi -Destination unsigned
+      - name: Retain the exact input for review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-${{ inputs.product }}-${{ inputs.stage }}
+          path: unsigned/
+          if-no-files-found: error
+          retention-days: 7
