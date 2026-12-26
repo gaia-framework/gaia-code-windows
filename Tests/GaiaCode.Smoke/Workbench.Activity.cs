@@ -3,6 +3,7 @@ using Gaia.Sdk.Code;
 using GaiaCode.Controls;
 using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace GaiaCode.Views;
@@ -96,6 +97,7 @@ public sealed partial class Workbench
             InvokeButton(Descendants<Button>(CurrentRun).Single(button => button.Name == "ToolGroupButton" &&
                 button.Visibility == Visibility.Visible));
             await CaptureAsync("activity-running", ElementTheme.Dark);
+            await CaptureContextAsync("activity-context-measured", "33%");
             Ensure(Find(EditId, "OpenFile").Visibility == Visibility.Collapsed);
             Ensure(!Find(CheckId, "ToolButton").IsHitTestVisible && fixture.DetailReads == 0);
             InvokeButton(Descendants<Button>(CurrentRun).Single(button => button.Name == "ToolGroupButton" &&
@@ -105,7 +107,7 @@ public sealed partial class Workbench
             UpdateControls();
             Ensure(ContextPercent.Text == "≈33%" && ContextMeter.Visibility == Visibility.Visible);
             await CaptureAsync("activity-group", ElementTheme.Dark);
-            await CaptureDialogAsync("activity-context", () => InvokeButton(ContextMeter));
+            await CaptureContextAsync("activity-context");
             var group = Descendants<Button>(CurrentRun).Single(button => button.Name == "ToolGroupButton"
                 && button.Visibility == Visibility.Visible);
             InvokeButton(group);
@@ -133,7 +135,9 @@ public sealed partial class Workbench
             await CaptureAsync("activity-narrow", ElementTheme.Dark);
             Ensure(Conversation.ScrollableWidth == 0 && ContextMeter.ActualWidth > 0);
             Ensure(Generation.ActualWidth > 92 && Generation.ActualWidth <= ComposerFields.ActualWidth);
-            await CaptureDialogAsync("activity-context-narrow", () => InvokeButton(ContextMeter));
+            await CaptureContextAsync("activity-context-narrow");
+            await CaptureAsync("activity-narrow-light", ElementTheme.Light);
+            await CaptureContextAsync("activity-context-light");
             AppWindow.ResizeClient(new((int)(1380 * scale), (int)(920 * scale)));
             await Task.Delay(450);
             Ensure(Find(EditId, "OpenFile").Visibility == Visibility.Visible);
@@ -144,6 +148,25 @@ public sealed partial class Workbench
             Ensure(ContextMeter.Visibility == Visibility.Collapsed && ContextPercent.Text.Length == 0);
         }
         finally { await DisconnectAsync(); }
+
+        async Task CaptureContextAsync(string name, string percentLabel = "≈33%")
+        {
+            Ensure(ContextMeter.ActualWidth == 34 && ContextRing.ActualWidth == 18);
+            Ensure(!Descendants<TextBlock>(ContextMeter).Any(block => block.Text.Contains('%')));
+            Ensure(AutomationProperties.GetName(ContextMeter).Contains(percentLabel));
+            Ensure(ToolTipService.GetToolTip(ContextMeter)?.ToString() == "Context window");
+            InvokeButton(ContextMeter);
+            await WaitForAsync(() => ContextSheet.IsLoaded && ContextSheet.ActualWidth > 0);
+            Ensure(ContextPercent.Text == percentLabel && InputMeter.Value == 39000 && InputMeter.Maximum == 120000);
+            Ensure(ContextMeasured.Text.StartsWith(percentLabel.StartsWith('≈') ? "Estimated" : "Measured"));
+            Ensure(ContextSheet.ActualWidth <= Frame.ActualWidth && ContextViewport.ScrollableWidth == 0);
+            var title = ContextHeading.TransformToVisual(ContextSheet).TransformPoint(default).X;
+            var percent = ContextPercent.TransformToVisual(ContextSheet).TransformPoint(default).X;
+            Ensure(title + ContextHeading.ActualWidth < percent && percent + ContextPercent.ActualWidth <= ContextSheet.ActualWidth);
+            await RenderProofAsync(name, ContextSheet, true);
+            ContextFlyout.Hide();
+            await Task.Delay(170);
+        }
 
         Button Find(string id, string name) => Descendants<Button>(CurrentRun).Single(button =>
             button.Name == name && button.DataContext is ToolActivity row && row.Entry.Id == id);

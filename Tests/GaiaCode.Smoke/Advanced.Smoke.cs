@@ -212,7 +212,7 @@ public sealed partial class Workbench
         access = access with { Targets = [target] };
         fixture.DebugOnly = true;
         Render();
-        Ensure(!CanUseTerminal && LocalDebugger && TerminalTab.Text == "Debugger");
+        Ensure(!CanUseTerminal && LocalDebugger && TerminalTab.Header is "Debugger");
         Ensure(AgentDebug.Visibility == Visibility.Collapsed);
         Ensure(WorkspaceExtensions.Visibility == Visibility.Collapsed);
         Ensure(RebaseBranch.Visibility == Visibility.Collapsed);

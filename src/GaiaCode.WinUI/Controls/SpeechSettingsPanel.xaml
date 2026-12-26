@@ -47,6 +47,16 @@
                 <TextBlock x:Name="CallUnavailable" Text="No live voices on this server."
                            AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap"/>
             </StackPanel>
+            <Border BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+            <ComboBox x:Name="TrayPicker" Header="System tray on this PC" HorizontalAlignment="Stretch">
+                <x:String>Show icon only</x:String>
+                <x:String>Minimize to tray</x:String>
+                <x:String>Close to tray</x:String>
+                <x:String>Minimize and close to tray</x:String>
+                <x:String>Off</x:String>
+            </ComboBox>
+            <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       Text="Hiding the window ends calls. Use the tray icon to reopen GAIA Code or quit."/>
             <TextBlock x:Name="Scope" Style="{ThemeResource CaptionTextBlockStyle}"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
         </StackPanel>

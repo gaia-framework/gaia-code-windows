@@ -7,6 +7,12 @@ namespace GaiaCode.Controls;
 
 public sealed partial class SpeechSettingsPanel : UserControl
 {
+    internal Services.TrayBehavior TrayBehavior
+    {
+        get => (Services.TrayBehavior)TrayPicker.SelectedIndex;
+        set => TrayPicker.SelectedIndex = (int)value;
+    }
+
     internal SpeechSettingsPanel(string endpoint, CodeSpeechCatalog catalog, SpeechSettings settings, string note,
         string[] codingModels)
     {

@@ -113,14 +113,23 @@ public sealed partial class VoicePanel : UserControl, IDisposable
         Dismissed?.Invoke();
     }
 
-    private async Task LoadAsync()
+    private async void ChangePage(object sender, RoutedEventArgs args)
+    {
+        if (loading || call.Active || disposed)
+            return;
+
+        StopRecordingPlayback();
+        await LoadAsync(ReferenceEquals(sender, Earlier) ? -1 : 1);
+    }
+
+    private async Task LoadAsync(int direction = 0)
     {
         if (disposed || loading)
             return;
 
         loading = true;
         Render();
-        await call.LoadAsync(lifetime.Token);
+        await call.LoadAsync(lifetime.Token, direction);
         loading = false;
         if (!disposed)
         {
@@ -188,8 +197,12 @@ public sealed partial class VoicePanel : UserControl, IDisposable
         StartCall.IsEnabled = !loading && running == null;
         Details.Visibility = Show(call.Active || call.Messages.Count > 0 || opened && !preview);
         CallPicker.Visibility = Show(!call.Active && call.History.Length > 1);
+        TranscriptNavigation.Visibility = Show(!call.Active && (call.CanLoadEarlier || call.CanLoadLater));
+        Earlier.IsEnabled = !loading && call.CanLoadEarlier;
+        Later.IsEnabled = !loading && call.CanLoadLater;
         Heading.Text = call.Active ? (call.Ready ? "Voice call · Live" : "Voice call") :
-            call.History is [{ CallId: not null } saved] ? $"Voice call · {saved.Label}" : "Call history";
+            !call.CanLoadLater && call.History is [{ CallId: not null } saved] ?
+                $"Last voice call · {saved.Label}" : "Call history";
         TextInput.Visibility = Show(typing && CanType);
         Message.IsEnabled = call.CanType;
         Send.IsEnabled = call.CanType && !string.IsNullOrWhiteSpace(Message.Text);

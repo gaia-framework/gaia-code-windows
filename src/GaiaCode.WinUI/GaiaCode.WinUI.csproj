@@ -20,6 +20,7 @@
     <ProjectReference Include="../GaiaCode.Shared/GaiaCode.Shared.csproj" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.1721" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.4.0" />
+    <PackageReference Include="H.NotifyIcon.WinUI" Version="2.4.1" />
     <PackageReference Include="NAudio.WinMM" Version="2.3.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(GaiaSmoke)' == 'true'">

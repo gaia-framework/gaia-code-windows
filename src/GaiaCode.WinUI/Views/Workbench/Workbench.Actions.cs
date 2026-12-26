@@ -186,7 +186,7 @@ public sealed partial class Workbench
         Discard.Visibility = Save.Visibility = Visibility.Collapsed;
     }
 
-    private async void ChooseView(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    private async void ChooseView()
     {
         if (rendering || busy || detail == null) return;
         DisplayPanel();
@@ -194,8 +194,8 @@ public sealed partial class Workbench
         if (View.SelectedItem == AppTab) await DiscoverAppEntriesAsync();
         if (View.SelectedItem == TerminalTab && shell?.Dap == true)
             DebugPanel.ShowSnapshot(shell, $"{pairedEndpoint}\n{shellSession}");
-        if (View.SelectedItem?.Text == "Ask") await GuardedAsync(LoadSideAsync);
-        if (View.SelectedItem?.Text == "Files" && Paths.ItemsSource == null)
+        if (View.SelectedItem == SideTab) await GuardedAsync(LoadSideAsync);
+        if (View.SelectedItem == FilesTab && Paths.ItemsSource == null)
             await LoadFilesAsync();
     }
 

@@ -43,8 +43,13 @@ public sealed partial class WindowsDebugger : Window
             return;
 
         args.Cancel = true;
+        await RequestCloseAsync();
+    }
+
+    internal async Task<bool> RequestCloseAsync()
+    {
         if (closing || busy)
-            return;
+            return false;
 
         closing = true;
         try
@@ -57,6 +62,8 @@ public sealed partial class WindowsDebugger : Window
             confirmedClose = true;
             DispatcherQueue.TryEnqueue(Close);
         }
+
+        return true;
     }
 
     private void FitPanels(object sender, SizeChangedEventArgs args)

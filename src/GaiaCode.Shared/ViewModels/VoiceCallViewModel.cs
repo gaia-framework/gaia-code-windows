@@ -170,6 +170,13 @@ public sealed partial class VoiceCallViewModel(
     private CancellationTokenSource? call;
     private string? pendingText;
     private int historyVersion;
+    private readonly Stack<string?> newerPages = new();
+    private string? cursor;
+    private string? before;
+
+    public bool CanLoadEarlier => before != null;
+
+    public bool CanLoadLater => newerPages.Count != 0;
 
     public ObservableCollection<TranscriptLine> Messages => transcript.Lines;
 
@@ -201,21 +208,34 @@ public sealed partial class VoiceCallViewModel(
     [ObservableProperty]
     public partial bool Sending { get; private set; }
 
-    public async Task LoadAsync(CancellationToken token)
+    public async Task LoadAsync(CancellationToken token, int direction = 0)
     {
-        if (SessionId == null)
+        if (SessionId == null || direction < 0 && !CanLoadEarlier || direction > 0 && !CanLoadLater)
             return;
 
         int version = ++historyVersion;
         try
         {
-            var saved = await api.GetHistoryAsync(SessionId, token);
+            var target = direction < 0 ? before : direction > 0 ? newerPages.Peek() : null;
+            var page = await api.GetHistoryPageAsync(SessionId, target, token);
             if (version != historyVersion || token.IsCancellationRequested || Active)
                 return;
 
+            if (page.Before != null && (page.Before == target || page.Messages.Length == 0))
+                throw new InvalidDataException("The call history did not advance.");
+
+            if (direction < 0)
+                newerPages.Push(cursor);
+            else if (direction > 0)
+                newerPages.Pop();
+            else
+                newerPages.Clear();
+
+            cursor = target;
+            before = page.Before;
             RetryHistory = false;
             transcript.Clear();
-            foreach (var message in saved)
+            foreach (var message in page.Messages)
                 transcript.Add(message);
             History = transcript.SavedCalls();
         }

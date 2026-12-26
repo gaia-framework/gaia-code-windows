@@ -133,7 +133,7 @@ public sealed partial class Workbench
         {
             View.SelectedItem = tab;
             DisplayPanel();
-            await Capture("panel-" + tab.Text.ToLowerInvariant());
+            await Capture("panel-" + ((string)tab.Header).ToLowerInvariant());
             if (tab == FilesTab)
             {
                 Ensure(Save.Visibility == Visibility.Collapsed);
@@ -168,6 +168,8 @@ public sealed partial class Workbench
         await Capture("compact-panel", ElementTheme.Light);
         ResizeClient(360, 620);
         await Capture("narrow-panel", ElementTheme.Light);
+        View.SelectedItem = SideTab;
+        await Task.Delay(200);
         var center = SideTab.TransformToVisual(Frame).TransformPoint(
             new(SideTab.ActualWidth / 2, SideTab.ActualHeight / 2));
         var hit = VisualTreeHelper.FindElementsInHostCoordinates(center, Frame).Contains(SideTab);

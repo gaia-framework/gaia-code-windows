@@ -11,61 +11,43 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private ContextUsage? displayedContext;
+
     private void DisplayContext(ContextUsage? context)
     {
+        if (displayedContext == context)
+            return;
+
+        displayedContext = context;
         ContextMeter.Visibility = Show(context != null);
-        ContextPercent.Text = context?.Label ?? "";
-        ContextRing.Value = context == null ? 0 : (double)Math.Min(100m, context.Percent);
-        AutomationProperties.SetName(ContextMeter, context == null ? "" : $"Context window · {context.Description}");
-        ToolTipService.SetToolTip(ContextMeter, context == null ? null : $"Context · {context.Description}");
+        if (context == null)
+        {
+            ContextFlyout.Hide();
+            ContextRing.Value = 0;
+            ContextPercent.Text = InputBudget.Text = OutputReserve.Text = ContextMeasured.Text = "";
+            AutomationProperties.SetName(ContextMeter, "");
+            return;
+        }
+
+        // Keep the trigger compact while preserving the exact count for screen readers.
+        var snapshot = context.Snapshot;
+        ContextRing.Value = (double)context.Percent;
+        AutomationProperties.SetName(ContextMeter, $"Context window · {context.Description}");
+        ContextPercent.Text = context.Label;
+        InputMeter.Maximum = snapshot.UsableTokens;
+        InputMeter.Value = snapshot.InputTokens;
+        InputBudget.Text = $"{snapshot.InputTokens:N0} of {snapshot.UsableTokens:N0} input tokens used";
+        OutputReserve.Text = $"{snapshot.WindowTokens:N0} total · {snapshot.ReservedOutputTokens:N0} reserved for output";
+        var source = snapshot.Accuracy == "estimated" ? "Estimated" : "Measured";
+        ContextMeasured.Text = $"{source} for the last request at {snapshot.At.ToLocalTime():g}. " +
+            "Includes instructions and tools." +
+            (snapshot.Accuracy == "estimated" ? " The provider’s count may differ." : "");
     }
 
-    private async void InspectContext(object sender, RoutedEventArgs args)
+    private void FitContext(object sender, object args)
     {
-        if (ViewModel.Conversation.Run?.Context is not { } context || !ContextMeter.IsEnabled) return;
-        var snapshot = context.Snapshot;
-        var label = snapshot.Accuracy == "estimated" ? "Estimated" : "Measured";
-        var content = new StackPanel { Spacing = 12 };
-        content.Children.Add(new TextBlock
-        {
-            Text = $"{label} input · Last request at {snapshot.At.ToLocalTime():g}",
-            TextWrapping = TextWrapping.Wrap
-        });
-        content.Children.Add(new TextBlock
-        {
-            Text = $"{context.Label} used · {snapshot.InputTokens:N0} of {snapshot.UsableTokens:N0} input tokens",
-            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
-            TextWrapping = TextWrapping.Wrap
-        });
-        content.Children.Add(new ProgressBar
-        {
-            Minimum = 0,
-            Maximum = snapshot.UsableTokens,
-            Value = snapshot.InputTokens
-        });
-        content.Children.Add(new TextBlock
-        {
-            Text = $"{snapshot.WindowTokens:N0} total · {snapshot.ReservedOutputTokens:N0} reserved for output",
-            TextWrapping = TextWrapping.Wrap
-        });
-        content.Children.Add(new TextBlock
-        {
-            Text = "Includes instructions, tools and context from this request. " +
-                "The percentage uses the input budget after reserving output." +
-                (snapshot.Accuracy == "estimated" ? " The provider’s count may differ." : ""),
-            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            TextWrapping = TextWrapping.Wrap
-        });
-        var dialog = new ContentDialog
-        {
-            XamlRoot = Frame.XamlRoot,
-            Title = "Context window",
-            Content = new ScrollViewer { Content = content, MaxHeight = 360 },
-            CloseButtonText = "Close"
-        };
-        ContextMeter.IsEnabled = false;
-        try { await dialog.ShowAsync(); }
-        finally { ContextMeter.IsEnabled = true; }
+        ContextSheet.Width = Math.Clamp(Frame.ActualWidth - 48, 180, 320);
+        ContextViewport.MaxHeight = Math.Clamp(Frame.ActualHeight - 90, 120, 360);
     }
 
     private void ConnectRun(object sender, RoutedEventArgs args)
@@ -81,8 +63,9 @@ public sealed partial class Workbench
         view.Open = OpenActivityFile;
     }
 
-    private bool ContainsTool(CodeRunEntry entry) => detail?.History?.Any(turn =>
-        turn?.Activity?.Entries?.Contains(entry) == true) == true;
+    private bool ContainsTool(CodeRunEntry entry) =>
+        detail?.History?.LastOrDefault()?.Activity?.Entries?.Contains(entry) == true ||
+        turns.Rows.Any(turn => turn.Turn.Activity?.Entries?.Contains(entry) == true);
 
     private async Task<CodeRunDetail> ReadCaptureAsync(CodeRunEntry entry, CancellationToken token)
     {

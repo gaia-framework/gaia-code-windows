@@ -49,6 +49,9 @@ public sealed partial class Workbench : Window
     public Workbench()
     {
         InitializeComponent();
+        History.ItemsSource = turns.Rows;
+        View.Changed += ChooseView;
+        View.LastClosed += () => ClosePane(View, new RoutedEventArgs());
         TrackPairingActivity();
         Divider.Adjust += ResizeSplit;
         Divider.Reset += ResetSplit;
@@ -73,6 +76,10 @@ public sealed partial class Workbench : Window
         Closed += (_, _) =>
         {
             closed = true;
+            CancelPage();
+            Activated -= OnWindowActivated;
+            AppWindow.Changed -= PresenterChanged;
+            RemoveTray();
             StopSpeech();
             discovery?.Cancel();
             timer.Stop();
@@ -190,16 +197,45 @@ public sealed partial class Workbench : Window
 
     private async void BeforeClose(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        if (closing || connection == null && resume == null && !busy) return;
-        args.Cancel = true;
-        if (busy) return;
-        await GuardedAsync(async () =>
+        if (closing)
+            return;
+
+        if (ShouldHide(false))
         {
-            if (!await MayCloseWithDraftAsync()) return;
+            args.Cancel = true;
+            HideInTray();
+            return;
+        }
+
+        if (connection == null && resume == null && !busy)
+            return;
+
+        args.Cancel = true;
+        if (!busy)
+            await FinishCloseAsync();
+    }
+
+    private Task FinishCloseAsync()
+    {
+        return GuardedAsync(async () =>
+        {
+            if (!await MayCloseWithDraftAsync())
+                return;
+
+            if (quitting && desktopDebugger != null && !await desktopDebugger.RequestCloseAsync())
+            {
+                Warn("Finish the current debugger action before quitting GAIA Code.");
+                return;
+            }
 
             resume = null;
-            await DisconnectAsync(preserveDrafts: true);
+            if (connection != null)
+                await DisconnectAsync(preserveDrafts: true);
+
             closing = true;
+            if (quitting)
+                offline?.Close();
+
             Close();
         });
     }
@@ -653,6 +689,8 @@ public sealed partial class Workbench : Window
         PermissionFlyout.Hide();
         mergeDraft = null;
         opened = null;
+        CancelPage();
+        turns.Clear();
         ViewModel.ClearSelection();
         RenderAgentQuestion();
         RenderApproval();
@@ -668,7 +706,8 @@ public sealed partial class Workbench : Window
         SideTranscript.Text = Question.Text = "";
         expanded = false;
         paneOpen = true;
-        View.SelectedItem = View.Items[0];
+        requestedPane = false;
+        View.Reset();
         Scope.SelectedIndex = 0;
     }
 
@@ -678,9 +717,13 @@ public sealed partial class Workbench : Window
             StopSpeech();
         var followLatest = detail?.Id != snapshot.Id ||
             Conversation.ScrollableHeight - Conversation.VerticalOffset <= 12;
-        var previousTurns = ViewModel.Conversation.History.Length;
+        bool switched = detail?.Id != snapshot.Id;
+        if (switched)
+            CancelPage();
+        var previousTurns = turns.Total;
         var changed = detail == null || snapshot.Id != detail.Id || detail.Version != snapshot.Version;
         ViewModel.Accept(snapshot);
+        turns.Accept(snapshot.Id, ViewModel.Conversation, followLatest);
         if (Archived.IsChecked == true && !navigator.IsArchived(snapshot))
             Archived.IsChecked = false;
         if (changed)
@@ -690,9 +733,9 @@ public sealed partial class Workbench : Window
 
         FilterSessions();
         Render();
-        if (followLatest && callPanel?.Active == true)
+        if (followLatest && !turns.HasLater && callPanel?.Active == true)
             DispatcherQueue.TryEnqueue(ScrollToVoice);
-        else if (followLatest && ViewModel.Conversation.History.Length > previousTurns)
+        else if (followLatest && !turns.HasLater && (turns.Total > previousTurns || switched) && turns.Total > 1)
         {
             DispatcherQueue.TryEnqueue(() =>
             {
@@ -713,7 +756,6 @@ public sealed partial class Workbench : Window
         PermissionText.Visibility = Show(args.NewSize.Width >= 510);
     }
 
-
     private (string, long)? priorReview;
 
     private void Render()
@@ -729,7 +771,7 @@ public sealed partial class Workbench : Window
         RenderAgentQuestion();
         RenderApproval();
         ToolTipService.SetToolTip(SessionActions, live == null ? ThreadTitle.Text : $"{live.Title}\n{conversation.Context}");
-        History.Visibility = Show(conversation.History.Length > 0);
+        UpdateHistory();
         CurrentReplies.Visibility = Show(conversation.Clarifications.Length > 0);
         TurnSummary.Visibility = Show(conversation.TurnSummary.Length > 0);
         Summary.Visibility = Show(!string.IsNullOrWhiteSpace(conversation.Summary) &&
@@ -753,11 +795,12 @@ public sealed partial class Workbench : Window
         WorktreeActions.Visibility = Worktree.Visibility = Show(HasLocalWorktree);
         UpdatePermissions();
         RenderEvidence(live);
-        ConversationBody.Visibility = ReviewDetails.Visibility = Show(live != null);
+        ConversationBody.Visibility = Show(live != null);
         Conversation.Visibility = Show(live != null || callPanel != null);
         SideTab.Visibility = Show(live != null && access?.SideChat == true);
         RefreshPinButtons();
         Create.Visibility = Show(create);
+        SessionsTitle.Visibility = Show(!create);
         RoutinesButton.Visibility = Show(access?.CanRunRoutines == true);
         LinkedButton.Visibility = Show(access is { Available: true, Projects: true, CanReview: true });
         HostedChecks.Visibility = Show(access?.CanInspectCi(live) == true);
@@ -774,10 +817,8 @@ public sealed partial class Workbench : Window
         var showTerminal = CanUseTerminal || SupportsShell;
         TerminalTab.Visibility = Show(showTerminal);
         AppTab.Visibility = Show(SupportsShell);
-        TerminalTab.Text = LocalDebugger ? "Debugger" : "Terminal";
-        if ((!interactive && View.SelectedItem == FilesTab) || (!showTerminal && View.SelectedItem == TerminalTab) ||
-            (!SupportsShell && View.SelectedItem == AppTab))
-            View.SelectedItem = View.Items[0];
+        TerminalTab.Header = LocalDebugger ? "Debugger" : "Terminal";
+        View.RefreshTools();
         if (live == null || live.Review == null || priorReview != (live.Id, live.Version) ||
             rangeOffered != OffersRange)
         {
@@ -811,13 +852,12 @@ public sealed partial class Workbench : Window
 
     private void DisplayPanel()
     {
-        var active = View.SelectedItem?.Text;
-        Review.Visibility = Show(active == "Review");
-        Checks.Visibility = Show(active == "Checks");
-        Editor.Visibility = Show(active == "Files");
+        Review.Visibility = Show(View.SelectedItem == View.Items[0]);
+        Checks.Visibility = Show(View.SelectedItem == ChecksTab);
+        Editor.Visibility = Show(View.SelectedItem == FilesTab);
         Terminal.Visibility = Show(View.SelectedItem == TerminalTab);
         LiveApp.Visibility = Show(View.SelectedItem == AppTab);
-        SidePane.Visibility = Show(active == "Ask");
+        SidePane.Visibility = Show(View.SelectedItem == SideTab);
         UpdateTerminal();
         Composer.Visibility = Show(Queued.Visibility == Visibility.Visible || HasSavedPermissions || access?.CanCreate == true &&
             (detail == null ? access.Targets?.Length > 0 : detail.CanContinue || detail.CanQueue || detail.CanStop));

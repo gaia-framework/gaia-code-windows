@@ -72,7 +72,7 @@ When the server reports activity, the latest progress appears under **Working fo
 
 Select an edit or command with a chevron to load its captured diff or output. The inline patch shows that individual edit, even when later changes touched the same file. A separate open-file button opens the current version on interactive targets. Copy controls for commands and output exclude the text from clipboard history and roaming. Closing a detail discards the capture.
 
-Open the **…** menu on any run and choose **Inspect run details** to see the run ID, status, local timestamps, model and token counts when available. Input and output totals belong to the run. The small percentage next to the composer shows the last request’s input divided by the usable context window after reserving output. **≈** marks a server estimate. Hover or select the percentage to see the counts, reserve and time of the snapshot. The meter disappears when the latest turn has no snapshot. Earlier runs keep their own details and completed compaction markers.
+Open the **…** menu on any run and choose **Inspect run details** to see the run ID, status, local timestamps, model and token counts when available. Input and output totals belong to the run. Select the small ring in the composer to open **Context window**. It shows the percentage of input capacity used on the last request, the token counts, the output reserve and the time of the snapshot. **≈** marks a server estimate. The ring uses input capacity after reserving output. Screen readers can access the complete reading without opening the panel. The meter disappears when the latest turn has no snapshot. Earlier runs keep their own details and completed compaction markers.
 
 Use the clock button to queue one follow-up while work continues. The queued message and model appear in place of the editor until the queue is available again. The square button stops the current task. **Ctrl+Enter** submits from the focused editor.
 
@@ -89,22 +89,48 @@ Select the session name in the conversation header or right-click a session in t
 The bottom of the session sidebar identifies the connected server. Hover over
 the address to see the full host and port. Select it to open workspace tools.
 Disconnect is a separate action. The conversation shows an abbreviated
-generated branch name. Hover over its context line for the complete branch.
+generated branch name. Hover over the session title for the complete branch.
+In narrow conversations, select the title to pin or move the session.
+
+Select **+** in the workspace pane to open Changes, Files, Checks, Terminal,
+Side chat or App. Available tools depend on your server and the current
+session. Selecting an open tool switches to its tab. Close one tab with its
+**×** or close the last tab to hide the pane. Closing a tab leaves file
+drafts intact. Use **End shell** to end a running terminal.
+
+For long conversations, scroll toward the edge to load adjacent turns.
+Use the arrows beside the turn range for the first or latest turn. Select the
+range to jump to a turn by number. New work can continue while you read an
+earlier page. In **Call history**, choose a saved call and use **Earlier**
+and **Newer** to browse older and newer sections of the transcript.
 
 Drag the divider to resize the conversation and review. With keyboard focus
 on the divider, use the left and right arrow keys. Double-click or press Home
 to restore the default split. A compact window displays one pane at a time.
 
-Use **Review → Diff options** for side-by-side or unified changes, word
+Use **Changes → Diff options** for side-by-side or unified changes, word
 wrap, highlighting and filters. Filters affect presentation only. The totals
 still include every reported change. Clear filters before staging a file or
 hunk. Large generated lines omit token highlighting to keep review responsive.
 
-In **Review**, choose the file list to jump to a changed file. With several
+In **Changes**, choose the file list to jump to a changed file. With several
 files, filter the list by path. Selecting a folded file opens it. The file
 header's comment button offers the whole file and numbered lines on the new
 side of an eligible current review. Historical comparisons are read-only.
 A new review invalidates an open comment target.
+
+### System tray
+
+Left-click the GAIA Code tray icon to bring the window back. Right-click it
+to open, hide or quit GAIA Code. Windows may put the icon under **Show hidden
+icons**. Hiding ends calls and stops playback. It keeps the workspace open
+and does not change your session's sign-in requirements.
+
+**Settings → System tray on this PC** defaults to **Show icon only**. The
+window minimizes and closes normally until you choose to send it to the tray
+on minimize, close or both. Choose **Off** to remove the icon. To exit even
+with close-to-tray enabled, choose **Quit GAIA Code** from the tray menu.
+This preference applies to the current Windows account on this PC.
 
 ## Local Agent repositories
 
@@ -256,7 +282,7 @@ $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
 dotnet run --project $app --no-build
 ```
 
-The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.29` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
+The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.30` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
 
 With a Debug build compiled using `-p:GaiaSmoke=true`, set `GAIA_SMOKE_VOICE=1` to exercise the speech UI against a private loopback fixture. It uses synthetic PCM input and silent WAV clips. No microphone, real account or provider is used. It checks multipart reading and cancellation, account settings, typed input, interruption, clip replay, task creation, reconnect, draft retention and teardown. The executable writes `voice-*.png`, `voice-memory.csv` and `smoke.txt` beside the build. The memory file samples repeated calls to help identify regressions.
 

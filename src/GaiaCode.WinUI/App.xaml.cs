@@ -26,7 +26,8 @@ public partial class App : Application
         window = review;
         _ = VerifyAsync(review);
 #else
-        window = new Workbench();
+        var workbench = new Workbench();
+        window = workbench;
         if (Environment.GetCommandLineArgs() is [_, "--package-test", var version])
         {
             // Exercise the XAML trees without UI activation, stored data or network access.
@@ -41,6 +42,7 @@ public partial class App : Application
             return;
         }
         window.Activate();
+        workbench.StartTray();
 #endif
     }
 }

@@ -8,7 +8,7 @@ public sealed record SavedRevision(string Value, string Caption)
     {
         string label = value == session.Review?.Revision ? "Review" : value == session.Review?.Base ? "Base" :
             value == session.CommitSha ? "Commit" : $"Checkpoint {Array.IndexOf(session.Checkpoints ?? [], value) + 1}";
-        return new SavedRevision(value, $"{label} · {value[..Math.Min(10, value.Length)]}");
+        return new SavedRevision(value, $"{label} · {value[..Math.Min(8, value.Length)]}");
     }).ToArray();
 }
 

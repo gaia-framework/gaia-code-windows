@@ -78,13 +78,21 @@ public sealed class ConversationViewModel
 
     public ConversationViewModel(CodeSession? session, ConversationViewModel? prior = null)
     {
-        var turns = (session?.History ?? []).OfType<CodeTurn>().ToArray();
+        var source = session?.History ?? [];
+        var offset = Math.Max(0, source.Length - ConversationWindow.PageSize);
+        var turns = source.AsSpan(offset).ToArray();
+        var start = checked((session?.HistoryStart ?? 0) + offset);
+        Total = session?.HistoryTotal ?? checked(start + turns.Length);
+        if (start < 0 || Total < start || Total - start != turns.Length ||
+            turns.Any(turn => turn == null))
+            throw new InvalidDataException("Unexpected session history range.");
+
         // A new update on the active run should not recreate all the earlier controls
         // or close a disclosure the user is reading in an older message.
-        History = prior != null && prior.History.Length == turns.Length - 1 &&
+        History = prior != null && prior.Total == Total && prior.History.Length == turns.Length - 1 &&
             !prior.History.Where((item, index) => !item.Matches(turns[index])).Any()
                 ? prior.History
-                : turns.SkipLast(1).Select((turn, index) => new ConversationTurn(turn, index)).ToArray();
+                : turns.SkipLast(1).Select((turn, index) => new ConversationTurn(turn, start + index)).ToArray();
         Run = RunActivityViewModel.FromTurn(turns.LastOrDefault(), prior?.Run);
         Title = turns.LastOrDefault()?.Prompt ?? session?.Title ?? "";
         Clarifications = turns.LastOrDefault()?.Clarifications ?? [];
@@ -113,6 +121,7 @@ public sealed class ConversationViewModel
             .Select(comment => $"{comment.Path} {comment.Line}\n{comment.Body}".Trim()));
     }
 
+    public int Total { get; }
     public ConversationTurn[] History { get; }
     public RunActivityViewModel? Run { get; }
     public CodeClarification[] Clarifications { get; }

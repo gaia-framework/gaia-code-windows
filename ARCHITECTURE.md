@@ -14,6 +14,29 @@ Open [GaiaCode.sln](src/GaiaCode.sln) with the .NET 10 and WinUI 3 toolchain. Th
 | Contract, state and migration tests | [Unit tests](src/GaiaCode.Tests) |
 | Native startup and view tests | [Smoke sources](Tests/GaiaCode.Smoke) |
 
+## Conversation and workspace lifetime
+
+`ConversationWindow` keeps the active turn separate from up to three pages of
+earlier turns. Session responses carry a tail with an absolute offset and total.
+`Workbench.History` requests adjacent 40-turn pages or seeks directly to an
+absolute turn. Older servers supply their complete history, which is sliced
+before building row models. A virtualizing WinUI `ItemsRepeater` anchors the
+visible messages while rows enter and leave the window. Reads are cancelled
+on session changes. Reply playback always uses the absolute turn index.
+
+`WorkspaceTabs` owns one header per available tool. Adding a tab selects an
+existing instance when possible. Closing a tab does not own the lifetime of
+the underlying terminal, editor or previews. Capabilities are rechecked when
+the workbench renders. Saved call history is grouped behind a single expander.
+The server's previous-page cursor loads up to 80 messages. Forward navigation
+keeps cursors instead of retaining every transcript.
+
+`Workbench.Tray` creates the native tray host only after the window is ready.
+Normal close behavior is the default. Hiding requires a live icon and ends
+speech immediately. Explicit quit follows the regular draft and connection
+cleanup path, disposes an open debugger and removes the icon. The tray choice
+is stored separately from account-specific audio preferences.
+
 ## Speech and calls
 
 `ReplyText` renders assistant paragraphs, inline emphasis, inline code and fenced code as selectable WinUI text using the existing Markdig parser. Large or complex replies fall back to selectable source. Links, images and HTML stay inert. This view never creates a WebView or supplies its formatted text to the server. Copy uses the original answer and read aloud identifies the original saved turn.

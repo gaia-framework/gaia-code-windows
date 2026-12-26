@@ -26,19 +26,28 @@ public sealed partial class Workbench
         string? QuestionId, string Answer);
     private Resume? resume;
 
+    private void OnWindowActivated(object sender, WindowActivatedEventArgs args) =>
+        SetForeground(args.WindowActivationState != WindowActivationState.Deactivated);
+
+    private void SetForeground(bool active)
+    {
+        foreground = active;
+        if (!foreground)
+        {
+            PauseSpeech();
+            return;
+        }
+
+        if (connection != null)
+        {
+            pairing.RecordInput(DateTimeOffset.UtcNow);
+            Poll(this, EventArgs.Empty);
+        }
+    }
+
     private void TrackPairingActivity()
     {
-        Activated += (_, args) =>
-        {
-            foreground = args.WindowActivationState != WindowActivationState.Deactivated;
-            if (!foreground)
-                PauseSpeech();
-            if (foreground && connection != null)
-            {
-                pairing.RecordInput(DateTimeOffset.UtcNow);
-                Poll(this, EventArgs.Empty);
-            }
-        };
+        Activated += OnWindowActivated;
         var pointer = new PointerEventHandler((_, _) => pairing.RecordInput(DateTimeOffset.UtcNow));
         Frame.AddHandler(UIElement.PointerPressedEvent, pointer, true);
         Frame.AddHandler(UIElement.PointerWheelChangedEvent, pointer, true);

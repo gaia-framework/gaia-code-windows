@@ -9,9 +9,16 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private TabViewItem ChecksTab => View.Items[1];
+    private TabViewItem FilesTab => View.Items[2];
+    private TabViewItem AppTab => View.Items[3];
+    private TabViewItem TerminalTab => View.Items[4];
+    private TabViewItem SideTab => View.Items[5];
+
     private ReviewModel review => ViewModel.Review;
     private bool paneOpen = true;
     private bool expanded;
+    private bool requestedPane;
     private bool folded;
     private bool rangeOffered;
     private bool sidePending;
@@ -54,7 +61,7 @@ public sealed partial class Workbench
         // A fresh running turn has no diff or files yet. Side chat can still be opened on demand.
         bool visible = WorkspaceAvailable && paneOpen && (WaitingForReview
             ? View.SelectedItem == SideTab
-            : detail?.InProgress != true || CanvasGrid.ActualWidth >= 950);
+            : requestedPane || detail?.InProgress != true || CanvasGrid.ActualWidth >= 950);
         bool twoColumns = visible && !expanded && CanvasGrid.ActualWidth >= 950;
         OpenSessions.Visibility = Show(!Workspace.IsPaneOpen);
         PaneSessions.Visibility = Show(!Workspace.IsPaneOpen && !twoColumns);
@@ -62,6 +69,7 @@ public sealed partial class Workbench
         if (CallStrip != null)
             Grid.SetColumn(CallStrip, visible && !twoColumns ? 1 : 0);
         Body.Visibility = Show(visible);
+        ResumeTools.Visibility = Show(WorkspaceAvailable && !visible);
         if (Divider != null) Divider.Visibility = Show(twoColumns);
         CanvasGrid.ColumnDefinitions[0].Width = twoColumns
             ? new GridLength(Math.Clamp(CanvasGrid.ActualWidth * split, 390, CanvasGrid.ActualWidth - 470))
@@ -80,13 +88,22 @@ public sealed partial class Workbench
         FilePanel.DisplayMode = Body.ActualWidth >= 820 ? SplitViewDisplayMode.Inline : SplitViewDisplayMode.Overlay;
     }
 
+    private void ReopenTools(object sender, RoutedEventArgs args)
+    {
+        if (WaitingForReview && access?.SideChat == true)
+            View.SelectedItem = SideTab;
+
+        requestedPane = true;
+        paneOpen = true;
+        LayoutPanes();
+        DisplayPanel();
+    }
+
     private void OpenPane(object sender, RoutedEventArgs args)
     {
         if (dirty || busy) return;
         View.SelectedItem = WaitingForReview && access?.SideChat == true ? SideTab : View.Items[0];
-        paneOpen = true;
-        LayoutPanes();
-        UpdateTerminal();
+        ReopenTools(sender, args);
     }
 
     private void OpenCheckOutput(object sender, RoutedEventArgs args)
@@ -133,6 +150,7 @@ public sealed partial class Workbench
 
     private void ClosePane(object sender, RoutedEventArgs args)
     {
+        requestedPane = false;
         paneOpen = false;
         expanded = false;
         LayoutPanes();
@@ -158,6 +176,21 @@ public sealed partial class Workbench
         if (FilePanel.DisplayMode == SplitViewDisplayMode.Overlay)
             FilePanel.IsPaneOpen = false;
         Paths.SelectedItem = path;
+    }
+
+    private void FitReviewControls(object sender, SizeChangedEventArgs args)
+    {
+        // Keep both revision selectors readable beside the full change count on narrow panes.
+        bool compact = args.NewSize.Width < 430;
+        Grid.SetRow(Changes, compact ? 1 : 0);
+        Grid.SetColumn(Changes, compact ? 0 : 1);
+        Grid.SetColumnSpan(Changes, compact ? 5 : 1);
+        Changes.Margin = compact ? new Thickness(0, 4, 0, 0) : new Thickness();
+
+        Grid.SetRow(CompareRange, compact ? 1 : 0);
+        Grid.SetColumn(CompareRange, compact ? 0 : 2);
+        Grid.SetColumnSpan(CompareRange, compact ? 3 : 1);
+        CompareRange.Margin = compact ? new Thickness(0, 8, 0, 0) : new Thickness(8, 0, 0, 0);
     }
 
     private void ResetReview(CodeSession? live)

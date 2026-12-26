@@ -122,6 +122,9 @@ public sealed partial class Workbench
         private object Respond(string route, JsonElement payload)
         {
             var endpoint = route.Split('?')[0].Split('/')[^1];
+            if (Scale && endpoint == "history")
+                return HistoryResponse(route);
+
             if (WithVoice && (route.StartsWith("/api/v1/code/voice/", StringComparison.Ordinal) ||
                 route.StartsWith("/api/v1/code/speech", StringComparison.Ordinal)))
                 return SpeechReply(endpoint, payload);
@@ -317,6 +320,16 @@ public sealed partial class Workbench
         });
         Ensure(review.Scope == "range" && review.Revision == detail!.Review!.Revision);
         await CaptureAsync("workspace-range", ElementTheme.Light);
+        Ensure(Grid.GetRow(Changes) == 0 && Grid.GetRow(CompareRange) == 0);
+        var rangeSize = AppWindow.ClientSize;
+        var rangeScale = Frame.XamlRoot.RasterizationScale;
+        AppWindow.ResizeClient(new((int)(375 * rangeScale), (int)(650 * rangeScale)));
+        await CaptureAsync("workspace-range-narrow", ElementTheme.Dark);
+        Ensure(Grid.GetRow(Changes) == 1 && Grid.GetRow(CompareRange) == 1);
+        Ensure(RangeFrom.ActualWidth >= 150 && RangeTo.ActualWidth >= 150);
+        Ensure(CompareRange.ActualWidth > 300 && Patch.ActualHeight > 100);
+        AppWindow.ResizeClient(rangeSize);
+        await Task.Delay(200);
 
         await GuardedAsync(async () =>
         {

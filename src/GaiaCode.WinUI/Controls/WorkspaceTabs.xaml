@@ -1,0 +1,8 @@
+<UserControl x:Class="GaiaCode.Controls.WorkspaceTabs"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <TabView x:Name="Strip" CanReorderTabs="True" CanDragTabs="True"
+             TabWidthMode="SizeToContent" VerticalAlignment="Center"
+             SelectionChanged="Choose" TabCloseRequested="Remove" AddTabButtonClick="ShowMenu"
+             AutomationProperties.Name="Workspace tabs"/>
+</UserControl>

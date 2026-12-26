@@ -359,6 +359,9 @@ public sealed partial class Workbench
         Ensure(options.Length == 5 && options.All(button => button.ActualWidth <= AnswerOptions.ActualWidth));
         InvokeButton(options[^1]);
         await CaptureAsync("question-short", ElementTheme.Dark);
+        Ensure(SessionChevron.Visibility == Visibility.Visible && Pin.Visibility == Visibility.Collapsed &&
+            Move.Visibility == Visibility.Collapsed && SessionActions.IsHitTestVisible);
+        Ensure(BuildSessionMenu(detail!).Items.Count == 3);
         Ensure(AgentAnswer.Text == "Include landscape orientation");
         InvokeButton(RevealComposer);
         await Task.Delay(250);

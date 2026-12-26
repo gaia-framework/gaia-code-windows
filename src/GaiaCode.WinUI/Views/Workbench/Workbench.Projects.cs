@@ -58,13 +58,25 @@ public sealed partial class Workbench
         FilterSessions();
     }
 
+    private void FitSessionHeader(object sender, SizeChangedEventArgs args)
+    {
+        // Both actions remain in the title menu when the shortcuts would crowd the name.
+        if (Pin != null && Move != null)
+            ShowSessionShortcuts(args.NewSize.Width);
+    }
+
+    private void ShowSessionShortcuts(double width)
+    {
+        Pin.Visibility = Move.Visibility = Show(width >= 480 && navigator.Projects != null && detail != null);
+    }
+
     private void RefreshPinButtons()
     {
         var hasMenu = detail != null && (navigator.Projects != null || access?.RenameSessions == true);
         SessionActions.IsTabStop = SessionActions.IsHitTestVisible = hasMenu;
         SessionChevron.Visibility = Show(hasMenu);
         AutomationProperties.SetName(SessionActions, hasMenu ? $"{ThreadTitle.Text}, session options" : ThreadTitle.Text);
-        Pin.Visibility = Move.Visibility = Show(navigator.Projects != null && detail != null);
+        ShowSessionShortcuts(SessionHeader.ActualWidth);
         Archive.Visibility = Show(access?.Archive == true && navigator.Projects != null && detail is { InProgress: false });
         Archive.Content = detail != null && navigator.IsArchived(detail) ? "Restore" : "Archive";
         var pinned = navigator.Find(detail?.Id)?.Pinned == true;

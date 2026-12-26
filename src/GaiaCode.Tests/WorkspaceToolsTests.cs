@@ -39,6 +39,18 @@ public sealed class WorkspaceToolsTests
         Assert.StartsWith("Review", choices[^1].Caption);
     }
 
+    [Fact]
+    public void ShortLabelsKeepFullRevisionIdentifiersForComparison()
+    {
+        const string revision = "1234567890abcdef1234567890abcdef12345678";
+        var session = new CodeSession("task", "Title", "repo", "branch", "host", "model", "review", 7,
+            DateTimeOffset.UnixEpoch, Review: new(revision, "", false, []));
+
+        var saved = Assert.Single(SavedRevision.For(session));
+        Assert.Equal("Review · 12345678", saved.Caption);
+        Assert.Equal(revision, saved.Value);
+    }
+
     [Theory]
     [InlineData("src/start.mjs", "node", true)]
     [InlineData("app.py", "python", true)]

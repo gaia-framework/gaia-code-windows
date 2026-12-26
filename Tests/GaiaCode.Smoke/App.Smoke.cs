@@ -17,7 +17,24 @@ public partial class App
             }
 
             await target.VerifyReviewAsync();
-            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_GALLERY") == "1")
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_SCALE") == "1")
+            {
+                var workspace = new Workbench();
+                try
+                {
+                    await workspace.VerifyScaleAsync();
+                    File.WriteAllText(path, Environment.GetEnvironmentVariable("GAIA_SMOKE_PIPE") != null
+                        ? "PASS WinUI real backend 100,000 turn history and 100,000 voice messages"
+                        : "PASS WinUI 100,000 turn history, virtualized pages, absolute responses, " +
+                        "workspace tabs, late calls, tray minimize, restore, controlled close and quit");
+                }
+                finally
+                {
+                    if (!workspace.ScaleClosed)
+                        workspace.Close();
+                }
+            }
+            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_GALLERY") == "1")
             {
                 var entry = new Workbench();
                 try

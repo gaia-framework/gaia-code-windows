@@ -400,6 +400,9 @@ public sealed partial class Workbench
         preferences = new SpeechPreferenceStore(temp);
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1420, 920));
         AppWindow.Show(false);
+        // This offscreen fixture uses synthetic audio. Exercise deactivation explicitly below
+        // so desktop focus changes cannot interrupt an unrelated scripted utterance.
+        Activated -= OnWindowActivated;
         SilentCallDevice? microphone = null;
         voiceDevice = () => microphone = new SilentCallDevice();
         bool copied = false;
@@ -631,7 +634,7 @@ public sealed partial class Workbench
             InvokeButton(MuteCall);
             Ensure(microphone is { Recording: true });
             await RenderProofAsync("voice-mic-only", Frame);
-            PauseSpeech();
+            SetForeground(false);
             await AwaitVoiceAsync(() => !panel.Active && fixture.CallsEnded == 15, "Deactivate");
             Ensure(microphone is { Recording: false, Disposed: true });
 

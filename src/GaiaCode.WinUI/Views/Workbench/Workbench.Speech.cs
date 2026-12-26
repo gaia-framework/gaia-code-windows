@@ -81,8 +81,9 @@ public sealed partial class Workbench
 
             var edit = new SpeechSettings(catalog, speech.Selected);
             var panel = new SpeechSettingsPanel(pairedEndpoint, catalog, edit, string.IsNullOrEmpty(speechScope)
-                ? "These settings last until you disconnect."
-                : "Settings apply to this account on this PC.", access?.CanChooseModel(null) == true ? access.ModelChoices : []);
+                ? "The tray choice stays on this PC. Other settings last until you disconnect."
+                : "The tray choice applies across GAIA accounts on this PC. Other settings are specific to this account.", access?.CanChooseModel(null) == true ? access.ModelChoices : []);
+            panel.TrayBehavior = trayBehavior;
             settingsDialog = new ContentDialog
             {
                 Title = "Settings",
@@ -99,6 +100,14 @@ public sealed partial class Workbench
             StopSpeech();
             if (detail == null && speech.CodingModel != edit.CodingModel)
                 applyNewTaskDefault = true;
+            var behavior = panel.TrayBehavior;
+            if (trayBehavior != behavior)
+            {
+                ConfigureTray(behavior);
+                if (!trayStore.Save(behavior))
+                    Warn("The system tray preference applies until you restart GAIA Code.");
+            }
+
             speech = edit;
             Frame.RequestedTheme = (ElementTheme)speech.Theme;
             if (!string.IsNullOrWhiteSpace(speechScope) && !preferences.Save(pairedEndpoint, speechScope, speech.Selected))
@@ -110,6 +119,12 @@ public sealed partial class Workbench
             SettingsButton.IsEnabled = true;
             settingsDialog = null;
         }
+    }
+
+    private void RebindAnswer(FrameworkElement sender, DataContextChangedEventArgs args)
+    {
+        if (sender is ReplyActions bar && actionBars.Contains(bar))
+            BindAnswer(bar);
     }
 
     private void ConnectAnswer(object sender, RoutedEventArgs args)
@@ -136,7 +151,7 @@ public sealed partial class Workbench
             string? answer = detail?.History?.LastOrDefault()?.Summary;
             var active = current.TurnSummary.Length > 0 ? TurnActions : SummaryActions;
             if (bar == active)
-                bar.Attach(CurrentRun, current.History.Length, answer ?? "", playback, speech.Read.Available && callPanel?.Active != true, Speak, CopyAnswer);
+                bar.Attach(CurrentRun, turns.LatestIndex, answer ?? "", playback, speech.Read.Available && callPanel?.Active != true, Speak, CopyAnswer);
             else
             {
                 if (ReferenceEquals(playback.Owner, bar))
@@ -183,8 +198,10 @@ public sealed partial class Workbench
             return;
         }
 
-        if (callPanel?.Active == true || connection is not { } peer || detail is not { History: { } turns } session || speech.Read.Choice is not { } choice ||
-            bar.Index < 0 || bar.Index >= turns.Length || turns[bar.Index].Summary != bar.Answer)
+        if (callPanel?.Active == true || connection is not { } peer || detail is not { } session ||
+            speech.Read.Choice is not { } choice || bar.Index < 0 ||
+            !(bar.Index == turns.LatestIndex && session.History?.LastOrDefault()?.Summary == bar.Answer ||
+              turns.HasAnswer(bar.Index, bar.Answer)))
             return;
 
         int index = bar.Index;
@@ -342,6 +359,8 @@ public sealed partial class Workbench
 
     private void FocusVoice(bool type = false)
     {
+        if (turns.HasLater)
+            ReturnToLatest();
         if (CanvasGrid.ActualWidth < 950)
         {
             paneOpen = false;
@@ -354,7 +373,7 @@ public sealed partial class Workbench
 
     private void ScrollToVoice()
     {
-        if (closed || callPanel == null)
+        if (closed || callPanel == null || turns.HasLater)
             return;
 
         Conversation.UpdateLayout();

@@ -276,7 +276,7 @@ public sealed partial class Workbench
     {
         if (uncertain) return ShellState.Text;
         if (requiresRefresh || stale) return "Refresh this session before running the app.";
-        if (model.Active && !model.Open) return $"A debugger is active. Stop it in {TerminalTab.Text} before running an app.";
+        if (model.Active && !model.Open) return $"A debugger is active. Stop it in {TerminalTab.Header} before running an app.";
         if (!model.Open && sending) return "Starting the isolated browser…";
         if (shell == null) return "Run saved HTML with JavaScript in an isolated copy. No external network.";
         if (!model.Available) return "This host has no browser adapter. Static previews are available in Files.";
@@ -285,16 +285,16 @@ public sealed partial class Workbench
         if (model.Open)
         {
             if (StartingApp) return $"{stamp} · Starting the isolated browser…";
-            if (!model.Running) return $"{stamp} · {shell.Debug!.State}. Use {TerminalTab.Text} for debugger controls.";
+            if (!model.Running) return $"{stamp} · {shell.Debug!.State}. Use {TerminalTab.Header} for debugger controls.";
             return model.Input
                 ? $"{stamp} · Click or scroll the page. Use test data only."
                 : $"{stamp} · This host supports clicking and capture only.";
         }
 
         if (shell.Debug is { Runtime: "browser", State: "error" })
-            return $"App launch failed. Check the entry file and {TerminalTab.Text} output.";
+            return $"App launch failed. Check the entry file and {TerminalTab.Header} output.";
 
-        return $"{stamp} · Reuses this shell copy. End it in {TerminalTab.Text} to load newer edits.";
+        return $"{stamp} · Reuses this shell copy. End it in {TerminalTab.Header} to load newer edits.";
     }
 
     private async void RenderAppFrame(string? jpeg)
