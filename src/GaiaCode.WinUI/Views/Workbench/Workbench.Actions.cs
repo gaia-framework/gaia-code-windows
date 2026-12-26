@@ -83,7 +83,10 @@ public sealed partial class Workbench
             Prompt.Text = "";
             ResetFiles();
             Accept(next);
-            if (target != null) await OrganizeNewSessionAsync(next.Id, project);
+            if (target == null)
+                ReturnToLatest();
+            else
+                await OrganizeNewSessionAsync(next.Id, project);
         }, submitting: true);
     }
 

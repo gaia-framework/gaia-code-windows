@@ -30,6 +30,8 @@ public sealed record TranscriptLine(CodeVoiceMessage Message, string? FoldedStat
 
     public string Time => At.ToLocalTime().ToString("t");
 
+    public string Byline => $"{Author} · {Time}";
+
     public bool HasClip => Message.Clip && Message.Speaker == "assistant";
 
     private static string SpokenText(string value) =>
@@ -44,6 +46,17 @@ public sealed record TranscriptLine(CodeVoiceMessage Message, string? FoldedStat
 public sealed record SavedCall(string? CallId, TranscriptLine[] Messages)
 {
     public string Label => CallId == null ? "Earlier call history" : Messages[0].At.ToLocalTime().ToString("G");
+
+    public string Preview
+    {
+        get
+        {
+            var first = Messages.FirstOrDefault(line => line.Message.Speaker == "user") ?? Messages[0];
+            var text = first.DisplayText.AsSpan().Trim();
+            var end = text.IndexOfAny('\r', '\n');
+            return (end < 0 ? text : text[..end]).TrimEnd().ToString();
+        }
+    }
 }
 
 /// <summary>Pair spoken updates with their task status within one user turn of one call.</summary>

@@ -716,7 +716,7 @@ public sealed partial class Workbench : Window
         if (snapshot.Id != detail?.Id && snapshot.Id != callPanel?.SessionId)
             StopSpeech();
         var followLatest = detail?.Id != snapshot.Id ||
-            Conversation.ScrollableHeight - Conversation.VerticalOffset <= 12;
+            !turns.HasLater && Conversation.ScrollableHeight - Conversation.VerticalOffset <= 12;
         bool switched = detail?.Id != snapshot.Id;
         if (switched)
             CancelPage();
@@ -747,12 +747,8 @@ public sealed partial class Workbench : Window
         {
             DispatcherQueue.TryEnqueue(() =>
             {
-                if (closed || detail?.Id != snapshot.Id || Thread.Visibility != Visibility.Visible) return;
-                TitleText.StartBringIntoView(new BringIntoViewOptions
-                {
-                    AnimationDesired = false,
-                    VerticalAlignmentRatio = 0
-                });
+                if (detail?.Id == snapshot.Id)
+                    ScrollToLatest();
             });
         }
     }
@@ -782,8 +778,7 @@ public sealed partial class Workbench : Window
         UpdateHistory();
         CurrentReplies.Visibility = Show(conversation.Clarifications.Length > 0);
         TurnSummary.Visibility = Show(conversation.TurnSummary.Length > 0);
-        Summary.Visibility = Show(!string.IsNullOrWhiteSpace(conversation.Summary) &&
-            !(live?.State == "review" && conversation.Summary.TrimEnd('.') == conversation.Checks.Heading));
+        Summary.Visibility = Show(!string.IsNullOrWhiteSpace(conversation.Summary));
         SyncSpeech();
         var chosen = modelChoice.Resolve(access, live, Generation.Model);
         var choices = access?.ModelChoices ?? [];

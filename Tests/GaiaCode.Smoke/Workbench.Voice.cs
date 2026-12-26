@@ -7,6 +7,7 @@ using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 using System.Diagnostics;
@@ -207,7 +208,9 @@ public sealed partial class Workbench
                     var earlier = DateTimeOffset.UtcNow.AddHours(-1);
                     CodeVoiceMessage[] history =
                     [
-                        new("previous-user", "user", "Run the calendar tests.", earlier, CallId: "previous"),
+                        new("previous-user", "user",
+                            "Run the calendar tests and check the weekly event layout on tablets and desktops.",
+                            earlier, CallId: "previous"),
                         new("previous-receipt", "assistant", "Code · All tests passed.", earlier.AddSeconds(2),
                             CallId: "previous", Kind: "status"),
                         new("previous-update", "assistant", "Code · Ready for review.", earlier.AddSeconds(3),
@@ -354,6 +357,54 @@ public sealed partial class Workbench
         AgentAnswer.Text = "Use 12 pixels";
         await AwaitVoiceAsync(() => SendAnswer.IsEnabled, "Question while calling");
         await RenderProofAsync("voice-question", Frame);
+
+        // An approval may retain the pending question or omit it until the decision arrives.
+        // Neither snapshot should lose the draft or leave a second send action enabled.
+        var waiting = detail!;
+        var request = new CodeToolApproval("pause", "Check the mobile layout?", start,
+            [new("Run checks", "Check narrow widths.", "npm test -- layout.test.js")]);
+        Accept(waiting with { Approval = request });
+        Ensure(ApprovalCard.Visibility == Visibility.Visible && QuestionCard.Visibility == Visibility.Collapsed);
+        Ensure(!SendAnswer.IsEnabled && !SkipQuestion.IsEnabled && AgentAnswer.Text == "Use 12 pixels");
+        Ensure(ViewQuestion.Visibility == Visibility.Visible);
+        ApprovalReview.IsExpanded = true;
+        await RenderProofAsync("voice-pending-approval", Frame);
+        InvokeButton(ViewQuestion);
+        await AwaitVoiceAsync(() => QuestionCard.Visibility == Visibility.Visible, "Switch to pending question");
+        Ensure(ViewApproval.Visibility == Visibility.Visible && !ApprovalReview.IsExpanded);
+        Ensure(ApprovalCard.Visibility == Visibility.Collapsed && !ApproveTools.IsEnabled && !RejectTools.IsEnabled);
+        Ensure(SendAnswer.IsEnabled && AgentAnswer.Text == "Use 12 pixels");
+        Accept(waiting with { Approval = request });
+        Ensure(QuestionCard.Visibility == Visibility.Visible);
+        await RenderProofAsync("voice-pending-question", Frame);
+
+        var originalSize = AppWindow.Size;
+        var sidebar = Workspace.IsPaneOpen;
+        var scale = Frame.XamlRoot.RasterizationScale;
+        AppWindow.ResizeClient(new((int)(410 * scale), (int)(640 * scale)));
+        await Task.Delay(260);
+        Workspace.IsPaneOpen = false;
+        LayoutPanes();
+        await CaptureAsync("voice-pending-question-compact", ElementTheme.Dark);
+        Ensure(QuestionCard.ActualWidth <= Thread.ActualWidth && AgentAnswer.Text == "Use 12 pixels");
+        Ensure(Conversation.ActualHeight > 80 && CallStrip.Visibility == Visibility.Visible);
+        var voiceBottom = VoiceHost.TransformToVisual(Conversation).TransformPoint(default).Y + VoiceHost.ActualHeight;
+        Ensure(voiceBottom <= Conversation.ViewportHeight + 12);
+        InvokeButton(ViewApproval);
+        await AwaitVoiceAsync(() => ApprovalCard.Visibility == Visibility.Visible, "Return to tool approval");
+        Ensure(!ApprovalReview.IsExpanded && fixture.Decisions.Count == 0);
+        await RenderProofAsync("voice-pending-approval-compact", Frame);
+        Ensure(ApprovalCard.ActualWidth <= Thread.ActualWidth && ViewQuestion.IsEnabled);
+        AppWindow.Resize(originalSize);
+        await Task.Delay(260);
+        Workspace.IsPaneOpen = sidebar;
+        Frame.RequestedTheme = ElementTheme.Light;
+        LayoutPanes();
+        Accept(waiting with { Approval = request, Question = null });
+        Ensure(QuestionCard.Visibility == Visibility.Collapsed && AgentAnswer.Text == "Use 12 pixels");
+        Accept(waiting);
+        Ensure(QuestionCard.Visibility == Visibility.Visible && AgentAnswer.Text == "Use 12 pixels");
+        Ensure(SendAnswer.IsEnabled && fixture.Replies == 0);
         InvokeButton(SendAnswer);
         await AwaitVoiceAsync(() => !busy && fixture.Replies == 1 && detail?.Question == null, "Reply while calling");
         fixture.AskPermission("during-call");
@@ -496,7 +547,15 @@ public sealed partial class Workbench
             await AwaitVoiceAsync(() => !panel.Active && !busy && Control("StartCall").IsEnabled, "Hang up");
             Ensure(microphone is { Disposed: true } && fixture.CallsEnded == 1);
             Ensure(CallStrip.Visibility == Visibility.Collapsed);
+            var disclosure = Control("Details");
+            Ensure(AutomationProperties.GetName(disclosure) == "Call history");
+            Ensure(AutomationProperties.GetItemStatus(disclosure) == "Collapsed");
+            await RenderProofAsync("voice-saved-compact", Frame);
+            InvokeButton(disclosure);
             await RenderProofAsync("voice-saved", Frame);
+            var savedLines = (ListView)panel.FindName("Transcript");
+            var scroller = Descendants<ScrollViewer>(savedLines).First();
+            Ensure(scroller.ScrollableHeight < 1);
             var clipActions = Descendants<ReplyActions>(panel).Single(row => row.DataContext is TranscriptLine { HasClip: true });
             var replay = (Button)clipActions.FindName("Listen");
             Ensure(AutomationProperties.GetName(replay) == "Play original recording");
@@ -518,7 +577,7 @@ public sealed partial class Workbench
             Ensure(fixture.ReadParts.Count == readCount);
             InvokeButton(replay);
             await AwaitVoiceAsync(() => fixture.Clips == 3, "Play before collapse");
-            ((Expander)panel.FindName("Details")).IsExpanded = false;
+            InvokeButton(disclosure);
             await AwaitVoiceAsync(() => playback.Owner == null, "Stop replay on collapse");
 
             for (int index = 1; index <= 12; index++)
@@ -560,7 +619,7 @@ public sealed partial class Workbench
                 "Offer retry after invalid history");
             InvokeButton((Button)callPanel!.FindName("RetryHistory"));
             await AwaitVoiceAsync(() => callPanel.FindName("Transcript") is ListView { Items.Count: 3 }, "Restored after retry");
-            ((Expander)callPanel.FindName("Details")).IsExpanded = false;
+            InvokeButton((Button)callPanel.FindName("Details"));
             Ensure(speech.Call.Choice?.Voice == "cedar" && speech.Read.Choice?.Voice == "sea");
             Ensure(speech.Call.Choice?.Provider == "Northwind" && speech.Read.Choice?.Provider == "Contoso");
             var scale = Frame.XamlRoot.RasterizationScale;
@@ -590,12 +649,34 @@ public sealed partial class Workbench
             Ensure(missing.Visibility == Visibility.Visible && missing.Text.Contains("saved voice"));
             ((ComboBox)expiredPanel.FindName("CallVoice")).SelectedIndex = 1;
             Ensure(missing.Visibility == Visibility.Collapsed && expired.Call.Choice?.Voice == "cedar");
-            Ensure(callPanel?.FindName("Details") is Expander { IsExpanded: false });
+            Ensure(callPanel?.FindName("Details") is Button history &&
+                AutomationProperties.GetName(history) == "Call history" &&
+                AutomationProperties.GetItemStatus(history) == "Collapsed");
             ShowInlineVoice(VoiceHistory, new RoutedEventArgs());
             await RenderProofAsync("voice-history", Frame);
             var savedCalls = (ComboBox)callPanel!.FindName("CallPicker");
             var lines = (ListView)callPanel.FindName("Transcript");
             Ensure(savedCalls is { Items.Count: 2, SelectedIndex: 0 });
+            Ensure(!Descendants<TextBlock>(savedCalls).Any(block =>
+                block.Text == "What changed on phones?" && block.Visibility == Visibility.Visible));
+            savedCalls.IsDropDownOpen = true;
+            await AwaitVoiceAsync(() => savedCalls.ContainerFromIndex(0) is ComboBoxItem { IsLoaded: true }, "Browse calls");
+            var choice = (ComboBoxItem)savedCalls.ContainerFromIndex(0);
+            Ensure(Descendants<TextBlock>(choice).Any(block =>
+                block.Text == "What changed on phones?" && block.Visibility == Visibility.Visible));
+            var previousChoice = (ComboBoxItem)savedCalls.ContainerFromIndex(1);
+            var title = Descendants<TextBlock>(previousChoice).Single(block => block.Text.StartsWith("Run the calendar tests"));
+            var picker = VisualTreeHelper.GetOpenPopupsForXamlRoot(Frame.XamlRoot)
+                .Select(popup => popup.Child).OfType<FrameworkElement>()
+                .First(root => Descendants<ComboBoxItem>(root).Contains(choice));
+            var options = Descendants<FrameworkElement>(picker).Last(element =>
+                element.ActualWidth is > 200 and < 600 && element.ActualHeight is > 60 and < 250 &&
+                Descendants<ComboBoxItem>(element).Contains(choice));
+            await RenderProofAsync("voice-call-picker", options, true);
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "voice-preview.txt"),
+                $"Preview {title.ActualWidth} x {title.ActualHeight}, visible {title.Visibility}, trimmed {title.IsTextTrimmed}.");
+            Ensure(title.Visibility == Visibility.Visible && title.ActualHeight > 20 && !title.IsTextTrimmed);
+            savedCalls.IsDropDownOpen = false;
             savedCalls.SelectedIndex = 1;
             await AwaitVoiceAsync(() => lines.Items.Count == 3 && lines.Items[0] is TranscriptLine { Id: "previous-user" }, "Separate older call");
             Ensure(lines.Items.Count == 3);

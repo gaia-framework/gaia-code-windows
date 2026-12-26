@@ -40,6 +40,33 @@ public sealed class WorkbenchViewModelTests
         Assert.Single(model.Current!.DebugEvidence!);
     }
 
+    [Theory]
+    [InlineData("Ready for review.")]
+    [InlineData("READY FOR REVIEW")]
+    [InlineData("Checks passed")]
+    public void OmitsRedundantReviewStatusAfterAReply(string message)
+    {
+        var conversation = new ConversationViewModel(Session with { Message = message });
+        Assert.Equal("Done", conversation.TurnSummary);
+        Assert.Empty(conversation.Summary);
+        Assert.Equal("Checks passed", conversation.Checks.Heading);
+    }
+
+    [Fact]
+    public void KeepsActualRepliesAndDistinctReviewDetails()
+    {
+        var conversation = new ConversationViewModel(Session with
+        {
+            Message = "Ready for review",
+            History = [new("Status?", "Ready for review")]
+        });
+        Assert.Equal("Ready for review", conversation.TurnSummary);
+        Assert.Empty(conversation.Summary);
+
+        var detail = new ConversationViewModel(Session with { Message = "Ready for review after the migration." });
+        Assert.Equal("Ready for review after the migration.", detail.Summary);
+    }
+
     [Fact]
     public void KeepsAnsweredAndSkippedQuestionsWithTheirOriginalTurn()
     {

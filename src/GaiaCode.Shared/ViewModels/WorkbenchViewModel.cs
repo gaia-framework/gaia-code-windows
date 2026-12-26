@@ -96,8 +96,15 @@ public sealed class ConversationViewModel
         Run = RunActivityViewModel.FromTurn(turns.LastOrDefault(), prior?.Run);
         Title = turns.LastOrDefault()?.Prompt ?? session?.Title ?? "";
         Clarifications = turns.LastOrDefault()?.Clarifications ?? [];
-        Summary = session?.Message ?? "";
+        Checks = new(session?.Review);
         var latest = turns.LastOrDefault()?.Summary;
+        var message = session?.Message ?? "";
+        var status = message.Trim().TrimEnd('.');
+        bool redundant = session?.State == "review" &&
+            (status.Equals(session.StateLabel, StringComparison.OrdinalIgnoreCase) ||
+             status.Equals(Checks.Heading, StringComparison.OrdinalIgnoreCase));
+        // A server status may repeat the review card. Never hide the actual assistant reply.
+        Summary = redundant ? "" : message;
         TurnSummary = latest == Summary ? "" : latest ?? "";
         Context = session == null ? "" : $"{session.Repository} · {DisplayBranch(session.Branch)} · {session.Host}";
         Compaction = session?.Compaction switch
@@ -115,7 +122,6 @@ public sealed class ConversationViewModel
         QueuedLabel = session?.QueuedPrompt == null ? "" : $"Queued follow-up · {session.QueuedModel ?? session.Model}";
         if (session?.QueuedReasoningEffort is { Length: > 0 } effort && QueuedLabel.Length > 0)
             QueuedLabel += $" · {new ReasoningOption(effort).Label}";
-        Checks = new(session?.Review);
         Results = Checks.Output;
         Discussion = string.Join("\n\n", (session?.Comments ?? []).OfType<CodeComment>()
             .Select(comment => $"{comment.Path} {comment.Line}\n{comment.Body}".Trim()));

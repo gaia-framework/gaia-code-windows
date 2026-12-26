@@ -2,6 +2,9 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:controls="using:GaiaCode.Controls"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <controls:VoiceMessageLayout x:Key="VoiceLayout"/>
+    </UserControl.Resources>
     <StackPanel Spacing="8" Padding="0,12,0,0">
         <Border x:Name="Consent" Padding="14" CornerRadius="12" BorderThickness="1"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
@@ -34,24 +37,46 @@
         <TextBlock x:Name="Commands" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                    Text="Say “Code task, …” for work, “Code status” for progress or “Code answer, …” to reply. Use the requested phrase for eligible approvals."/>
-        <Expander x:Name="Details" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Collapsed="StopReplay">
-            <Expander.Header>
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                    <FontIcon Glyph="&#xE7F6;" FontSize="14"/>
-                    <TextBlock x:Name="Heading" Grid.Column="1" Text="Voice call" TextWrapping="Wrap"/>
-                </Grid>
-            </Expander.Header>
-            <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="5" HorizontalAlignment="Stretch">
-                <ComboBox x:Name="CallPicker" HorizontalAlignment="Stretch" DisplayMemberPath="Label"
+        <Button x:Name="Details" Click="ToggleTranscript" HorizontalAlignment="Left" Padding="4"
+                Style="{StaticResource SubtleButtonStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                <FontIcon x:Name="CallIcon" Glyph="&#xE81C;" FontSize="14" AutomationProperties.AccessibilityView="Raw"/>
+                <TextBlock x:Name="Heading" Grid.Column="1" Text="Call history" TextWrapping="Wrap"/>
+                <FontIcon x:Name="Chevron" Glyph="&#xE76C;" Grid.Column="2" FontSize="12"
+                          AutomationProperties.AccessibilityView="Raw"/>
+            </Grid>
+        </Button>
+        <Border x:Name="TranscriptBody" Visibility="Collapsed"
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                BorderThickness="1,0,0,0" Margin="10,0,0,2" Padding="12,0,0,0">
+            <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+                <TextBlock x:Name="SingleCallDate" TextWrapping="Wrap" Visibility="Collapsed"
+                           Style="{ThemeResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <ComboBox x:Name="CallPicker" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                           AutomationProperties.Name="Choose a saved call" SelectionChanged="SelectCall"
-                          Visibility="Collapsed"/>
+                          Visibility="Collapsed">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding Label}" TextWrapping="Wrap"
+                                           AutomationProperties.HelpText="{Binding Preview}"/>
+                                <TextBlock Text="{Binding Preview}" TextWrapping="Wrap" MaxLines="2"
+                                           TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Preview}"
+                                           Visibility="Collapsed" Loaded="RevealPickerPreview"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Style="{ThemeResource CaptionTextBlockStyle}"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
                 <TextBlock Grid.Row="1" x:Name="StatusHint" TextWrapping="Wrap" Visibility="Collapsed"
                            Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            Text="Task status shows updates from the coding agent."/>
                 <TextBlock Grid.Row="2" x:Name="Empty" Margin="12" TextWrapping="Wrap"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                 <ListView Grid.Row="2" x:Name="Transcript" SelectionMode="None" IsItemClickEnabled="False"
-                          MaxHeight="280" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Call transcript">
+                          MaxHeight="320" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Call transcript">
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
                             <Setter Property="Padding" Value="0"/>
@@ -60,26 +85,32 @@
                     </ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
                         <DataTemplate>
-                            <StackPanel Spacing="2" Padding="0,5,4,5">
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                    <TextBlock Text="{Binding Author}" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
-                                    <TextBlock Grid.Column="1" Text="{Binding Time}" Style="{ThemeResource CaptionTextBlockStyle}"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <StackPanel Padding="0,4,4,4" Spacing="2"
+                                        HorizontalAlignment="{Binding Message.Speaker, Converter={StaticResource VoiceLayout}, ConverterParameter=Side}">
+                                <TextBlock Text="{Binding Byline}" TextWrapping="Wrap"
+                                           HorizontalAlignment="{Binding Message.Speaker, Converter={StaticResource VoiceLayout}, ConverterParameter=Side}"
+                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <Grid>
+                                    <Border CornerRadius="14" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                            Visibility="{Binding Message.Speaker, Converter={StaticResource VoiceLayout}, ConverterParameter=Bubble}"/>
+                                    <TextBlock Text="{Binding DisplayText}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                               Margin="{Binding Message.Speaker, Converter={StaticResource VoiceLayout}, ConverterParameter=Padding}"/>
                                 </Grid>
-                                <TextBlock Text="{Binding DisplayText}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                                <controls:ReplyActions Loaded="RefreshRow" Unloaded="RemoveRow" DataContextChanged="RowChanged"/>
+                                <controls:ReplyActions Loaded="RefreshRow" Unloaded="RemoveRow" DataContextChanged="RowChanged"
+                                                       HorizontalAlignment="{Binding Message.Speaker, Converter={StaticResource VoiceLayout}, ConverterParameter=Side}"/>
                             </StackPanel>
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
                 <Grid Grid.Row="3" ColumnDefinitions="*,*" ColumnSpacing="6" x:Name="TranscriptNavigation" Visibility="Collapsed">
-                    <Button x:Name="Earlier" Content="Earlier" Click="ChangePage" HorizontalAlignment="Stretch"
+                    <Button x:Name="Earlier" Content="Older messages" Click="ChangePage" Padding="4,5" HorizontalAlignment="Stretch"
                             AutomationProperties.Name="Earlier voice messages"/>
-                    <Button x:Name="Later" Grid.Column="1" Content="Newer" Click="ChangePage" HorizontalAlignment="Stretch"
+                    <Button x:Name="Later" Grid.Column="1" Content="Newer messages" Click="ChangePage" Padding="4,5" HorizontalAlignment="Stretch"
                             AutomationProperties.Name="Newer voice messages"/>
                 </Grid>
             </Grid>
-        </Expander>
+        </Border>
         <Grid x:Name="TextInput" ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="Collapsed">
             <TextBox x:Name="Message" MaxLength="4000" TextWrapping="Wrap" MaxHeight="100" MinHeight="34" KeyDown="MessageKeyDown" TextChanged="Edited" PlaceholderText="Type in this call…"
                      AutomationProperties.Name="Message for voice call"/>

@@ -23,7 +23,9 @@ public sealed partial class Workbench
 
         displayedApproval = request;
         approvalOwner = detail?.Id;
-        ApprovalCard.Visibility = Show(request != null);
+        ApprovalCard.Visibility = Show(request != null && QuestionCard.Visibility != Visibility.Visible);
+        if (ApprovalCard.Visibility == Visibility.Collapsed)
+            ApprovalReview.IsExpanded = false;
         ApprovalSummary.Text = request?.Summary ?? "";
         if (request is not { Complete: true })
         {
@@ -42,7 +44,8 @@ public sealed partial class Workbench
 
     private void UpdateApprovalControls()
     {
-        var allowed = access is { CanCreate: true, ToolApprovals: true } && displayedApproval?.Complete == true;
+        var allowed = access is { CanCreate: true, ToolApprovals: true } && displayedApproval?.Complete == true &&
+            ApprovalCard.Visibility == Visibility.Visible;
         RejectTools.Visibility = ApproveTools.Visibility = Show(allowed);
         RejectTools.IsEnabled = allowed && !busy && !requiresRefresh && !dirty && pendingStop == null;
         ApproveTools.IsEnabled = RejectTools.IsEnabled && !stale;
@@ -52,7 +55,8 @@ public sealed partial class Workbench
     {
         bool allow = ReferenceEquals(sender, ApproveTools);
         if ((!allow && !ReferenceEquals(sender, RejectTools)) ||
-            !(allow ? ApproveTools : RejectTools).IsEnabled || !ApprovalReview.IsExpanded ||
+            ApprovalCard.Visibility != Visibility.Visible || !ApprovalReview.IsExpanded ||
+            !(allow ? ApproveTools : RejectTools).IsEnabled ||
             access is not { CanCreate: true, ToolApprovals: true } || connection is not { } peer ||
             detail is not { State: "running", Approval: { Complete: true } request } session ||
             !ReferenceEquals(request, displayedApproval) || session.Id != approvalOwner) return;

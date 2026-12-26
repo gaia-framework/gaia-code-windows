@@ -210,11 +210,13 @@ public sealed partial class Workbench
             fixture.Update = initial with
             {
                 Version = 6,
+                Message = "Ready for review.",
                 Question = detail!.Question,
                 Compaction = new("compacted", start.AddSeconds(68))
             };
             await ReadStatusAsync(connection!, detail!);
             Ensure(detail?.State == "review" && AgentAnswer.Text == "Use 12 pixels");
+            Ensure(LatestStatus.Visibility == Visibility.Collapsed && LatestAnswer.Visibility == Visibility.Visible);
             await CaptureAsync("question-review", ElementTheme.Light);
             Ensure(CompactionStatus.Visibility == Visibility.Collapsed && Queued.Visibility == Visibility.Collapsed);
             Ensure(SendArrow.Visibility == Visibility.Visible);

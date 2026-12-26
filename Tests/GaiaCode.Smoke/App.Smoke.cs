@@ -83,6 +83,17 @@ public partial class App
                 }
                 finally { workspace.Close(); }
             }
+            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_QUESTIONS") == "1")
+            {
+                var workspace = new Workbench();
+                try
+                {
+                    await workspace.VerifyQuestionLayoutAsync();
+                    File.WriteAllText(path, "PASS WinUI long questions, unbroken suggestions, scrolling, reply access, " +
+                        "approval switching, draft retention, new prompt position and resize");
+                }
+                finally { workspace.Close(); }
+            }
             else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_CHECKS") == "1")
             {
                 var status = new Workbench();

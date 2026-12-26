@@ -257,7 +257,7 @@
                             </Grid>
                             <Button.Flyout>
                                 <MenuFlyout Placement="Top">
-                                    <MenuFlyoutItem x:Name="VoiceHistory" Text="Saved voice transcript" Click="OpenCall" Visibility="Collapsed"/>
+                                    <MenuFlyoutItem x:Name="VoiceHistory" Text="Call history" Click="OpenCall" Visibility="Collapsed"/>
                                     <MenuFlyoutItem Text="Windows debugger" Click="OpenDesktopDebugger" Icon="Play"/>
                                     <MenuFlyoutItem Text="Offline review" Click="ShowOffline" Icon="OpenFile"/>
                                     <MenuFlyoutItem Text="Local Agent status" Click="InspectTray" Icon="Help"/>
@@ -337,47 +337,17 @@
                                VerticalAlignment="Center" HorizontalAlignment="Center"/>
                     <!-- Constrain the viewport, not its scrolling child. Centering a capped child
                          can retain a horizontal offset when the workspace panel changes width. -->
-                    <Grid Grid.Row="1" RowDefinitions="Auto,*">
-                        <Grid x:Name="TurnNavigation" Margin="14,0" MaxWidth="750"
-                              ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Visibility="Collapsed">
-                            <Button x:Name="FirstTurn" Click="ShowFirstTurn" Style="{StaticResource SubtleButtonStyle}"
-                                    ToolTipService.ToolTip="First turn" AutomationProperties.Name="First turn">
-                                <FontIcon Glyph="&#xE74A;" FontSize="14"/>
-                            </Button>
-                            <Button x:Name="TurnRange" Grid.Column="1" HorizontalAlignment="Center"
-                                    Style="{StaticResource SubtleButtonStyle}" ToolTipService.ToolTip="Go to a turn">
-                                <Button.Content>
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <TextBlock x:Name="TurnLabel" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
-                                        <FontIcon Glyph="&#xE70D;" FontSize="10"/>
-                                    </StackPanel>
-                                </Button.Content>
-                                <Button.Flyout>
-                                    <Flyout x:Name="PositionFlyout" Opening="PreparePosition">
-                                        <StackPanel Spacing="10" Width="200">
-                                            <NumberBox x:Name="Position" Header="Go to turn" Minimum="1"
-                                                       SpinButtonPlacementMode="Compact" KeyDown="PositionKey"/>
-                                            <Button Content="Go" Click="GoToTurn" HorizontalAlignment="Stretch"
-                                                    Style="{StaticResource AccentButtonStyle}"/>
-                                        </StackPanel>
-                                    </Flyout>
-                                </Button.Flyout>
-                            </Button>
-                            <Button x:Name="LatestTurn" Grid.Column="2" Click="ShowLatestTurn" Style="{StaticResource SubtleButtonStyle}"
-                                    ToolTipService.ToolTip="Latest turn" AutomationProperties.Name="Latest turn">
-                                <FontIcon Glyph="&#xE74B;" FontSize="14"/>
-                            </Button>
-                        </Grid>
-                        <ScrollViewer Grid.Row="1" x:Name="Conversation" MaxWidth="782" ViewChanged="ScrolledHistory"
+                    <Grid Grid.Row="1">
+                        <ScrollViewer x:Name="Conversation" MaxWidth="782" ViewChanged="ScrolledHistory"
+                                      SizeChanged="PreserveVisibleCall"
+                                      AutomationProperties.Name="Conversation"
                                       VerticalAnchorRatio="0.25"
                                       HorizontalContentAlignment="Stretch" HorizontalScrollMode="Disabled"
                                       HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Padding="16,12">
                               <StackPanel x:Name="ConversationBody" Spacing="12">
-                                <Button x:Name="EarlierTurns" Content="Earlier turns" Click="ShowEarlierTurns"
-                                        Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Center" Visibility="Collapsed"/>
                                 <ItemsRepeater x:Name="History" VerticalCacheLength="1"
-                                               AutomationProperties.Name="Previous turns">
+                                               AutomationProperties.Name="Earlier messages">
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate>
                                             <StackPanel Spacing="12" Padding="0,0,0,14">
@@ -394,8 +364,6 @@
                                         </DataTemplate>
                                     </ItemsRepeater.ItemTemplate>
                                 </ItemsRepeater>
-                                <Button x:Name="LaterTurns" Content="Later turns" Click="ShowLaterTurns"
-                                        Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Center" Visibility="Collapsed"/>
                                 <StackPanel x:Name="LatestSection" Spacing="12">
                                     <Border CornerRadius="14" Background="{ThemeResource SubtleFillColorSecondaryBrush}" HorizontalAlignment="Right" Padding="14,10">
                                         <TextBlock x:Name="TitleText" Text="{x:Bind ViewModel.Conversation.Title, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
@@ -467,9 +435,13 @@
                               </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
+                        <Button x:Name="RetryHistoryPage" Visibility="Collapsed" Margin="8"
+                                HorizontalAlignment="Center" VerticalAlignment="Top"
+                                AutomationProperties.LiveSetting="Polite" Click="RetryPage"/>
                     </Grid>
                     <ScrollViewer x:Name="ComposerViewport" Grid.Row="2" MaxWidth="782" HorizontalContentAlignment="Stretch"
-                                  VerticalAlignment="Center" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                                  VerticalAlignment="Center" VerticalScrollBarVisibility="Auto" SizeChanged="FitQuestionActions"
+                                  HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Padding="16,0" Spacing="10">
                             <StackPanel x:Name="StartPanel" Spacing="10" Margin="0,12,0,0">
                                 <Image Source="ms-appx:///Assets/Gaia.png" Width="42" Height="42" AutomationProperties.AccessibilityView="Raw"/>
@@ -503,10 +475,13 @@
                                     BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                                 <StackPanel Spacing="8">
-                                    <StackPanel Orientation="Horizontal" Spacing="7">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
                                         <FontIcon Glyph="&#xEA18;" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
-                                        <TextBlock Text="Tool approval needed" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
-                                    </StackPanel>
+                                        <TextBlock Grid.Column="1" Text="Tool approval needed" TextWrapping="Wrap"
+                                                   VerticalAlignment="Center" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                        <Button x:Name="ViewQuestion" Grid.Column="2" Content="View question" Click="SwitchRequest"
+                                                Style="{StaticResource SubtleButtonStyle}" Visibility="Collapsed"/>
+                                    </Grid>
                                     <TextBlock x:Name="ApprovalSummary" TextWrapping="Wrap" IsTextSelectionEnabled="True"
                                                AutomationProperties.LiveSetting="Polite"/>
                                     <Expander x:Name="ApprovalReview" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
@@ -525,7 +500,7 @@
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
-                                            <controls:ChoicePanel>
+                                            <controls:ChoicePanel HorizontalAlignment="Right">
                                                 <Button x:Name="RejectTools" Content="Reject" Click="DecideApproval"/>
                                                 <Button x:Name="ApproveTools" Content="Approve once" Click="DecideApproval"/>
                                             </controls:ChoicePanel>
@@ -533,15 +508,24 @@
                                     </Expander>
                                 </StackPanel>
                             </Border>
-                            <Border x:Name="QuestionCard" Visibility="Collapsed" CornerRadius="14" Padding="12"
+                            <Border x:Name="QuestionCard" Visibility="Collapsed" CornerRadius="14" Padding="12" SizeChanged="FitQuestionActions"
                                     BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                                 <StackPanel Spacing="8">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
                                         <FontIcon Glyph="&#xE897;" FontSize="14" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-                                        <TextBlock Text="Question" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                    </StackPanel>
-                                    <TextBlock x:Name="AgentQuestion" TextWrapping="Wrap" IsTextSelectionEnabled="True" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                        <TextBlock Grid.Column="1" Text="Question" TextWrapping="Wrap"
+                                                   VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                        <Button x:Name="JumpToReply" Grid.Column="2" Visibility="Collapsed"
+                                                Width="30" Height="26" Padding="4" Style="{StaticResource SubtleButtonStyle}"
+                                                Click="FocusReply" AutomationProperties.Name="Go to reply"
+                                                ToolTipService.ToolTip="Go to reply">
+                                            <FontIcon Glyph="&#xE74B;" FontSize="14"/>
+                                        </Button>
+                                        <Button x:Name="ViewApproval" Grid.Column="3" Content="View approval" Click="SwitchRequest"
+                                                Style="{StaticResource SubtleButtonStyle}" Visibility="Collapsed"/>
+                                    </Grid>
+                                    <TextBlock x:Name="AgentQuestion" TextWrapping="Wrap" TextTrimming="None" IsTextSelectionEnabled="True"
                                                AutomationProperties.LiveSetting="Polite"/>
                                     <ItemsControl x:Name="AnswerOptions" Visibility="Collapsed" AutomationProperties.Name="Suggested replies">
                                         <ItemsControl.ItemsPanel>
@@ -552,15 +536,15 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <Button Tag="{Binding}" AutomationProperties.Name="{Binding}" Padding="10,5"
-                                                        CornerRadius="14" Click="PickReply" Loaded="ReplyLoaded" Unloaded="ReplyUnloaded"
+                                                        HorizontalContentAlignment="Stretch" CornerRadius="14" Click="PickReply" Loaded="ReplyLoaded" Unloaded="ReplyUnloaded"
                                                         ToolTipService.ToolTip="Use this reply">
-                                                    <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" TextTrimming="None"/>
                                                 </Button>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                                        <TextBox x:Name="AgentAnswer" AutomationProperties.Name="Reply to GAIA"
+                                        <TextBox x:Name="AgentAnswer" AutomationProperties.Name="Reply to question" AutomationProperties.LabeledBy="{Binding ElementName=AgentQuestion}"
                                                  PlaceholderText="Reply…" AcceptsReturn="True" TextWrapping="Wrap"
                                                  MaxHeight="100" MaxLength="4000" TextChanged="AnswerChanged" PreviewKeyDown="DraftShortcut"/>
                                         <Button Grid.Column="1" x:Name="SkipQuestion" Content="Skip" Click="RespondToQuestion"

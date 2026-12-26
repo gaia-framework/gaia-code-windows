@@ -82,7 +82,22 @@ public sealed partial class Workbench
                     if (WithTools && route.Contains("/activity/", StringComparison.Ordinal)) Ensure(request[0] == "GET" && authenticated);
                     object reply;
                     var status = "200 OK";
-                    if (DisabledSpeech && route.StartsWith("/api/v1/code/voice/history?", StringComparison.Ordinal))
+                    if (FailPageOnce && route.StartsWith("/api/v1/code/sessions/demo/history?", StringComparison.Ordinal))
+                    {
+                        Ensure(authenticated && request[0] == "GET");
+                        FailPageOnce = false;
+                        status = "503 Service Unavailable";
+                        reply = new { message = "History interrupted." };
+                    }
+                    else if (FailOlderMessagesOnce && route.StartsWith("/api/v1/code/voice/history?", StringComparison.Ordinal) &&
+                        route.Contains("&before=prior", StringComparison.Ordinal))
+                    {
+                        Ensure(authenticated && request[0] == "GET");
+                        FailOlderMessagesOnce = false;
+                        status = "503 Service Unavailable";
+                        reply = new { message = "Call history interrupted." };
+                    }
+                    else if (DisabledSpeech && route.StartsWith("/api/v1/code/voice/history?", StringComparison.Ordinal))
                     {
                         status = "404 Not Found";
                         reply = new { message = "Code speech is disabled on this server." };

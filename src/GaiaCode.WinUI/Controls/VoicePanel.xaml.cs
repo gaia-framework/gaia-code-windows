@@ -2,7 +2,9 @@ using Gaia.Sdk.Code;
 using GaiaCode.Services;
 using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Input;
 
 namespace GaiaCode.Controls;
@@ -16,6 +18,8 @@ public sealed partial class VoicePanel : UserControl, IDisposable
     private readonly string voice;
     private bool preview;
     private bool opened;
+    private bool transcriptOpen;
+    private int failedPage;
     private bool typing;
     private readonly Action<string>? draft;
     private readonly CancellationTokenSource lifetime = new();
@@ -87,7 +91,7 @@ public sealed partial class VoicePanel : UserControl, IDisposable
         if (type && call.CanType)
             typing = !typing;
         Render();
-        Details.IsExpanded = !preview;
+        SetTranscriptOpen(!preview);
         DispatcherQueue.TryEnqueue(() =>
         {
             if (disposed)
@@ -95,8 +99,8 @@ public sealed partial class VoicePanel : UserControl, IDisposable
 
             if (type && typing && call.CanType)
                 Message.Focus(FocusState.Programmatic);
-            if (Details.IsExpanded && Transcript.Items.Count > 0)
-                Transcript.ScrollIntoView(Transcript.Items[^1]);
+            if (transcriptOpen && Transcript.Items.Count > 0)
+                Transcript.ScrollIntoView(call.Active ? Transcript.Items[^1] : Transcript.Items[0]);
             ScrollRequested?.Invoke();
         });
     }
@@ -105,12 +109,35 @@ public sealed partial class VoicePanel : UserControl, IDisposable
 
     internal void End() => call.Stop();
 
-    private void ReloadHistory(object sender, RoutedEventArgs args) => Reveal();
+    private void RevealPickerPreview(object sender, RoutedEventArgs args)
+    {
+        // WinUI also uses the item template in the closed selector. Show the preview
+        // in its drop-down only, since the transcript itself follows the selector.
+        var preview = (TextBlock)sender;
+        DependencyObject? parent = preview;
+        while (parent != null && parent is not (ComboBoxItem or ComboBox))
+            parent = VisualTreeHelper.GetParent(parent);
+
+        // WinUI measures the popup at its preferred width. Constrain the preview
+        // to the field, allowing room for item padding and the vertical scrollbar.
+        if (parent is ComboBoxItem)
+            preview.MaxWidth = Math.Max(1, CallPicker.ActualWidth - 48);
+
+        preview.Visibility = Show(parent is ComboBoxItem);
+    }
+
+    private async void ReloadHistory(object sender, RoutedEventArgs args)
+    {
+        if (failedPage == 0)
+            Reveal();
+        else
+            await LoadAsync(failedPage);
+    }
 
     private void CancelPreview(object sender, RoutedEventArgs args)
     {
         preview = opened = false;
-        Details.IsExpanded = false;
+        SetTranscriptOpen(false);
         Render();
         Dismissed?.Invoke();
     }
@@ -129,22 +156,27 @@ public sealed partial class VoicePanel : UserControl, IDisposable
         if (disposed || loading)
             return;
 
+        var prior = direction == 0 ? null : (CallPicker.SelectedItem as SavedCall)?.CallId;
         loading = true;
         Render();
         await call.LoadAsync(lifetime.Token, direction);
         loading = false;
+        failedPage = call.RetryHistory ? direction : 0;
         if (!disposed)
         {
             if (!call.RetryHistory && !call.Active)
             {
+                // One long recording may span more than one page of messages.
+                // Follow the same call across that boundary without accumulating old pages.
+                var match = prior == null ? -1 : Array.FindIndex(call.History, item => item.CallId == prior);
                 CallPicker.ItemsSource = call.History;
-                CallPicker.SelectedIndex = call.History.Length > 0 ? 0 : -1;
+                CallPicker.SelectedIndex = call.History.Length == 0 ? -1 : Math.Max(0, match);
                 ShowSelectedCall();
             }
             Render();
-            if (Details.IsExpanded && Transcript.Items.Count > 0)
+            if (transcriptOpen && Transcript.Items.Count > 0)
             {
-                Transcript.ScrollIntoView(Transcript.Items[^1]);
+                Transcript.ScrollIntoView(call.Active ? Transcript.Items[^1] : Transcript.Items[0]);
                 ScrollRequested?.Invoke();
             }
         }
@@ -182,7 +214,7 @@ public sealed partial class VoicePanel : UserControl, IDisposable
         Empty.Visibility = Show(call.Messages.Count == 0);
         if (args.NewItems?.OfType<TranscriptLine>().Any(item => item.Receipt || item.FoldedStatus != null) == true)
             StatusHint.Visibility = Visibility.Visible;
-        if (call.Messages.Count > 0 && call.Active && Details.IsExpanded)
+        if (call.Messages.Count > 0 && call.Active && transcriptOpen)
             Transcript.ScrollIntoView(call.Messages[^1]);
     }
 
@@ -202,9 +234,11 @@ public sealed partial class VoicePanel : UserControl, IDisposable
         TranscriptNavigation.Visibility = Show(!call.Active && (call.CanLoadEarlier || call.CanLoadLater));
         Earlier.IsEnabled = !loading && call.CanLoadEarlier;
         Later.IsEnabled = !loading && call.CanLoadLater;
-        Heading.Text = call.Active ? (call.Ready ? "Voice call · Live" : "Voice call") :
-            !call.CanLoadLater && call.History is [{ CallId: not null } saved] ?
-                $"Last voice call · {saved.Label}" : "Call history";
+        Heading.Text = call.Active ? (call.Ready ? "Voice call · Live" : "Voice call") : "Call history";
+        CallIcon.Glyph = call.Active ? "\uE7F6" : "\uE81C";
+        SingleCallDate.Text = !call.Active && call.History is [var saved] ? saved.Label : "";
+        SingleCallDate.Visibility = Show(SingleCallDate.Text.Length > 0);
+        UpdateDisclosure();
         TextInput.Visibility = Show(typing && CanType);
         Message.IsEnabled = call.CanType;
         Send.IsEnabled = call.CanType && !string.IsNullOrWhiteSpace(Message.Text);
@@ -232,11 +266,10 @@ public sealed partial class VoicePanel : UserControl, IDisposable
         if (disposed)
             return;
 
-        if (call.SessionId == null)
-        {
-            preview = true;
-            Details.IsExpanded = false;
-        }
+        // The recording joins the archive. Leave the conversation and its work visible after hangup.
+        preview = call.SessionId == null;
+        typing = false;
+        SetTranscriptOpen(false);
         SessionChanged?.Invoke();
         await LoadAsync();
     }
@@ -314,8 +347,34 @@ public sealed partial class VoicePanel : UserControl, IDisposable
         row.IsEnabled = !loading;
     }
 
-    private void StopReplay(Expander sender, ExpanderCollapsedEventArgs args)
-        => StopRecordingPlayback();
+    private void ToggleTranscript(object sender, RoutedEventArgs args)
+    {
+        SetTranscriptOpen(!transcriptOpen);
+        if (!transcriptOpen) return;
+
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (disposed || !transcriptOpen) return;
+            if (Transcript.Items.Count > 0)
+                Transcript.ScrollIntoView(call.Active ? Transcript.Items[^1] : Transcript.Items[0]);
+            ScrollRequested?.Invoke();
+        });
+    }
+
+    private void SetTranscriptOpen(bool open)
+    {
+        if (!open) StopRecordingPlayback();
+        transcriptOpen = open;
+        UpdateDisclosure();
+    }
+
+    private void UpdateDisclosure()
+    {
+        TranscriptBody.Visibility = Show(transcriptOpen && Details.Visibility == Visibility.Visible);
+        Chevron.Glyph = transcriptOpen ? "\uE70D" : "\uE76C";
+        AutomationProperties.SetName(Details, Heading.Text);
+        AutomationProperties.SetItemStatus(Details, transcriptOpen ? "Expanded" : "Collapsed");
+    }
 
     private void StopRecordingPlayback()
     {

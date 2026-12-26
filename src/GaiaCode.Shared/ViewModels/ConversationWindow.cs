@@ -47,7 +47,7 @@ public sealed class ConversationWindow
         }
 
         // Keep the old latest visible when someone else submits a turn as we read.
-        // If it no longer fits, the existing range stays in place with a Later button.
+        // If full, leave the current window intact. Scrolling forward loads the new messages.
         if (extendsTail && Rows.Count + LatestIndex - previousLatest <= Capacity)
         {
             int offset = Array.FindIndex(next.History, item => item.Index == previousLatest);

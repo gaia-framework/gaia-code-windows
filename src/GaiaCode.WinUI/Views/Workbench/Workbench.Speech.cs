@@ -25,6 +25,7 @@ public sealed partial class Workbench
     private bool hasCatalog;
     private bool applyNewTaskDefault = true;
     private VoicePanel? callPanel;
+    private bool readingEarlierCall;
     private ContentDialog? settingsDialog;
     private readonly HashSet<ReplyActions> actionBars = [];
 
@@ -376,18 +377,51 @@ public sealed partial class Workbench
         if (closed || callPanel == null || turns.HasLater)
             return;
 
+        readingEarlierCall = false;
         Conversation.UpdateLayout();
-        VoiceHost.StartBringIntoView(new BringIntoViewOptions
+        var bottom = VoiceHost.TransformToVisual(Conversation).TransformPoint(default).Y + VoiceHost.ActualHeight;
+        var offset = Conversation.VerticalOffset + bottom - Conversation.ViewportHeight;
+        Conversation.ChangeView(null, Math.Clamp(offset, 0, Conversation.ScrollableHeight), null, true);
+    }
+
+    private void PreserveVisibleCall(object sender, SizeChangedEventArgs args)
+    {
+        // Shrinking the window can reflow both messages and controls. Keep the latest
+        // speech visible unless the user deliberately scrolled back through the thread.
+        if (closed || readingEarlierCall || callPanel?.Active != true || turns.HasLater ||
+            args.NewSize.Height <= 0 || args.NewSize.Height >= args.PreviousSize.Height)
+            return;
+
+        var panel = callPanel;
+        DispatcherQueue.TryEnqueue(() =>
         {
-            AnimationDesired = false,
-            VerticalAlignmentRatio = 1
+            if (callPanel == panel && panel.Active && !readingEarlierCall) ScrollToVoice();
         });
     }
 
     private void FollowVoice(object sender, SizeChangedEventArgs args)
     {
-        if (callPanel?.Active != true || args.NewSize.Height <= args.PreviousSize.Height)
+        if (args.NewSize.Height <= args.PreviousSize.Height)
             return;
+
+        if (callPanel?.Active != true)
+        {
+            // A saved transcript can arrive just after the first scroll to the latest turn.
+            // Only follow the new disclosure if the reader was already at the end.
+            if (args.PreviousSize.Height == 0 && !turns.HasLater && turns.Total > 1)
+            {
+                var panel = callPanel;
+                var addedHeight = args.NewSize.Height;
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (!closed && callPanel == panel && panel?.Active == false &&
+                        Conversation.ScrollableHeight - Conversation.VerticalOffset <= addedHeight + 12)
+                        ScrollToLatest();
+                });
+            }
+
+            return;
+        }
 
         var top = VoiceHost.TransformToVisual(Conversation).TransformPoint(default).Y;
         var priorBottom = top + args.PreviousSize.Height;

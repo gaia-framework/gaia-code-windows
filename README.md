@@ -26,7 +26,7 @@ Only **Start call** opens a microphone stream. The chosen provider receives audi
 
 Calls stay in the conversation. Use the bar at the top to mute or end the call. Select its status to jump to the transcript. For models with typed input, **Type in call** opens a separate voice message field without sending or clearing your task draft. You can watch work, answer questions and review tool requests while talking. When voice creates a task, that task opens as soon as the server assigns it.
 
-Expand **Voice call** above the review controls to revisit a call. For multiple calls, use the date and time picker under **Call history**. Old servers without call groups show one continuous transcript. **Task status** shows an update from the coding agent. **Voice assistant** labels the call model’s own replies. A status and its matching spoken copy share one row, with the original recording available from the speaker icon.
+After hangup, expand **Call history** above the review controls to revisit a call. A single call opens immediately. For multiple calls, choose by date and time. The picker previews the first question while open. Old servers without call groups show one continuous transcript. **Task status** shows an update from the coding agent. **Voice assistant** labels the call model’s own replies. A status and its matching spoken copy share one row, with the original recording available from the speaker icon.
 
 Select the speaker again to stop. Replies without a recording have no speaker. Copy a transcript line or use the pencil to append it to your draft for review. Neither action submits a command. The app stops capture and playback when you leave the call or switch away from the window. Ending a call keeps a submitted coding task running.
 
@@ -80,6 +80,10 @@ Use the clock button to queue one follow-up while work continues. The queued mes
 
 ## Questions and session names
 
+Long questions and suggested replies wrap within the conversation. Scroll to read the full question or use **Go to reply** (the down arrow) to reach the answer field. If a different question arrives, the card starts at the first line.
+
+When both a question and a tool request are pending, use **View question** and **View approval** to switch between them. Answering a question leaves the tool decision to you. Returning to the approval always requires opening the review again.
+
 On supported servers the sidebar marks sessions with an open question. GAIA can keep working while you reply. Pick a suggestion or type your own answer, then choose **Send reply** or press **Ctrl+Enter**. Picking a suggestion only fills the reply box. An answer can start a follow-up if the current task finishes first. **Skip** dismisses the question without starting another turn. A reply is tied to one session and question, so status changes leave your draft intact. After an interrupted submission, refresh to check whether it went through before trying again.
 
 The conversation displays the latest context compaction status reported by the server. The time shown for completed compaction uses your local clock.
@@ -100,11 +104,12 @@ session. Selecting an open tool switches to its tab. Close one tab with its
 **×** or close the last tab to hide the pane. Closing a tab leaves file
 drafts intact. Use **End shell** to end a running terminal.
 
-For long conversations, scroll toward the edge to load adjacent turns.
-Use the arrows beside the turn range for the first or latest turn. Select the
-range to jump to a turn by number. New work can continue while you read an
-earlier page. In **Call history**, choose a saved call and use **Earlier**
-and **Newer** to browse older and newer sections of the transcript.
+Conversations open at the latest message. Scroll up to load earlier messages
+and back down to return to recent activity. If a connection drops, use the
+retry button at the edge of the conversation. New work can continue while
+you read older messages. In **Call history**, use **Older messages**
+and **Newer messages** to browse sections of a long transcript. The same
+call remains selected when it continues on the next page.
 
 Drag the divider to resize the conversation and review. With keyboard focus
 on the divider, use the left and right arrow keys. Double-click or press Home
@@ -269,6 +274,8 @@ Choose **Prepare handoff here** on the destination. Instructions start blank. Yo
 ## Local build
 
 Set `GAIA_SMOKE_STOP=1` to invoke the native Stop button against the local HTTP fixture. It checks attempt targeting, recovery after a successful stop with a lost response, an interrupted status read, and a replacement run that must stay active. It also checks the chat and workspace at eight window sizes. Use a separate invocation with `GAIA_SMOKE_ENDPOINT`, `GAIA_SMOKE_PIPE` and `GAIA_SMOKE_STOP_SESSION` only to stop a designated disposable loopback task. This mode sends a real stop request and confirms the same attempt with a fresh read. Never supply production data.
+
+Set `GAIA_SMOKE_QUESTIONS=1` to verify the question card in narrow, short and wide WinUI windows with an isolated local fixture. The run checks long prompts, long identifiers and suggestions, reply focus, approval switching and draft handling. It saves `question-layout.txt` and `question-*.png` beside the smoke executable.
 
 Set `GAIA_SMOKE_CHECKS=1` to exercise all four test statuses, failure output navigation and the transition to a new revision without results. A loopback HTTP fixture covers questions, a lost answer receipt, queued follow-ups, stopping, activity, reasoning summaries, current and earlier run details, compaction markers, renaming and moving sessions. A short-lived renewable pairing exercises grouped steps, on-demand diffs and output, copy controls, file navigation and context usage after the original expiry. It also verifies per-model reasoning controls, explicit resets and draft restoration on reconnect. It needs no external credentials or server. This writes `checks-failed.png`, `checks-missing.png`, `question-*.png`, `activity-*.png` and `effort-*.png` beside the smoke executable.
 

@@ -96,6 +96,20 @@ public sealed class SpeechTests
     }
 
     [Fact]
+    public void SavedCallPreviewUsesFirstSpokenQuestionAndKeepsTheWholeTranscript()
+    {
+        var log = new CallTranscript();
+        var when = DateTimeOffset.UtcNow;
+        const string prompt = "  Check the calendar.  \r\nInclude the weekends.";
+        log.Add(new("status", "assistant", "Loading.", when, CallId: "a", Kind: "status"));
+        log.Add(new("first", "user", prompt, when.AddSeconds(1), CallId: "a"));
+        log.Add(new("last", "user", "Also test phones.", when.AddSeconds(2), CallId: "a"));
+        var saved = Assert.Single(log.SavedCalls());
+        Assert.Equal("Check the calendar.", saved.Preview);
+        Assert.Equal(prompt, saved.Messages[1].Text);
+    }
+
+    [Fact]
     public void NeverFoldMatchingStatusAcrossCallsOrTreatSpokenTextAsAStatus()
     {
         var log = new CallTranscript();
