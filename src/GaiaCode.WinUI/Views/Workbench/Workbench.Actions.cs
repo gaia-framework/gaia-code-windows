@@ -112,13 +112,6 @@ public sealed partial class Workbench
         }
     }
 
-    private async void StopTask(object sender, RoutedEventArgs args)
-    {
-        if (access?.CanCreate != true || detail is not { CanStop: true } session) return;
-        await GuardedAsync(async () =>
-            Accept(await connection!.Sessions.StopAsync(session.Id, Guid.NewGuid(), session.Version)));
-    }
-
     private async void InspectRetainedClick(object sender, RoutedEventArgs args) => await ActAsync("snapshot");
 
     private async void RecoverClick(object sender, RoutedEventArgs args) => await ActAsync("recover");
@@ -189,6 +182,7 @@ public sealed partial class Workbench
     private async void ChooseView()
     {
         if (rendering || busy || detail == null) return;
+        if (paneOpen) requestedPane = true;
         DisplayPanel();
         if (View.SelectedItem == FilesTab) UpdateControls();
         if (View.SelectedItem == AppTab) await DiscoverAppEntriesAsync();

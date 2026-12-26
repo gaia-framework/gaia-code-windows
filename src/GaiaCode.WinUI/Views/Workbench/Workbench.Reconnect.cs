@@ -202,7 +202,9 @@ public sealed partial class Workbench
 
     private async Task ReadStatusAsync(CodeConnection peer, CodeSession current)
     {
-        bool Relevant() => !closed && !busy && connection == peer && ReferenceEquals(current, detail);
+        var stopAtRead = pendingStop;
+        bool Relevant() => !closed && !busy && connection == peer && ReferenceEquals(current, detail) &&
+            ReferenceEquals(stopAtRead, pendingStop);
         try
         {
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -212,7 +214,8 @@ public sealed partial class Workbench
                 if (!Relevant() || dirty) return;
                 Recovered();
                 if (next.Version > current.Version ||
-                    next.Version == current.Version && !SameApproval(current.Approval, next.Approval))
+                    next.Version == current.Version && (pendingStop != null || current.State != next.State ||
+                        current.Attempt != next.Attempt || !SameApproval(current.Approval, next.Approval)))
                 {
                     if (current.State == "review" && next.State != "review") ResetFiles();
                     Accept(next);

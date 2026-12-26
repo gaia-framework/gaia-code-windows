@@ -74,9 +74,16 @@ public sealed class RunActivityTests
         Assert.Equal([1, 2], prior.Reasoning.Select(item => item.Sequence));
         Assert.All(prior.Reasoning, item => Assert.Equal("Reasoning summary", item.Label));
         Assert.All(prior.Reasoning, item => Assert.True(item.HasIndividualDisclosure));
+        Assert.Equal(["Reasoning summary 1 of 2", "Reasoning summary 2 of 2"],
+            prior.Reasoning.Select(item => item.SummaryTitle));
+        Assert.All(prior.Timeline.Where(item => !item.IsReasoning), item => Assert.False(item.ShowSummary));
         var next = RunActivityViewModel.FromTurn(Turn with { Activity = activity with { Id = "run-b" } }, prior)!;
         Assert.Equal(1, Assert.Single(next.Reasoning).Sequence);
         Assert.False(next.Reasoning[0].HasIndividualDisclosure);
+        Assert.False(next.Reasoning[0].ShowSummary);
+        next.Reasoning[0].ReasoningExpanded = true;
+        Assert.True(next.Reasoning[0].ShowSummary);
+        Assert.Equal("Reasoning summary", next.Reasoning[0].SummaryTitle);
     }
 
     [Fact]

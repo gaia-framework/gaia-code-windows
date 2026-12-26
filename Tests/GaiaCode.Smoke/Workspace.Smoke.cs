@@ -80,8 +80,26 @@ public sealed partial class Workbench
                     using var payload = JsonDocument.Parse(content.Length > 0 ? content.ToString() : "{}");
                     if (WithTools && route.EndsWith("/renew", StringComparison.Ordinal)) Ensure(request[0] == "POST" && authenticated);
                     if (WithTools && route.Contains("/activity/", StringComparison.Ordinal)) Ensure(request[0] == "GET" && authenticated);
-                    var reply = Respond(route, payload.RootElement);
+                    object reply;
                     var status = "200 OK";
+                    if (DisabledSpeech && route.StartsWith("/api/v1/code/voice/history?", StringComparison.Ordinal))
+                    {
+                        status = "404 Not Found";
+                        reply = new { message = "Code speech is disabled on this server." };
+                    }
+                    else if (StopCase != null && route == "/api/v1/code/sessions/demo/stop")
+                    {
+                        Ensure(authenticated && request[0] == "POST");
+                        (reply, status) = StopResponse(payload.RootElement);
+                    }
+                    else if (FailStatusRead && route == "/api/v1/code/sessions/demo")
+                    {
+                        Ensure(authenticated && request[0] == "GET");
+                        FailStatusRead = false;
+                        reply = new { message = "Reconnect to read status." };
+                        status = "503 Service Unavailable";
+                    }
+                    else reply = Respond(route, payload.RootElement);
                     if (route.EndsWith("/approval", StringComparison.Ordinal))
                     {
                         Ensure(authenticated && request[0] == "POST");

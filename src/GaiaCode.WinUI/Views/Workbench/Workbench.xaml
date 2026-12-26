@@ -578,6 +578,13 @@
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                 </StackPanel>
                             </Border>
+                            <Grid x:Name="StopNotice" ColumnDefinitions="Auto,*" ColumnSpacing="8"
+                                  Padding="8,4" Visibility="Collapsed">
+                                <ProgressRing x:Name="StopSpinner" Width="16" Height="16" IsActive="False"/>
+                                <TextBlock x:Name="StopNoticeText" Grid.Column="1" TextWrapping="Wrap"
+                                           AutomationProperties.LiveSetting="Polite"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </Grid>
                             <Border x:Name="Composer" CornerRadius="14" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Padding="10">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <Button x:Name="RevealComposer" Visibility="Collapsed" Click="OpenComposer"

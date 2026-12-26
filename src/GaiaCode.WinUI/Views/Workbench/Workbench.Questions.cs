@@ -85,7 +85,7 @@ public sealed partial class Workbench
     {
         if (SendAnswer == null || AgentAnswer == null) return;
 
-        bool ready = displayedQuestion != null && !busy && !requiresRefresh;
+        bool ready = displayedQuestion != null && !busy && !requiresRefresh && pendingStop == null;
         AgentAnswer.IsReadOnly = !ready;
         AnswerOptions.IsEnabled = ready;
         SkipQuestion.IsEnabled = ready && !dirty;
@@ -103,7 +103,7 @@ public sealed partial class Workbench
     private async void RespondToQuestion(object sender, RoutedEventArgs args)
     {
         if (access?.Questions != true || connection is not { } peer || detail is not { Question: { } question } session ||
-            displayedQuestion != (session.Id, question.Id) || busy || requiresRefresh || dirty) return;
+            displayedQuestion != (session.Id, question.Id) || busy || requiresRefresh || pendingStop != null || dirty) return;
 
         var skip = ReferenceEquals(sender, SkipQuestion);
         var text = AgentAnswer.Text.Trim();

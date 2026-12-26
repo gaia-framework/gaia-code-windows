@@ -29,6 +29,8 @@ public sealed partial class VoicePanel : UserControl, IDisposable
 
     internal bool Active => call.Active;
 
+    internal bool HistoryUnavailable => call.HistoryUnavailable;
+
     internal bool Muted => call.Muted;
 
     internal bool Ready => call.Ready;

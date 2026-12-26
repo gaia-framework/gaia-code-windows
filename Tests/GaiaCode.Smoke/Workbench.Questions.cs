@@ -97,13 +97,13 @@ public sealed partial class Workbench
         private CodeSession StopReply(JsonElement payload)
         {
             Ensure(CurrentSession.CanStop && payload.GetProperty("version").GetInt64() == CurrentSession.Version);
+            Ensure(CurrentSession.Attempt == payload.GetProperty("attempt").GetString());
             Ensure(payload.GetProperty("requestId").GetGuid() != Guid.Empty);
             return Update = CurrentSession with
             {
                 Version = CurrentSession.Version + 1,
                 State = "stopped",
-                Question = null,
-                Attempt = null
+                Question = null
             };
         }
     }
@@ -172,12 +172,14 @@ public sealed partial class Workbench
             Ensure(((TextBlock)CurrentRun.FindName("Heading")).Text.StartsWith("Working for "));
             Ensure(((TextBlock)CurrentRun.FindName("Latest")).Text == activity.Entries[^1].Text);
             Ensure(((RunActivityViewModel)CurrentRun.DataContext).Reasoning.All(entry => !entry.ReasoningExpanded));
-            Ensure(((TextBlock)CurrentRun.FindName("ReasoningLabel")).Text == "Show reasoning");
+            Ensure(((TextBlock)CurrentRun.FindName("ReasoningLabel")).Text == "Reasoning");
             var master = (Button)CurrentRun.FindName("ReasoningButton");
             var masterLabel = (TextBlock)CurrentRun.FindName("ReasoningLabel");
             InvokeButton(master);
             await CaptureAsync("question-single", ElementTheme.Dark);
-            Ensure(masterLabel.Text == "Hide reasoning");
+            Ensure(masterLabel.Text == "Reasoning");
+            Ensure(AutomationProperties.GetName(master).StartsWith("Hide reasoning"));
+            Ensure(Descendants<TextBlock>(CurrentRun).Any(block => block.Text == "Reasoning summary"));
             Ensure(!Descendants<Button>(CurrentRun).Any(button => button.Name == "ToggleSummary"));
             Ensure(Descendants<TextBlock>(CurrentRun).Any(row => row.Text == activity.Entries.Single(entry => entry.Kind == "reasoning").Text));
             InvokeButton(master);
@@ -218,7 +220,7 @@ public sealed partial class Workbench
             Ensure(SendArrow.Visibility == Visibility.Visible);
             Ensure(((ItemsControl)CurrentRun.FindName("Markers")).Items.Count == 1);
             Ensure(((TextBlock)CurrentRun.FindName("Heading")).Text == "Worked for 1m 23s");
-            Ensure(((TextBlock)CurrentRun.FindName("ReasoningLabel")).Text == "Show reasoning (2)");
+            Ensure(((TextBlock)CurrentRun.FindName("ReasoningLabel")).Text == "Reasoning (2)");
             var scale = Frame.XamlRoot.RasterizationScale;
             AppWindow.ResizeClient(new((int)(490 * scale), (int)(630 * scale)));
             await Task.Delay(300);
@@ -242,23 +244,35 @@ public sealed partial class Workbench
             InvokeButton((Button)CurrentRun.FindName("ActivityButton"));
             InvokeButton((Button)CurrentRun.FindName("ReasoningButton"));
             await CaptureAsync("question-expanded", ElementTheme.Dark);
-            Ensure(masterLabel.Text == "Hide all reasoning (2)");
+            Ensure(masterLabel.Text == "Reasoning (2)");
+            Ensure(AutomationProperties.GetName(master).StartsWith("Hide all reasoning"));
             var timeline = (ItemsControl)CurrentRun.FindName("Updates");
             Ensure(timeline.Items.Count == 7);
             Ensure(timeline.Items[2] is RunUpdate { Sequence: 1, ReasoningExpanded: true });
             Ensure(timeline.Items[5] is RunUpdate { Sequence: 2, ReasoningExpanded: true });
             var summaries = Descendants<Button>(timeline).Where(button => button.Name == "ToggleSummary").ToArray();
             Ensure(summaries.Length == 2);
+            Ensure(Descendants<TextBlock>(timeline).Any(block => block.Text == "Reasoning summary 1 of 2"));
+            Ensure(Descendants<TextBlock>(timeline).Any(block => block.Text == "Reasoning summary 2 of 2"));
+            AppWindow.ResizeClient(new((int)(380 * scale), (int)(830 * scale)));
+            await Task.Delay(250);
+            Conversation.ChangeView(null, 0, null, true);
+            await CaptureAsync("reasoning-compact", ElementTheme.Light);
+            Ensure(timeline.ActualWidth <= Conversation.ActualWidth && summaries.All(row => row.ActualWidth <= timeline.ActualWidth));
+            AppWindow.ResizeClient(new((int)(1380 * scale), (int)(920 * scale)));
+            await Task.Delay(250);
             InvokeButton(summaries[0]);
             Ensure(timeline.Items[2] is RunUpdate { ReasoningExpanded: false });
             Ensure(timeline.Items[5] is RunUpdate { ReasoningExpanded: true });
             Ensure(AutomationProperties.GetItemStatus(summaries[0]) == "Collapsed");
             Ensure(AutomationProperties.GetItemStatus(summaries[1]) == "Expanded");
-            Ensure(masterLabel.Text == "Show all reasoning (2)");
+            Ensure(masterLabel.Text == "Reasoning (2)");
+            Ensure(AutomationProperties.GetName(master).StartsWith("Show all reasoning"));
             Ensure(AutomationProperties.GetItemStatus(master) == "1 of 2 expanded");
             await CaptureAsync("question-mixed", ElementTheme.Light);
             InvokeButton(master);
-            Ensure(masterLabel.Text == "Hide all reasoning (2)");
+            Ensure(masterLabel.Text == "Reasoning (2)");
+            Ensure(AutomationProperties.GetName(master).StartsWith("Hide all reasoning"));
             await CaptureDialogAsync("question-inspection", await ChooseInspectAsync(CurrentRun), inspect: async dialog =>
             {
                 var disclosure = Descendants<Button>(dialog).Single(item => item.Name == "InspectReasoning");

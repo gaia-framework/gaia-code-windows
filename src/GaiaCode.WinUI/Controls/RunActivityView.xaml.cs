@@ -268,11 +268,12 @@ public sealed partial class RunActivityView : UserControl
         string action = expanded ? "Hide" : "Show";
         string scope = hasTimeline && count > 1 ? " all" : "";
         var countLabel = count > 1 ? $" ({count})" : "";
-        label.Text = $"{action}{scope} reasoning{countLabel}";
+        label.Text = $"Reasoning{countLabel}";
         var description = count == 1 ? "One reasoning summary for this run" : $"{count} reasoning summaries for this run";
-        AutomationProperties.SetName(button, $"{label.Text} · {description}");
+        var command = $"{action}{scope} reasoning";
+        AutomationProperties.SetName(button, $"{command} · {description}");
         AutomationProperties.SetItemStatus(button, visible > 0 && !expanded ? $"{visible} of {count} expanded" : State(expanded));
-        ToolTipService.SetToolTip(button, description);
+        ToolTipService.SetToolTip(button, $"{command} · {description}");
         chevron.Glyph = expanded ? "\uE70D" : "\uE76C";
     }
 
@@ -295,7 +296,7 @@ public sealed partial class RunActivityView : UserControl
         };
         var rows = new ItemsControl
         {
-            ItemTemplate = (DataTemplate)Resources["UpdateTemplate"],
+            ItemTemplate = (DataTemplate)Resources["SummaryTemplate"],
             Visibility = Visibility.Collapsed
         };
         DescribeReasoning(button, label, chevron, summaries.Length, 0);

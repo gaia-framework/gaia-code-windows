@@ -169,7 +169,6 @@ public sealed partial class Workbench
         if (callPanel == null && hasCatalog && detail != null && connection is { } peer)
             MountVoice(peer, null, false);
         UpdateCallStrip();
-        VoiceHistory.Visibility = Show(hasCatalog && detail != null);
         LatestAnswer.Visibility = TurnSummary.Visibility;
         LatestStatus.Visibility = Summary.Visibility;
         foreach (var bar in actionBars)
@@ -338,6 +337,7 @@ public sealed partial class Workbench
         bool active = callPanel?.Active == true;
         bool changed = active != (CallStrip.Visibility == Visibility.Visible);
         CallStrip.Visibility = Show(active);
+        VoiceHistory.Visibility = Show(hasCatalog && detail != null && callPanel?.HistoryUnavailable != true);
         VoiceButton.Visibility = Show(!active && hasCatalog && speech.Call.Available &&
             (detail != null || access?.CanCreate == true));
         SettingsButton.IsEnabled = !active;

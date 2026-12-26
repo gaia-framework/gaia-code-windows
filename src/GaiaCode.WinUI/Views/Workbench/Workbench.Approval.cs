@@ -44,7 +44,7 @@ public sealed partial class Workbench
     {
         var allowed = access is { CanCreate: true, ToolApprovals: true } && displayedApproval?.Complete == true;
         RejectTools.Visibility = ApproveTools.Visibility = Show(allowed);
-        RejectTools.IsEnabled = allowed && !busy && !requiresRefresh && !dirty;
+        RejectTools.IsEnabled = allowed && !busy && !requiresRefresh && !dirty && pendingStop == null;
         ApproveTools.IsEnabled = RejectTools.IsEnabled && !stale;
     }
 

@@ -20,14 +20,18 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
     };
     public int Sequence { get; init; }
     public bool IsReasoning => Kind == "reasoning";
-    public bool HasIndividualDisclosure { get; init; }
-    public string SummaryTitle => $"Reasoning summary {Sequence}";
-    public string SummaryAction => $"{(ReasoningExpanded ? "Hide" : "Show")} reasoning summary {Sequence}";
+    public int SummaryCount { get; init; }
+    public bool HasIndividualDisclosure => SummaryCount > 1;
+    public bool ShowSummary => IsReasoning && (HasIndividualDisclosure || ReasoningExpanded);
+    public bool SingleSummary => IsReasoning && !HasIndividualDisclosure;
+    public string SummaryTitle => HasIndividualDisclosure ? $"Reasoning summary {Sequence} of {SummaryCount}" : "Reasoning summary";
+    public string SummaryAction => $"{(ReasoningExpanded ? "Hide" : "Show")} reasoning summary {Sequence} of {SummaryCount}";
     public string SummaryStatus => ReasoningExpanded ? "Expanded" : "Collapsed";
     public bool IsCompaction => Kind == "compaction";
     public bool IsUpdate => IsMessage && !IsReasoning && !IsCompaction;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSummary))]
     [NotifyPropertyChangedFor(nameof(SummaryChevron))]
     [NotifyPropertyChangedFor(nameof(SummaryAction))]
     [NotifyPropertyChangedFor(nameof(SummaryStatus))]
@@ -68,7 +72,7 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
     {
         var result = new List<RunUpdate>();
         var summaries = previous.Where(step => step.IsReasoning).ToArray();
-        bool multipleSummaries = entries.Count(entry => entry.Kind == "reasoning") > 1;
+        int summaryCount = entries.Count(entry => entry.Kind == "reasoning");
         int sequence = 0;
         var old = previous.SelectMany(step => step.Tools).ToLookup(row => row.Entry);
         var open = previous.Where(step => step.VisibleTools != null)
@@ -88,7 +92,7 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
                     result.Add(new(first.Kind, first.Text, first.At)
                     {
                         Sequence = sequence,
-                        HasIndividualDisclosure = multipleSummaries,
+                        SummaryCount = summaryCount,
                         ReasoningExpanded = prior?.ReasoningExpanded == true && prior.Text == first.Text &&
                             prior.Timestamp == first.At
                     });

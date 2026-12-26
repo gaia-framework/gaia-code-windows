@@ -165,6 +165,8 @@ public sealed partial class VoiceCallViewModel(
 
     public bool RetryHistory { get; private set; }
 
+    public bool HistoryUnavailable { get; private set; }
+
     private readonly CallTranscript transcript = new();
     private IVoiceAudio? audio;
     private CancellationTokenSource? call;
@@ -234,12 +236,23 @@ public sealed partial class VoiceCallViewModel(
             cursor = target;
             before = page.Before;
             RetryHistory = false;
+            HistoryUnavailable = false;
             transcript.Clear();
             foreach (var message in page.Messages)
                 transcript.Add(message);
             History = transcript.SavedCalls();
         }
         catch (Exception) when (token.IsCancellationRequested) { }
+        catch (Exception error) when (selected == null && direction == 0 && Messages.Count == 0 &&
+            error is GaiaApiException { StatusCode: HttpStatusCode.NotFound } or
+                HttpRequestException { StatusCode: HttpStatusCode.NotFound })
+        {
+            // A disabled speech service still supplies the signed-in account in its empty catalog.
+            // Servers without current call models can retain transcripts, so check the archive first.
+            if (version != historyVersion) return;
+            HistoryUnavailable = true;
+            RetryHistory = false;
+        }
         catch (Exception)
         {
             if (version == historyVersion)

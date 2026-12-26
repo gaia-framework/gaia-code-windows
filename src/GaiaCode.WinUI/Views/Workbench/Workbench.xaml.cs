@@ -450,7 +450,7 @@ public sealed partial class Workbench : Window
 
     private void UpdateControls()
     {
-        bool available = !busy && !requiresRefresh;
+        bool available = !busy && !requiresRefresh && pendingStop == null;
         SessionActions.IsEnabled = available;
         UpdateAnswerControls();
         RoutinesButton.IsEnabled = available;
@@ -465,7 +465,8 @@ public sealed partial class Workbench : Window
         Merge.IsEnabled = discoverable && !stale;
         LinkedButton.IsEnabled = discoverable;
         bool interactive = Interactive;
-        Permissions.IsEnabled = Stop.IsEnabled = Rerun.IsEnabled = Target.IsEnabled =
+        Stop.IsEnabled = discoverable && detail?.CanStop == true;
+        Permissions.IsEnabled = Rerun.IsEnabled = Target.IsEnabled =
             Generation.IsEnabled = Prompt.IsEnabled = Comment.IsEnabled =
             Commit.IsEnabled = Push.IsEnabled = ShowReview.IsEnabled = discoverable;
         Recover.IsEnabled = InspectRetained.IsEnabled = Archive.IsEnabled = Worktree.IsEnabled = CheckWorkspace.IsEnabled = discoverable;
@@ -524,7 +525,7 @@ public sealed partial class Workbench : Window
     private void UpdateSubmitButtons()
     {
         if (Send == null || SendComment == null || Prompt == null || Comment == null) return;
-        var enabled = !busy && !requiresRefresh && !dirty;
+        var enabled = !busy && !requiresRefresh && !dirty && pendingStop == null;
         if (detail?.CanQueue == true)
             Send.Visibility = Show(!string.IsNullOrWhiteSpace(Prompt.Text));
         Send.IsEnabled = enabled && !string.IsNullOrWhiteSpace(Prompt.Text) &&
@@ -692,8 +693,7 @@ public sealed partial class Workbench : Window
         CancelPage();
         turns.Clear();
         ViewModel.ClearSelection();
-        RenderAgentQuestion();
-        RenderApproval();
+        ClearStop();
         ResetLocalStatus();
         Sessions.SelectedItem = null;
         dirty = false;
@@ -722,7 +722,15 @@ public sealed partial class Workbench : Window
             CancelPage();
         var previousTurns = turns.Total;
         var changed = detail == null || snapshot.Id != detail.Id || detail.Version != snapshot.Version;
+        var keepThread = !switched && detail?.InProgress == true && !snapshot.InProgress &&
+            Body.Visibility == Visibility.Collapsed && CanvasGrid.ActualWidth is > 0 and < 950;
         ViewModel.Accept(snapshot);
+        ReconcileStop(snapshot);
+        if (keepThread)
+        {
+            paneOpen = false;
+            requestedPane = false;
+        }
         turns.Accept(snapshot.Id, ViewModel.Conversation, followLatest);
         if (Archived.IsChecked == true && !navigator.IsArchived(snapshot))
             Archived.IsChecked = false;
@@ -812,7 +820,6 @@ public sealed partial class Workbench : Window
         ChooseSessionHint.Text = sessions.Length == 0
             ? "No sessions are available for this connection."
             : "Choose a session from the sidebar to review it here.";
-        LayoutPanes();
         FilesTab.Visibility = Show(interactive);
         var showTerminal = CanUseTerminal || SupportsShell;
         TerminalTab.Visibility = Show(showTerminal);
@@ -825,6 +832,7 @@ public sealed partial class Workbench : Window
             ResetReview(live);
             priorReview = live == null ? null : (live.Id, live.Version);
         }
+        LayoutPanes();
         Prompt.PlaceholderText = live == null ? "Describe a task…" : live.CanQueue ? "Queue a follow-up…" : "Request a follow-up…";
         Discussion.Visibility = Show(conversation.Discussion.Length > 0);
         CommentForm.Visibility = Show(access?.Allows(live, "comment") == true);
@@ -843,6 +851,7 @@ public sealed partial class Workbench : Window
         AutomationProperties.SetName(Send, sendAction);
         AutomationProperties.SetName(Prompt, live == null ? "Task" : "Follow-up");
         ToolTipService.SetToolTip(Send, $"{sendAction} (Ctrl+Enter)");
+        UpdateStopNotice();
         Stop.Visibility = Show(access?.CanCreate == true && live?.CanStop == true);
         Prompt.Visibility = Send.Visibility;
         rendering = false;
@@ -863,7 +872,7 @@ public sealed partial class Workbench : Window
             (detail == null ? access.Targets?.Length > 0 : detail.CanContinue || detail.CanQueue || detail.CanStop));
         ComposerViewport.Visibility = Show((detail != null || callPanel == null) &&
             (Composer.Visibility == Visibility.Visible || QuestionCard.Visibility == Visibility.Visible ||
-             ApprovalCard.Visibility == Visibility.Visible));
+             ApprovalCard.Visibility == Visibility.Visible || StopNotice.Visibility == Visibility.Visible));
     }
 
     private static Visibility Show(bool value) => value ? Visibility.Visible : Visibility.Collapsed;

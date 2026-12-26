@@ -43,7 +43,7 @@ public sealed partial class Workbench
 
     private void AdjustLayout(object sender, SizeChangedEventArgs args) => LayoutPanes();
 
-    private bool WaitingForReview => detail is { InProgress: true, Review: null } && !Interactive && !SupportsShell;
+    private bool WaitingForReview => detail is { Review: null } && !Interactive && !SupportsShell;
     private bool WorkspaceAvailable => detail != null && (!WaitingForReview || access?.SideChat == true);
 
     private void LayoutPanes()
@@ -58,10 +58,11 @@ public sealed partial class Workbench
                 ? Math.Max(160, Math.Min(CanvasGrid.ActualHeight - 200, CanvasGrid.ActualHeight * 0.68))
                 : double.PositiveInfinity;
 
-        // A fresh running turn has no diff or files yet. Side chat can still be opened on demand.
+        // A stopped run may have no review at all. Never replace the thread with an empty pane.
         bool visible = WorkspaceAvailable && paneOpen && (WaitingForReview
             ? View.SelectedItem == SideTab
-            : requestedPane || detail?.InProgress != true || CanvasGrid.ActualWidth >= 950);
+            : requestedPane || expanded || CanvasGrid.ActualWidth >= 950 ||
+                View.SelectedItem != View.Items[0] || review.Scope != "branch");
         bool twoColumns = visible && !expanded && CanvasGrid.ActualWidth >= 950;
         OpenSessions.Visibility = Show(!Workspace.IsPaneOpen);
         PaneSessions.Visibility = Show(!Workspace.IsPaneOpen && !twoColumns);

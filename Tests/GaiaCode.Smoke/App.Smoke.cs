@@ -17,7 +17,20 @@ public partial class App
             }
 
             await target.VerifyReviewAsync();
-            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_SCALE") == "1")
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_STOP") == "1")
+            {
+                var workspace = new Workbench();
+                try
+                {
+                    await workspace.VerifyStopAsync();
+                    File.WriteAllText(path, Environment.GetEnvironmentVariable("GAIA_SMOKE_PIPE") != null
+                        ? "PASS WinUI native Stop, terminal state and fresh read with matching attempt on loopback backend"
+                        : "PASS WinUI stop, polling, attempt checks, lost responses, " +
+                        "offline recovery, replacement run, fresh decisions and draft retention");
+                }
+                finally { workspace.Close(); }
+            }
+            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_SCALE") == "1")
             {
                 var workspace = new Workbench();
                 try
