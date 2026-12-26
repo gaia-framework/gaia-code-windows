@@ -536,7 +536,7 @@
                                     </Button>
                                     <Grid x:Name="ComposerFields" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto" SizeChanged="FitOptions"
                                           ColumnSpacing="6">
-                                        <Grid x:Name="Queued" Visibility="Collapsed" Grid.Row="1"
+                                        <Grid x:Name="Queued" Visibility="Collapsed" Grid.ColumnSpan="3"
                                               ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="4">
                                             <FontIcon Glyph="&#xE823;" FontSize="14" VerticalAlignment="Top" Margin="0,2,0,0"
                                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
@@ -573,16 +573,44 @@
                                                                 <Setter Property="Padding" Value="0"/>
                                                             </Style>
                                                         </Flyout.FlyoutPresenterStyle>
-                                                        <StackPanel x:Name="PermissionSheet" Width="282" Padding="14" Spacing="10"
-                                                                    Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
-                                                            <TextBlock Text="Permissions for this turn" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
-                                                            <CheckBox x:Name="AgentDebug" Checked="PermissionChanged" Unchecked="PermissionChanged"
-                                                                      Content="Allow isolated debugging"/>
-                                                            <TextBlock Text="The model can run a debugger in an isolated copy and see variables, program output and page text. These may contain private data."
-                                                                       TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                                            <TextBlock Text="This turns off after you send." TextWrapping="Wrap"
-                                                                       Style="{ThemeResource CaptionTextBlockStyle}"/>
-                                                        </StackPanel>
+                                                        <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled">
+                                                            <StackPanel x:Name="PermissionSheet" Width="330" Padding="16" Spacing="10"
+                                                                        Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+                                                                <TextBlock Text="Permissions" Style="{ThemeResource SubtitleTextBlockStyle}"/>
+                                                                <StackPanel x:Name="ApprovalModes" Spacing="4">
+                                                                    <TextBlock Text="Tool approval" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                                                    <RadioButton x:Name="AskRequired" Content="Ask when required" GroupName="ToolMode"
+                                                                                 Checked="PermissionChanged"/>
+                                                                    <RadioButton x:Name="AutoApprove" Content="Auto for eligible tools" GroupName="ToolMode"
+                                                                                 Checked="PermissionChanged"/>
+                                                                </StackPanel>
+                                                                <StackPanel x:Name="AutoDetails" Spacing="4">
+                                                                    <TextBlock x:Name="AutoScope" TextWrapping="Wrap"/>
+                                                                    <TextBlock x:Name="EligibleTools" TextWrapping="Wrap"
+                                                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                                    <TextBlock Text="Only these tools qualify. Auto cannot skip mandatory approvals or authorize publishing."
+                                                                               TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"/>
+                                                                </StackPanel>
+                                                                <StackPanel x:Name="DebugScopes" Spacing="4">
+                                                                    <TextBlock Text="Isolated debugging" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                                                        <RadioButton x:Name="DebugOff" Content="Off" GroupName="DebugScope"
+                                                                                     MinWidth="0" Checked="PermissionChanged"/>
+                                                                        <RadioButton x:Name="AgentDebug" Content="This turn" GroupName="DebugScope"
+                                                                                     MinWidth="0" Checked="PermissionChanged"/>
+                                                                        <RadioButton x:Name="SessionDebug" Content="Session" GroupName="DebugScope"
+                                                                                     MinWidth="0" Checked="PermissionChanged"/>
+                                                                    </StackPanel>
+                                                                    <TextBlock Text="The model can run code in an isolated copy and see variables, output and page text. These may contain private data."
+                                                                               TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                                </StackPanel>
+                                                                <TextBlock x:Name="PermissionsHint" TextWrapping="Wrap"
+                                                                           Style="{ThemeResource CaptionTextBlockStyle}"/>
+                                                                <Button x:Name="Revoke" Content="Revoke session permissions" Click="RevokeSessionPermissions"
+                                                                        HorizontalAlignment="Stretch"/>
+                                                            </StackPanel>
+                                                        </ScrollViewer>
                                                     </Flyout>
                                                 </Button.Flyout>
                                             </Button>

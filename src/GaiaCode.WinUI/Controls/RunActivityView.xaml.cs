@@ -14,7 +14,6 @@ public sealed partial class RunActivityView : UserControl
     private DispatcherTimer? clock;
     private bool updatesOpen;
     private bool choseDisclosure;
-    private bool reasoningOpen;
     private ContentDialog? inspector;
     internal Func<CodeRunEntry, CancellationToken, Task<CodeRunDetail>>? Fetch { get; set; }
     public bool ShowToolsByDefault { get; set; }
@@ -39,6 +38,8 @@ public sealed partial class RunActivityView : UserControl
         StopClock();
         inspector?.Hide();
         CloseDetails();
+        Updates.ItemsSource = null;
+        Markers.ItemsSource = null;
     }
 
     private void CloseDetails()
@@ -54,7 +55,6 @@ public sealed partial class RunActivityView : UserControl
         {
             CloseDetails();
             choseDisclosure = false;
-            reasoningOpen = false;
             inspector?.Hide();
         }
 
@@ -66,7 +66,7 @@ public sealed partial class RunActivityView : UserControl
         {
             StopClock();
             Latest.Text = "";
-            Updates.ItemsSource = Reasoning.ItemsSource = Markers.ItemsSource = null;
+            Updates.ItemsSource = Markers.ItemsSource = null;
             return;
         }
 
@@ -82,8 +82,8 @@ public sealed partial class RunActivityView : UserControl
         ToolTipService.SetToolTip(Latest, next.Latest);
         Omitted.Text = next.Omitted;
         Omitted.Visibility = Show(next.Omitted.Length > 0);
-        Markers.Visibility = Show(next.Compactions.Length > 0);
-        Markers.ItemsSource = next.Compactions;
+        if (!ReferenceEquals(Markers.ItemsSource, next.Compactions))
+            Markers.ItemsSource = next.Compactions;
         UpdateDisclosure();
         if (next.Running && IsLoaded)
         {
@@ -216,32 +216,92 @@ public sealed partial class RunActivityView : UserControl
 
     private void ToggleReasoning(object sender, RoutedEventArgs args)
     {
-        reasoningOpen = !reasoningOpen;
+        if (run == null) return;
+        bool expand = !updatesOpen || !run.Reasoning.All(step => step.ReasoningExpanded);
+        updatesOpen = true;
+        choseDisclosure = true;
+        foreach (var step in run.Reasoning) step.ReasoningExpanded = expand;
+        UpdateDisclosure();
+    }
+
+    private void ToggleSummaryClick(object sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: RunUpdate { IsReasoning: true } step }) return;
+        step.ReasoningExpanded = !step.ReasoningExpanded;
         UpdateDisclosure();
     }
 
     private void UpdateDisclosure()
     {
         if (run == null) return;
-        var expandable = run.Updates.Length != 0 || run.Omitted.Length != 0;
+        var expandable = run.Timeline.Length != 0 || run.Omitted.Length != 0;
         ActivityButton.IsTabStop = ActivityButton.IsHitTestVisible = expandable;
+        AutomationProperties.SetItemStatus(ActivityButton, expandable ? State(updatesOpen) : "");
         ActivityChevron.Visibility = Show(expandable);
         ActivityChevron.Glyph = updatesOpen ? "\uE70D" : "\uE76C";
         UpdateGroup.Visibility = Show(expandable && updatesOpen);
-        Updates.ItemsSource = updatesOpen ? run.Updates : null;
+        var timeline = updatesOpen ? run.Timeline : null;
+        if (!ReferenceEquals(Updates.ItemsSource, timeline))
+            Updates.ItemsSource = timeline;
+        Markers.Visibility = Show(!updatesOpen && run.Compactions.Length > 0);
         Latest.Visibility = Show(!updatesOpen && run.Latest.Length != 0);
         UpdateTime();
 
-        var count = run.Reasoning.Length;
+        int count = run.Reasoning.Length;
+        int visible = updatesOpen ? run.Reasoning.Count(step => step.ReasoningExpanded) : 0;
         ReasoningButton.Visibility = Show(count > 0);
+        DescribeReasoning(ReasoningButton, ReasoningLabel, ReasoningChevron, count, visible, updatesOpen);
+    }
+
+    private static string State(bool expanded) => expanded ? "Expanded" : "Collapsed";
+
+    private static void DescribeReasoning(
+        Button button, TextBlock label, FontIcon chevron, int count, int visible, bool hasTimeline = false)
+    {
+        bool expanded = count > 0 && visible == count;
+        string action = expanded ? "Hide" : "Show";
+        string scope = hasTimeline && count > 1 ? " all" : "";
         var countLabel = count > 1 ? $" ({count})" : "";
-        ReasoningLabel.Text = (reasoningOpen ? "Hide reasoning" : "Show reasoning") + countLabel;
+        label.Text = $"{action}{scope} reasoning{countLabel}";
         var description = count == 1 ? "One reasoning summary for this run" : $"{count} reasoning summaries for this run";
-        AutomationProperties.SetName(ReasoningButton, $"{ReasoningLabel.Text} · {description}");
-        ToolTipService.SetToolTip(ReasoningButton, description);
-        ReasoningChevron.Glyph = reasoningOpen ? "\uE70D" : "\uE76C";
-        ReasoningGroup.Visibility = Show(count > 0 && reasoningOpen);
-        Reasoning.ItemsSource = reasoningOpen ? run.Reasoning : null;
+        AutomationProperties.SetName(button, $"{label.Text} · {description}");
+        AutomationProperties.SetItemStatus(button, visible > 0 && !expanded ? $"{visible} of {count} expanded" : State(expanded));
+        ToolTipService.SetToolTip(button, description);
+        chevron.Glyph = expanded ? "\uE70D" : "\uE76C";
+    }
+
+    private void AddInspectorReasoning(StackPanel fields, RunUpdate[] summaries)
+    {
+        if (summaries.Length == 0) return;
+
+        var label = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        var chevron = new FontIcon { FontSize = 12 };
+        AutomationProperties.SetAccessibilityView(chevron, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        header.Children.Add(label);
+        header.Children.Add(chevron);
+        var button = new Button
+        {
+            Name = "InspectReasoning",
+            Style = (Style)Application.Current.Resources["SubtleButtonStyle"],
+            Padding = new Thickness(4),
+            Content = header
+        };
+        var rows = new ItemsControl
+        {
+            ItemTemplate = (DataTemplate)Resources["UpdateTemplate"],
+            Visibility = Visibility.Collapsed
+        };
+        DescribeReasoning(button, label, chevron, summaries.Length, 0);
+        button.Click += (_, _) =>
+        {
+            bool expand = rows.ItemsSource == null;
+            rows.ItemsSource = expand ? summaries : null;
+            rows.Visibility = Show(expand);
+            DescribeReasoning(button, label, chevron, summaries.Length, expand ? summaries.Length : 0);
+        };
+        fields.Children.Add(button);
+        fields.Children.Add(rows);
     }
 
     internal async void Inspect(object sender, RoutedEventArgs args)
@@ -249,11 +309,12 @@ public sealed partial class RunActivityView : UserControl
         if (run == null || inspector != null || !IsLoaded) return;
 
         var fields = new StackPanel { Spacing = 12 };
+        AddInspectorReasoning(fields, run.Reasoning);
         foreach (var item in run.Details(DateTimeOffset.UtcNow))
         {
             var row = new Grid { ColumnSpacing = 12 };
-            row.ColumnDefinitions.Add(new() { Width = new(120) });
             row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new() { Width = new(2, GridUnitType.Star) });
             row.Children.Add(new TextBlock
             {
                 Text = item.Label,
@@ -269,7 +330,7 @@ public sealed partial class RunActivityView : UserControl
         {
             XamlRoot = XamlRoot,
             Title = "Run details",
-            Content = new ScrollViewer { Content = fields, MaxHeight = 420, MinWidth = 280 },
+            Content = new ScrollViewer { Content = fields, MaxHeight = 420, Padding = new Thickness(0, 0, 12, 0) },
             CloseButtonText = "Close"
         };
         try { await inspector.ShowAsync(); }

@@ -13,7 +13,7 @@
                 <FontIcon Grid.Column="2" Glyph="&#xE70D;" FontSize="11"/>
             </Grid>
             <Button.Flyout>
-                <Flyout x:Name="Settings" Placement="TopEdgeAlignedLeft" Opening="OpeningSettings">
+                <Flyout x:Name="Settings" Placement="TopEdgeAlignedLeft" Opening="OpeningSettings" Closed="ClosedSettings">
                     <Flyout.FlyoutPresenterStyle>
                         <Style TargetType="FlyoutPresenter">
                             <Setter Property="Padding" Value="0"/>
@@ -38,6 +38,12 @@
                             </StackPanel.Resources>
                             <TextBlock Text="Model" Margin="10,5,10,0" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
                             <TextBlock x:Name="Fixed" Margin="10,4,10,8" TextWrapping="Wrap"/>
+                            <TextBox x:Name="Search" PlaceholderText="Search models" AutomationProperties.Name="Search models"
+                                     Margin="4,2" TextChanged="SearchChanged" KeyDown="SearchKeyDown"
+                                     IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
+                            <TextBlock x:Name="NoMatches" Text="No matching models" Visibility="Collapsed"
+                                       Margin="10,6,10,8" AutomationProperties.LiveSetting="Polite"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             <ListView x:Name="Models" MaxHeight="176" AutomationProperties.Name="Model"
                                       IsItemClickEnabled="True" ItemClick="ModelClicked" SelectionChanged="SelectedModel"
                                       ItemContainerStyle="{StaticResource Option}">
@@ -53,7 +59,8 @@
                             </ListView>
                             <StackPanel x:Name="LevelSection" Padding="0,9,0,0" Margin="0,4,0,0" Spacing="4"
                                         BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-                                <TextBlock Text="Reasoning effort" Margin="10,0" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                <TextBlock x:Name="ReasoningHeading" Text="Reasoning effort" Margin="10,0"
+                                           TextWrapping="Wrap" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
                                 <TextBlock Text="Auto uses the model’s default." Margin="10,0" TextWrapping="Wrap"
                                            Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                 <ListView x:Name="Levels" AutomationProperties.Name="Reasoning effort" MaxHeight="245"

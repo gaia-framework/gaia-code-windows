@@ -83,6 +83,30 @@ public sealed class ActivityDetailTests
     }
 
     [Fact]
+    public async Task PollingReusesStableTimelineAndCancelsReplacedOperations()
+    {
+        var turn = Turn(Edit);
+        var previous = RunActivityViewModel.FromTurn(turn)!;
+        var operation = previous.Updates.Single().Tools.Single();
+        var reply = new TaskCompletionSource<CodeRunDetail>();
+        CancellationToken captured = default;
+        var pending = operation.ToggleAsync((_, token) =>
+        {
+            captured = token;
+            return reply.Task;
+        });
+        var refreshed = turn with { Activity = turn.Activity! with { Entries = [Edit with { }] } };
+        Assert.Same(previous, RunActivityViewModel.FromTurn(refreshed, previous));
+        Assert.False(captured.IsCancellationRequested);
+        var changed = RunActivityViewModel.FromTurn(turn with { Activity = turn.Activity! with { Entries = [Check] } }, previous);
+        Assert.NotSame(previous, changed);
+        Assert.True(captured.IsCancellationRequested);
+        reply.SetResult(new(false, Output: "Stale result"));
+        await pending;
+        Assert.Null(operation.Capture);
+    }
+
+    [Fact]
     public async Task LateAndUnavailableResponsesDoNotRevealPrivateErrorsOrOverwriteNewData()
     {
         var row = new ToolActivity(Check);

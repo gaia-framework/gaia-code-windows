@@ -49,20 +49,45 @@
         </DataTemplate>
         <DataTemplate x:Key="TimelineTemplate" x:DataType="vm:RunUpdate">
             <StackPanel>
-                <TextBlock Text="{x:Bind Text}" Margin="6,6" Visibility="{x:Bind IsMessage}" TextWrapping="Wrap"
+                <TextBlock x:Name="UpdateText" Text="{x:Bind Text}" Margin="6,6" x:Load="{x:Bind IsUpdate}" TextWrapping="Wrap"
                            IsTextSelectionEnabled="True" ToolTipService.ToolTip="{x:Bind Time}"/>
-                <Button x:Name="ToolGroupButton" Visibility="{x:Bind IsGroup}" Style="{StaticResource SubtleButtonStyle}"
+                <StackPanel x:Name="SummarySection" x:Load="{x:Bind IsReasoning}" Spacing="4" Margin="0,2">
+                    <Button x:Name="ToggleSummary" Style="{StaticResource SubtleButtonStyle}" Click="ToggleSummaryClick"
+                            x:Load="{x:Bind HasIndividualDisclosure}"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            AutomationProperties.Name="{x:Bind SummaryAction, Mode=OneWay}"
+                            AutomationProperties.ItemStatus="{x:Bind SummaryStatus, Mode=OneWay}" Padding="6,4">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" HorizontalAlignment="Left">
+                                <TextBlock Text="{x:Bind SummaryTitle}" TextWrapping="Wrap"/>
+                                <FontIcon Grid.Column="1" Glyph="{x:Bind SummaryChevron, Mode=OneWay}" FontSize="12"
+                                          AutomationProperties.AccessibilityView="Raw"/>
+                            </Grid>
+                            <TextBlock Grid.Column="1" Text="{x:Bind Time}" Style="{ThemeResource CaptionTextBlockStyle}"
+                                       VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        </Grid>
+                    </Button>
+                    <TextBlock x:Name="SummaryText" x:Load="{x:Bind ReasoningExpanded, Mode=OneWay}"
+                               ToolTipService.ToolTip="{x:Bind Time}"
+                               Text="{x:Bind Text}" TextWrapping="Wrap" Margin="12,0,6,6"
+                               IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
+                <TextBlock x:Name="CompactionText" Text="{x:Bind Text}" Margin="6,6" x:Load="{x:Bind IsCompaction}" TextWrapping="Wrap"
+                           Style="{StaticResource CaptionTextBlockStyle}" ToolTipService.ToolTip="{x:Bind Time}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <Button x:Name="ToolGroupButton" x:Load="{x:Bind IsGroup}" Style="{StaticResource SubtleButtonStyle}"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="6,4"
                         Click="ToggleTools" ToolTipService.ToolTip="{x:Bind Time}" AutomationProperties.Name="{x:Bind Text}">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                        <FontIcon Glyph="{x:Bind Chevron, Mode=OneWay}" FontSize="10"
-                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                        <TextBlock Grid.Column="1" Text="{x:Bind Text}" TextWrapping="Wrap" FontWeight="SemiBold"/>
-                        <TextBlock Grid.Column="2" Text="{x:Bind Status}" Visibility="{x:Bind NeedsAttention}" VerticalAlignment="Center"
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <TextBlock Text="{x:Bind Text}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                        <TextBlock Grid.Column="1" Text="{x:Bind Status}" Visibility="{x:Bind NeedsAttention}" VerticalAlignment="Center"
                                    Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <FontIcon Grid.Column="2" Glyph="{x:Bind Chevron, Mode=OneWay}" FontSize="12"
+                                  AutomationProperties.AccessibilityView="Raw"/>
                     </Grid>
                 </Button>
-                <ItemsControl ItemsSource="{x:Bind VisibleTools, Mode=OneWay}" Margin="14,0,0,0" ItemTemplate="{StaticResource ToolTemplate}"/>
+                <ItemsControl x:Name="DisplayedTools" x:Load="{x:Bind HasVisibleTools, Mode=OneWay}"
+                              ItemsSource="{x:Bind VisibleTools, Mode=OneWay}" Margin="10,0,0,0" ItemTemplate="{StaticResource ToolTemplate}"/>
             </StackPanel>
         </DataTemplate>
         <DataTemplate x:Key="UpdateTemplate">
@@ -83,8 +108,8 @@
                     <FontIcon x:Name="StatusIcon" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     <TextBlock x:Name="Heading" Grid.Column="1" TextTrimming="CharacterEllipsis"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                    <FontIcon x:Name="ActivityChevron" Grid.Column="2" Glyph="&#xE76C;" FontSize="10"
-                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <FontIcon x:Name="ActivityChevron" Grid.Column="2" Glyph="&#xE76C;" FontSize="12"
+                              AutomationProperties.AccessibilityView="Raw"/>
                 </Grid>
             </Button>
             <Button Grid.Column="1" x:Name="RunMenu" Style="{StaticResource SubtleButtonStyle}"
@@ -100,6 +125,14 @@
         <TextBlock x:Name="Latest" TextWrapping="Wrap" MaxLines="2" Margin="4,0,4,4"
                    TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <Button x:Name="ReasoningButton" Style="{StaticResource SubtleButtonStyle}" Padding="4,3"
+                HorizontalAlignment="Left" Click="ToggleReasoning" Visibility="Collapsed">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock x:Name="ReasoningLabel" TextWrapping="Wrap"/>
+                <FontIcon x:Name="ReasoningChevron" Grid.Column="1" Glyph="&#xE76C;" FontSize="12"
+                          AutomationProperties.AccessibilityView="Raw"/>
+            </Grid>
+        </Button>
         <StackPanel x:Name="UpdateGroup" Visibility="Collapsed" Margin="10,0,0,4" Padding="12,0,0,0"
                     BorderThickness="1,0,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
             <TextBlock x:Name="Omitted" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
@@ -120,32 +153,5 @@
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <Button x:Name="ReasoningButton" Style="{StaticResource SubtleButtonStyle}" Padding="4,3"
-                HorizontalAlignment="Left" Click="ToggleReasoning" Visibility="Collapsed">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon x:Name="ReasoningChevron" Glyph="&#xE76C;" FontSize="10"
-                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                <TextBlock x:Name="ReasoningLabel" Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-            </StackPanel>
-        </Button>
-        <Border x:Name="ReasoningGroup" Padding="12,0,0,0" Margin="10,0,0,4" Visibility="Collapsed"
-                BorderThickness="1,0,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-            <ItemsControl x:Name="Reasoning">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:RunUpdate">
-                        <StackPanel Spacing="4" Margin="0,4,0,10">
-                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                <TextBlock Text="Summary" Style="{ThemeResource CaptionTextBlockStyle}"/>
-                                <TextBlock Text="{x:Bind Sequence}" Style="{ThemeResource CaptionTextBlockStyle}"/>
-                                <TextBlock Text="{x:Bind Time}" Margin="5,0,0,0" Style="{ThemeResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                            </StackPanel>
-                            <TextBlock Text="{x:Bind Text}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                        </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </Border>
     </StackPanel>
 </UserControl>

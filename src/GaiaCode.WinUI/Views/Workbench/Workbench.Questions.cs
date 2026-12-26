@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace GaiaCode.Views;
@@ -16,7 +17,7 @@ public sealed partial class Workbench
         QuestionCard.Visibility = Show(question != null);
         ResponseHint.Text = detail?.State == "review"
             ? "Your reply starts a follow-up."
-            : "Work continues. A reply after completion starts a follow-up.";
+            : "You can reply while work continues. A later reply starts a follow-up.";
 
         // The worker can complete, compact or change its version while the user is typing.
         // Keep the reply tied to this question only, never to the next question.
@@ -41,7 +42,7 @@ public sealed partial class Workbench
     private void UpdateComposerLayout()
     {
         if (ComposerFields == null || CanvasGrid == null) return;
-        var compact = displayedQuestion != null && !composerRequested && CanvasGrid.ActualHeight is > 0 and < 620 &&
+        var compact = !HasSavedPermissions && displayedQuestion != null && !composerRequested && CanvasGrid.ActualHeight is > 0 and < 620 &&
             Prompt.Text.Length == 0 && detail is { CanQueue: true } or { CanContinue: true };
         RevealComposer.Visibility = Show(compact);
         ComposerFields.Visibility = Show(!compact);
@@ -67,8 +68,11 @@ public sealed partial class Workbench
 
     private void MarkReply(Button button)
     {
-        button.Style = button.Tag is string option && option == AgentAnswer.Text
-            ? (Style)Application.Current.Resources["AccentButtonStyle"] : null;
+        bool chosen = button.Tag is string option && option == AgentAnswer.Text;
+        var next = chosen ? (Style)Application.Current.Resources["AccentButtonStyle"] : null;
+        if (button.Style != next)
+            button.Style = next;
+        AutomationProperties.SetItemStatus(button, chosen ? "Selected reply" : "Suggested reply");
     }
 
     private void AnswerChanged(object sender, TextChangedEventArgs args)

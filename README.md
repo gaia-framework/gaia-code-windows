@@ -18,7 +18,11 @@ The server sets a time limit on each pairing. When renewal is available, the wor
 
 Open the model menu under the prompt to choose a model. If the server offers reasoning levels for that model, a **Reasoning effort** section appears in the same menu. **Auto** uses the model default. **Off** is available only for models that accept `none`. Switching models updates the choices and keeps a separate selection for each model while drafting. You can choose the effort for a new session, follow-up, queued message or linked task handoff. Retrying a handoff keeps the original selection.
 
+Type a provider or model name into **Search models**. Matching ignores case and accepts multiple words in any order. Filtering keeps the current model and effort until you choose a result. Press Enter when one result remains to select it. The same search is available in linked task handoffs.
+
 Inspect a completed run to see the model and explicit reasoning effort used for that turn. Reasoning effort and the availability of a public reasoning summary are independent. The count beside **Show reasoning** tells you how many summaries the provider shared for that run.
+
+For a single summary, select **Show reasoning** to read it in context. When several summaries are available, open the timeline and expand a numbered summary or select **Show all reasoning**. Each summary stays in sequence with progress messages, tools and compaction markers. A right chevron marks a collapsed section and a down chevron marks an open section. Press Enter or Space on the focused control to toggle it.
 
 Select the context meter to see how much of the latest request’s usable input window was consumed, the reserved output allowance and whether the count was measured or estimated. The meter disappears when that information is unavailable. Run-wide token totals remain in **Inspect run details**.
 
@@ -198,7 +202,11 @@ Open **Debug a local Windows app** on the connection screen or choose the play i
 5. For Chromium, capture the current frame. Continue execution to enable clicks, then select a point in the preview. The client translates it to the isolated browser viewport. All controls depend on advertised capabilities.
 6. **Stop** ends the program. Ending the lease discards the isolated snapshot. Reconnect to inspect state after a lost response. The app never resends an uncertain debugger operation.
 
-Use **Permissions** (the shield beside the model menu) to **Allow isolated debugging** on an eligible task. This shares variables, output and page text with the model. It starts off, cannot be queued and clears after sending, changing repositories or receiving a new task version. While enabled the shield shows an accent dot. Browser evidence returned by the server appears beneath the summary with its revision.
+The shield beside the model menu opens **Permissions**. Isolated debugging shares variables, output and page text with the model. It starts off. **This turn** clears after sending, changing repositories or receiving a new task version. Paired servers can also offer **Session**. Browser evidence returned by the server appears beneath the summary with its revision.
+
+**Ask when required** is the default. The server lists the specific tools covered by **Auto** for the selected target. If the list includes `code_workspace`, Auto allows file edits and checks in this task’s checkout without asking again. Auto cannot skip mandatory approvals or authorize publishing.
+
+A session grant applies when you send your next manual message. Queued messages use saved session permissions. A linked handoff sends no grants. A colored dot on the shield indicates a saved or selected grant. Choose **Revoke session permissions** to clear both grants immediately, including during a run. Existing approval requests still require a decision.
 
 When the server requires a tool decision, expand **Review tool** or **Review all tools**. Read the proposed actions, then choose **Approve once** or **Reject**. The decision applies to that specific request. Questions and debugger permission are independent. If a different device already responded, the app reloads the task. A lost response requires a refresh before any further action.
 
@@ -218,6 +226,8 @@ Choose **Prepare handoff here** on the destination. Instructions start blank. Yo
 
 Set `GAIA_SMOKE_CHECKS=1` to exercise all four test statuses, failure output navigation and the transition to a new revision without results. A loopback HTTP fixture covers questions, a lost answer receipt, queued follow-ups, stopping, activity, reasoning summaries, current and earlier run details, compaction markers, renaming and moving sessions. A short-lived renewable pairing exercises grouped steps, on-demand diffs and output, copy controls, file navigation and context usage after the original expiry. It also verifies per-model reasoning controls, explicit resets and draft restoration on reconnect. It needs no external credentials or server. This writes `checks-failed.png`, `checks-missing.png`, `question-*.png`, `activity-*.png` and `effort-*.png` beside the smoke executable.
 
+The same test opens, refreshes and collapses a 144-entry activity timeline 16 times. It checks chevrons, accessibility states and row release on collapse. `activity-memory.csv` records process private bytes, managed bytes, handle counts and items still bound to the collapsed timeline every four cycles. Use these samples to investigate changes across comparable runs. They cannot establish that every object was collected.
+
 For the managed workspace smoke test, set `GAIA_SMOKE_WORKSPACE=1` on a smoke build with no pairing variables. The app uses a short-lived loopback fixture, synthetic files and shell responses. It records `workspace-range.png`, `workspace-merge.png`, `workspace-evidence.png`, `workspace-rebase.png`, `workspace-apply.png`, `workspace-debugger.png`, `workspace-narrow.png` and `workspace-local-debugger.png` beside the executable. To verify only read operations against a disposable loopback managed QA workspace, also set `GAIA_SMOKE_API`, `GAIA_SMOKE_PAIR`, `GAIA_SMOKE_ID` and `GAIA_SMOKE_FILE` for a task with two saved revisions, approved extensions and a known conflict. This second mode uses a one-time pairing, checks the merge preview, compares revisions and disconnects.
 
 ### Build from a fresh checkout
@@ -230,7 +240,7 @@ $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
 dotnet run --project $app --no-build
 ```
 
-The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.24` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
+The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.25` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
 
 For the native control smoke test, run `dotnet build $app --no-restore -p:GaiaSmoke=true`. This copies the synthetic calendar snapshot to the debug output. Start `GaiaCode.exe` under `src/GaiaCode.WinUI/bin/Debug/net10.0-windows10.0.22621.0/win-x64` and inspect the freshly written `smoke.txt` there. The test instantiates the actual window without activating it, selects the diff, summary and passing test output and closes the review. Rebuild without that flag for interactive use. Smoke builds cannot be published.
 

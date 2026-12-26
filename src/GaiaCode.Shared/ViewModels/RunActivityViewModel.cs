@@ -29,14 +29,16 @@ public sealed record RunDetail(string Label, string Value);
 
 public sealed record ContextUsage(CodeRunContext Snapshot)
 {
-    public decimal Percent => Math.Round(100m * Snapshot.InputTokens / Snapshot.UsableTokens, MidpointRounding.AwayFromZero);
-    private string Rounded => Percent switch
+    public decimal Percent => 100m * Snapshot.InputTokens / Snapshot.UsableTokens;
+    private decimal RoundedPercent => Math.Round(Percent, MidpointRounding.AwayFromZero);
+    private string Rounded => RoundedPercent switch
     {
         0 when Snapshot.InputTokens > 0 => "<1%",
         100 when Snapshot.InputTokens < Snapshot.UsableTokens => ">99%",
         _ => $"{Percent:N0}%"
     };
-    public string Label => Snapshot.Accuracy == "estimated" && Percent is > 0 and < 100 ? $"≈{Rounded}" : Rounded;
+    public string Label => Snapshot.Accuracy == "measured" ? Rounded :
+        RoundedPercent is > 0 and < 100 ? $"≈{Rounded}" : $"Est. {Rounded}";
     public string Description => $"Last request · {Snapshot.Accuracy} at {Snapshot.At.ToLocalTime():G}\n" +
         $"{Label} used · {Snapshot.InputTokens:N0} of {Snapshot.UsableTokens:N0} usable tokens\n" +
         $"{Snapshot.WindowTokens:N0} total · {Snapshot.ReservedOutputTokens:N0} reserved for output";
@@ -65,28 +67,37 @@ public sealed class RunActivityViewModel
         if (prior?.Id == Id && (prior.activity.Entries ?? []).SequenceEqual(activity.Entries ?? []))
         {
             Updates = prior.Updates;
+            Timeline = prior.Timeline;
             Reasoning = prior.Reasoning;
             Compactions = prior.Compactions;
             return;
         }
 
         var entries = (activity.Entries ?? []).Where(entry => entry != null && !string.IsNullOrWhiteSpace(entry.Text)).ToArray();
-        Updates = RunUpdate.Group(entries, prior?.Id == Id ? prior.Updates : []);
-        Reasoning = Messages("reasoning");
-        Compactions = Messages("compaction");
-
-        RunUpdate[] Messages(string kind) => entries.Where(entry => entry.Kind == kind)
-            .Select((entry, index) => new RunUpdate(entry.Kind, entry.Text, entry.At) { Sequence = index + 1 }).ToArray();
+        Timeline = RunUpdate.Group(entries, prior?.Id == Id ? prior.Timeline : []);
+        Updates = Timeline.Where(entry => !entry.IsReasoning && !entry.IsCompaction).ToArray();
+        Reasoning = Timeline.Where(entry => entry.IsReasoning).ToArray();
+        Compactions = Timeline.Where(entry => entry.IsCompaction).ToArray();
     }
 
-    public static RunActivityViewModel? FromTurn(CodeTurn? turn, RunActivityViewModel? prior = null) =>
-        turn?.Activity is { Id.Length: > 0, Status: "running" or "completed" or "failed" or "stopped" } activity
-            ? new(activity, turn, prior) : null;
+    public static RunActivityViewModel? FromTurn(CodeTurn? turn, RunActivityViewModel? prior = null)
+    {
+        if (turn?.Activity is not { Id.Length: > 0, Status: "running" or "completed" or "failed" or "stopped" } snapshot)
+            return null;
+
+        if (prior != null && prior.model == turn.Model && prior.effort == turn.ReasoningEffort &&
+            prior.activity == snapshot with { Entries = prior.activity.Entries } &&
+            (prior.activity.Entries ?? []).SequenceEqual(snapshot.Entries ?? []))
+            return prior;
+
+        return new(snapshot, turn, prior);
+    }
 
     public string Id => activity.Id;
     public string Status => activity.Status;
     public bool Running => Status == "running" && activity.FinishedAt == null;
     public ContextUsage? Context { get; }
+    public RunUpdate[] Timeline { get; }
     public RunUpdate[] Updates { get; }
     public RunUpdate[] Reasoning { get; }
     public RunUpdate[] Compactions { get; }

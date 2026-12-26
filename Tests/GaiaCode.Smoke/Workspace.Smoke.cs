@@ -132,7 +132,11 @@ public sealed partial class Workbench
                         new CodeRunDetail(true, Output: CapturedOutput);
                 case "capabilities":
                     return new CodeCapabilities(true, 1, true, true,
-                    [new("managed", "Calendar", "main", "Managed", Shell: true, Interactive: true) { AgentDebug = true }],
+                    [new("managed", "Calendar", "main", "Managed", Shell: true, Interactive: true)
+                    {
+                        AgentDebug = true,
+                        AutoApproveTools = WithEffort ? ["code_workspace", "workspace_debug_start"] : null
+                    }],
                     Interactive: true, ReviewScopes: true, Projects: WithQuestions)
                     {
                         Model = WithQuestions ? "Calendar QA" : "Review",
@@ -147,6 +151,7 @@ public sealed partial class Workbench
                         } : null,
                         Questions = WithQuestions,
                         ToolApprovals = WithApprovals,
+                        SessionPermissions = WithEffort,
                         RenameSessions = WithQuestions,
                         Archive = WithQuestions,
                         Ranges = true,
@@ -159,6 +164,7 @@ public sealed partial class Workbench
                 case "sessions": return new CodeSessionList([CurrentSession]);
                 case "demo": return CurrentSession;
                 case "approval" when WithApprovals: return ApprovalReply(payload);
+                case "permissions" when WithEffort: return RevokeReply(payload);
                 case "projects" when WithQuestions: return ProjectsReply(payload);
                 case "rename" when WithQuestions: return RenameReply(payload);
                 case "answer" when WithQuestions: return AnswerReply(payload);

@@ -61,6 +61,7 @@ public sealed partial class Workbench
         await CaptureAsync("checks-missing", ElementTheme.Light);
         Ensure(RunFromChecks.Content as string == "Run checks" && ViewOutput.Visibility == Visibility.Collapsed && Results.Text == "");
         Ensure(connection == null);
+        await VerifyReasoningLifetimeAsync(task);
         ResetWorkspace();
         ViewModel.Disconnect();
         await VerifySessionUpdatesAsync();

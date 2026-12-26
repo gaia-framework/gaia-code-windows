@@ -24,7 +24,13 @@ public sealed partial class Workbench
     {
         if (ViewModel.Conversation.Run?.Context is not { } context || !ContextMeter.IsEnabled) return;
         var snapshot = context.Snapshot;
+        var label = snapshot.Accuracy == "estimated" ? "Estimated" : "Measured";
         var content = new StackPanel { Spacing = 12 };
+        content.Children.Add(new TextBlock
+        {
+            Text = $"{label} input · Last request at {snapshot.At.ToLocalTime():g}",
+            TextWrapping = TextWrapping.Wrap
+        });
         content.Children.Add(new TextBlock
         {
             Text = $"{context.Label} used · {snapshot.InputTokens:N0} of {snapshot.UsableTokens:N0} input tokens",
@@ -42,11 +48,11 @@ public sealed partial class Workbench
             Text = $"{snapshot.WindowTokens:N0} total · {snapshot.ReservedOutputTokens:N0} reserved for output",
             TextWrapping = TextWrapping.Wrap
         });
-        var label = snapshot.Accuracy == "estimated" ? "Estimated" : "Measured";
         content.Children.Add(new TextBlock
         {
-            Text = $"{label} for the last request at {snapshot.At.ToLocalTime():t}. " +
-                "Includes instructions, tools and any allowance for compaction.",
+            Text = "Includes instructions, tools and context from this request. " +
+                "The percentage uses the input budget after reserving output." +
+                (snapshot.Accuracy == "estimated" ? " The provider’s count may differ." : ""),
             Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
             TextWrapping = TextWrapping.Wrap
         });

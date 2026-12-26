@@ -54,7 +54,8 @@ public sealed partial class Workbench
         var reasoning = ViewModel.Reasoning.ForRequest(access, ActiveModel);
         var project = detail == null ? CurrentProject : null;
         var prompt = Prompt.Text.Trim();
-        var debug = OffersAgentDebug && AgentDebug.IsChecked == true;
+        var debug = CanChoosePermissions && PermissionTarget?.AgentDebug == true && AgentDebug.IsChecked == true;
+        var grants = RequestedPermissions();
         await GuardedAsync(async () =>
         {
             string? expected = null;
@@ -65,20 +66,20 @@ public sealed partial class Workbench
                 expected = snapshot.Base;
             }
             var key = lastTurn is { } last &&
-                (last.Id, last.Version, last.Target, last.Model, last.Reasoning, last.Base, last.Text, last.Debug) ==
-                (detail?.Id, detail?.Version, target?.Id, model, reasoning, expected, prompt, debug)
+                (last.Id, last.Version, last.Target, last.Model, last.Reasoning, last.Base, last.Text, last.Debug, last.Grants) ==
+                (detail?.Id, detail?.Version, target?.Id, model, reasoning, expected, prompt, debug, grants)
                 ? last.Key : Guid.NewGuid();
-            lastTurn = (detail?.Id, detail?.Version, target?.Id, model, reasoning, expected, prompt, debug, key);
+            lastTurn = (detail?.Id, detail?.Version, target?.Id, model, reasoning, expected, prompt, debug, grants, key);
             var next = detail switch
             {
                 { } prior => await connection!.Sessions.SubmitTurnAsync(prior.Id, key, prior.Version,
-                    prompt, model, prior.CanQueue ? prior.Attempt : null, reasoning, debug),
+                    prompt, model, prior.CanQueue ? prior.Attempt : null, reasoning, debug, grants, default),
                 null when expected != null => await connection!.CreateLocalTurnAsync(
-                    key, target!.Id, prompt, model, expected, reasoning, debug),
-                _ => await connection!.Sessions.CreateTurnAsync(key, target!.Id, prompt, model, reasoning, debug)
+                    key, target!.Id, prompt, model, expected, reasoning, debug, grants, default),
+                _ => await connection!.Sessions.CreateTurnAsync(key, target!.Id, prompt, model, reasoning, debug, grants, default)
             };
             lastTurn = null;
-            AgentDebug.IsChecked = false;
+            permissionOwner = null;
             Prompt.Text = "";
             ResetFiles();
             Accept(next);

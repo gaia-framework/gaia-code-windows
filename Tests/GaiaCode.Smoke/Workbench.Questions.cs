@@ -1,7 +1,9 @@
 #if GAIA_SMOKE
 using Gaia.Sdk.Code;
 using GaiaCode.Controls;
+using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
@@ -169,8 +171,17 @@ public sealed partial class Workbench
             Ensure(Body.Visibility == Visibility.Collapsed);
             Ensure(((TextBlock)CurrentRun.FindName("Heading")).Text.StartsWith("Working for "));
             Ensure(((TextBlock)CurrentRun.FindName("Latest")).Text == activity.Entries[^1].Text);
-            Ensure(((ItemsControl)CurrentRun.FindName("Reasoning")).Items.Count == 0);
+            Ensure(((RunActivityViewModel)CurrentRun.DataContext).Reasoning.All(entry => !entry.ReasoningExpanded));
             Ensure(((TextBlock)CurrentRun.FindName("ReasoningLabel")).Text == "Show reasoning");
+            var master = (Button)CurrentRun.FindName("ReasoningButton");
+            var masterLabel = (TextBlock)CurrentRun.FindName("ReasoningLabel");
+            InvokeButton(master);
+            await CaptureAsync("question-single", ElementTheme.Dark);
+            Ensure(masterLabel.Text == "Hide reasoning");
+            Ensure(!Descendants<Button>(CurrentRun).Any(button => button.Name == "ToggleSummary"));
+            Ensure(Descendants<TextBlock>(CurrentRun).Any(row => row.Text == activity.Entries.Single(entry => entry.Kind == "reasoning").Text));
+            InvokeButton(master);
+            InvokeButton((Button)CurrentRun.FindName("ActivityButton"));
             var heading = (TextBlock)CurrentRun.FindName("Heading");
             var before = heading.Text;
             for (var tick = 0; tick < 30 && before == heading.Text; tick++)
@@ -231,11 +242,36 @@ public sealed partial class Workbench
             InvokeButton((Button)CurrentRun.FindName("ActivityButton"));
             InvokeButton((Button)CurrentRun.FindName("ReasoningButton"));
             await CaptureAsync("question-expanded", ElementTheme.Dark);
-            Ensure(((ItemsControl)CurrentRun.FindName("Updates")).Items.Count == 4);
-            Ensure(((ItemsControl)CurrentRun.FindName("Reasoning")).Items.Count == 2);
-            await CaptureDialogAsync("question-inspection", await ChooseInspectAsync(CurrentRun));
-            InvokeButton((Button)CurrentRun.FindName("ActivityButton"));
+            Ensure(masterLabel.Text == "Hide all reasoning (2)");
+            var timeline = (ItemsControl)CurrentRun.FindName("Updates");
+            Ensure(timeline.Items.Count == 7);
+            Ensure(timeline.Items[2] is RunUpdate { Sequence: 1, ReasoningExpanded: true });
+            Ensure(timeline.Items[5] is RunUpdate { Sequence: 2, ReasoningExpanded: true });
+            var summaries = Descendants<Button>(timeline).Where(button => button.Name == "ToggleSummary").ToArray();
+            Ensure(summaries.Length == 2);
+            InvokeButton(summaries[0]);
+            Ensure(timeline.Items[2] is RunUpdate { ReasoningExpanded: false });
+            Ensure(timeline.Items[5] is RunUpdate { ReasoningExpanded: true });
+            Ensure(AutomationProperties.GetItemStatus(summaries[0]) == "Collapsed");
+            Ensure(AutomationProperties.GetItemStatus(summaries[1]) == "Expanded");
+            Ensure(masterLabel.Text == "Show all reasoning (2)");
+            Ensure(AutomationProperties.GetItemStatus(master) == "1 of 2 expanded");
+            await CaptureAsync("question-mixed", ElementTheme.Light);
+            InvokeButton(master);
+            Ensure(masterLabel.Text == "Hide all reasoning (2)");
+            await CaptureDialogAsync("question-inspection", await ChooseInspectAsync(CurrentRun), inspect: async dialog =>
+            {
+                var disclosure = Descendants<Button>(dialog).Single(item => item.Name == "InspectReasoning");
+                Ensure(disclosure.IsTabStop && AutomationProperties.GetItemStatus(disclosure) == "Collapsed");
+                InvokeButton(disclosure);
+                await RenderProofAsync("question-inspection-expanded", dialog);
+                Ensure(AutomationProperties.GetItemStatus(disclosure) == "Expanded");
+                Ensure(Descendants<TextBlock>(dialog).Any(block => block.Text.StartsWith("The mobile layout")));
+                InvokeButton(disclosure);
+                Ensure(AutomationProperties.GetItemStatus(disclosure) == "Collapsed");
+            });
             InvokeButton((Button)CurrentRun.FindName("ReasoningButton"));
+            InvokeButton((Button)CurrentRun.FindName("ActivityButton"));
 
             await CaptureDialogAsync("rename-session", await ChooseSessionActionAsync("Rename session"),
                 dialog => DialogInput(dialog).Text = "Phone layout");
@@ -362,7 +398,7 @@ public sealed partial class Workbench
         Accept(session with { Version = session.Version + 1 });
         await CaptureAsync("question-earlier", ElementTheme.Light);
         Ensure(Descendants<RunActivityView>(History).Single() == prior);
-        Ensure(((ItemsControl)prior.FindName("Reasoning")).Items.Count == 2);
+        Ensure(((RunActivityViewModel)prior.DataContext).Reasoning.Count(entry => entry.ReasoningExpanded) == 2);
         await CaptureDialogAsync("question-earlier-inspection", await ChooseInspectAsync(prior));
     }
 

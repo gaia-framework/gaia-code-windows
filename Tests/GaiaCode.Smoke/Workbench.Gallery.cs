@@ -94,7 +94,8 @@ public sealed partial class Workbench
         ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
     }
 
-    private async Task CaptureDialogAsync(string name, Action open, Action<ContentDialog>? fill = null)
+    private async Task CaptureDialogAsync(string name, Action open, Action<ContentDialog>? fill = null,
+        Func<ContentDialog, Task>? inspect = null)
     {
         static ContentDialog? Find(DependencyObject? element)
         {
@@ -118,6 +119,7 @@ public sealed partial class Workbench
                 try
                 {
                     await RenderProofAsync(name, dialog);
+                    if (inspect != null) await inspect(dialog);
                 }
                 finally
                 {

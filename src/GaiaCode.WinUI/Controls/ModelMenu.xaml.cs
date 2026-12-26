@@ -2,6 +2,8 @@ using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
 
 namespace GaiaCode.Controls;
 
@@ -11,12 +13,14 @@ public sealed partial class ModelMenu : UserControl
     private ReasoningChoice? reasoning;
     private Action<string?>? refresh;
     private string? fallback;
+    private string[] catalog = [];
 
     public ModelMenu() => InitializeComponent();
 
     internal ListView ModelList => Models;
+    internal TextBox Filter => Search;
     internal ListView EffortList => Levels;
-    internal string? Model => Models.SelectedItem as string;
+    internal string? Model { get; private set; }
     internal string? Active => Model ?? fallback;
     internal string Caption => NameLabel.Text;
 
@@ -27,11 +31,11 @@ public sealed partial class ModelMenu : UserControl
         fallback = current;
         reasoning = choices;
         refresh = update;
-        Models.Visibility = canSelect ? Visibility.Visible : Visibility.Collapsed;
+        Model = selected;
+        catalog = models;
+        Search.Visibility = canSelect ? Visibility.Visible : Visibility.Collapsed;
         Fixed.Visibility = canSelect ? Visibility.Collapsed : Visibility.Visible;
-        if (Models.ItemsSource is not string[] prior || !prior.SequenceEqual(models))
-            Models.ItemsSource = models;
-        Models.SelectedItem = selected;
+        FilterModels();
         updating = false;
         UpdateEfforts();
     }
@@ -41,6 +45,9 @@ public sealed partial class ModelMenu : UserControl
         Settings.Hide();
         updating = true;
         fallback = null;
+        catalog = [];
+        Model = null;
+        Search.Text = "";
         reasoning = null;
         refresh = null;
         Models.ItemsSource = Levels.ItemsSource = null;
@@ -50,15 +57,55 @@ public sealed partial class ModelMenu : UserControl
 
     private void OpeningSettings(object sender, object args)
     {
+        Search.Text = "";
+        Sheet.ChangeView(null, 0, null, true);
         Sheet.Width = Math.Clamp(XamlRoot.Size.Width - 52, 180, 302);
         Sheet.MaxHeight = Math.Clamp(XamlRoot.Size.Height - 88, 135, 470);
+        FilterModels();
         if (Models.SelectedItem != null) Models.ScrollIntoView(Models.SelectedItem);
+    }
+
+    private void SearchChanged(object sender, TextChangedEventArgs args)
+    {
+        if (!updating) FilterModels();
+    }
+
+    private void ClosedSettings(object sender, object args) => Search.Text = "";
+
+    private void SearchKeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        if (args.Key != VirtualKey.Enter || Models.Items.Count != 1) return;
+        args.Handled = true;
+        Models.SelectedIndex = 0;
+        if (reasoning?.Current == null) Settings.Hide();
+        else Levels.Focus(FocusState.Keyboard);
+    }
+
+    private void FilterModels()
+    {
+        var selectable = Search.Visibility == Visibility.Visible;
+        var terms = Search.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var matches = terms.Length == 0 ? catalog : catalog.Where(name =>
+            terms.All(term => name.Contains(term, StringComparison.OrdinalIgnoreCase))).ToArray();
+
+        // Filtering hides rows without choosing a new model or losing the current effort.
+        var restore = updating;
+        updating = true;
+        Models.Visibility = selectable && matches.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NoMatches.Visibility = selectable && matches.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (Models.ItemsSource is not string[] prior || !prior.SequenceEqual(matches))
+            Models.ItemsSource = matches;
+        Models.SelectedItem = Model != null && matches.Contains(Model) ? Model : null;
+        UpdateHeading();
+        updating = restore;
     }
 
     private void SelectedModel(object sender, SelectionChangedEventArgs args)
     {
         UpdateChecks(Models, args);
-        if (!updating) UpdateEfforts();
+        if (updating || Models.SelectedItem is not string selected) return;
+        Model = selected;
+        UpdateEfforts();
     }
 
     private void ModelMarkLoaded(object sender, RoutedEventArgs args) => ShowSelection((FontIcon)sender, Models);
@@ -101,9 +148,10 @@ public sealed partial class ModelMenu : UserControl
 
     private void UpdateLabel()
     {
+        UpdateHeading();
         var name = Active ?? "Server default";
         var option = reasoning?.Current;
-        var interactive = Models.Visibility == Visibility.Visible || option != null;
+        var interactive = Search.Visibility == Visibility.Visible || option != null;
         var hint = option == null ? name : $"{name} · Reasoning effort · {option.Label}";
         Fixed.Text = ReadOnly.Text = NameLabel.Text = name;
         ReadOnly.Visibility = interactive ? Visibility.Collapsed : Visibility.Visible;
@@ -113,6 +161,12 @@ public sealed partial class ModelMenu : UserControl
         ToolTipService.SetToolTip(ReadOnly, name);
         ToolTipService.SetToolTip(Picker, hint);
         AutomationProperties.SetName(Picker, $"Model · {hint}");
+    }
+
+    private void UpdateHeading()
+    {
+        ReasoningHeading.Text = !string.IsNullOrWhiteSpace(Search.Text) && Active != null
+            ? $"Reasoning effort · {Active}" : "Reasoning effort";
     }
 
     private void ModelClicked(object sender, ItemClickEventArgs args)

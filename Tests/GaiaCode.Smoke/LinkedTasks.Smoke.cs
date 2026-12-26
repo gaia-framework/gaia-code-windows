@@ -131,7 +131,18 @@ public sealed partial class Workbench
         prompt.Text += " Keep the existing keyboard shortcut.";
         var generation = (ModelMenu)view.FindName("Generation");
         Ensure(generation.EffortList.Visibility == Visibility.Collapsed);
+        var trigger = (Button)generation.FindName("Picker");
+        InvokeButton(trigger);
+        await Task.Delay(300);
+        var search = generation.Filter;
+        Ensure(search.IsLoaded);
+        search.Text = "REASON";
+        await Task.Delay(200);
+        Ensure(generation.ModelList.Items.Count == 1);
+        await RenderProofAsync("linked-search", (FrameworkElement)((Flyout)trigger.Flyout).Content, true);
         generation.ModelList.SelectedIndex = 0;
+        trigger.Flyout.Hide();
+        await Task.Delay(150);
         Ensure(generation.EffortList.Visibility == Visibility.Visible && generation.EffortList.Items.Count == 3);
         generation.EffortList.SelectedIndex = 2;
         await CaptureAsync("linked-handoff", ElementTheme.Dark, view);

@@ -20,6 +20,43 @@ public sealed class RunActivityTests
     private static CodeTurn Turn => new("Fix the layout", "Fixed", "Calendar QA") { Activity = Example };
 
     [Fact]
+    public void SummariesStayBetweenOperationsAndOnlyOpenOnExplicitDisclosure()
+    {
+        var prior = RunActivityViewModel.FromTurn(Turn)!;
+        Assert.Equal(["progress", "tool", "reasoning", "compaction"], prior.Timeline.Select(step => step.Kind));
+        Assert.False(prior.Timeline[2].ReasoningExpanded);
+        prior.Reasoning[0].ReasoningExpanded = true;
+        var activity = Example with
+        {
+            Entries =
+            [
+                .. Example.Entries,
+                new("progress", "Rerunning the checks.", Start.AddSeconds(16)),
+                new("reasoning", "Coverage looks good.", Start.AddSeconds(17))
+            ]
+        };
+        var next = RunActivityViewModel.FromTurn(Turn with { Activity = activity }, prior)!;
+        Assert.True(next.Timeline[2].ReasoningExpanded);
+        Assert.False(next.Timeline[5].ReasoningExpanded);
+        Assert.Equal("Rerunning the checks.", next.Latest);
+        var another = RunActivityViewModel.FromTurn(Turn with { Activity = activity with { Id = "run-b" } }, next)!;
+        Assert.All(another.Timeline, step => Assert.False(step.ReasoningExpanded));
+    }
+
+    [Theory]
+    [InlineData(0, "Est. 0%")]
+    [InlineData(1, "Est. <1%")]
+    [InlineData(999, "Est. >99%")]
+    [InlineData(1000, "Est. 100%")]
+    public void EstimatedLabelsKeepTheQualifierForEdgeCases(long used, string label)
+    {
+        var snapshot = new CodeRunContext(used, 1200, 200, 1000, "estimated", Start);
+        var context = ContextUsage.From(snapshot)!;
+        Assert.Equal(label, context.Label);
+        Assert.Equal(used / 10m, context.Percent);
+    }
+
+    [Fact]
     public void NumberingResetsPerRunAndCountsOnlyReasoningSummaries()
     {
         var activity = Example;
@@ -36,8 +73,10 @@ public sealed class RunActivityTests
         var prior = RunActivityViewModel.FromTurn(Turn with { Activity = populated })!;
         Assert.Equal([1, 2], prior.Reasoning.Select(item => item.Sequence));
         Assert.All(prior.Reasoning, item => Assert.Equal("Reasoning summary", item.Label));
+        Assert.All(prior.Reasoning, item => Assert.True(item.HasIndividualDisclosure));
         var next = RunActivityViewModel.FromTurn(Turn with { Activity = activity with { Id = "run-b" } }, prior)!;
         Assert.Equal(1, Assert.Single(next.Reasoning).Sequence);
+        Assert.False(next.Reasoning[0].HasIndividualDisclosure);
     }
 
     [Fact]

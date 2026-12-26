@@ -19,6 +19,22 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
         _ => "Progress"
     };
     public int Sequence { get; init; }
+    public bool IsReasoning => Kind == "reasoning";
+    public bool HasIndividualDisclosure { get; init; }
+    public string SummaryTitle => $"Reasoning summary {Sequence}";
+    public string SummaryAction => $"{(ReasoningExpanded ? "Hide" : "Show")} reasoning summary {Sequence}";
+    public string SummaryStatus => ReasoningExpanded ? "Expanded" : "Collapsed";
+    public bool IsCompaction => Kind == "compaction";
+    public bool IsUpdate => IsMessage && !IsReasoning && !IsCompaction;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SummaryChevron))]
+    [NotifyPropertyChangedFor(nameof(SummaryAction))]
+    [NotifyPropertyChangedFor(nameof(SummaryStatus))]
+    public partial bool ReasoningExpanded { get; set; }
+
+    public string SummaryChevron => ReasoningExpanded ? "\uE70D" : "\uE76C";
+
     public ToolActivity[] Tools { get; init; } = [];
     public bool IsGroup => Tools.Length > 1;
     public bool IsMessage => Tools.Length == 0;
@@ -31,7 +47,10 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Chevron))]
+    [NotifyPropertyChangedFor(nameof(HasVisibleTools))]
     public partial ToolActivity[]? VisibleTools { get; private set; }
+
+    public bool HasVisibleTools => VisibleTools != null;
 
     public string Chevron => VisibleTools == null ? "\uE76C" : "\uE70D";
 
@@ -48,6 +67,9 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
     public static RunUpdate[] Group(CodeRunEntry[] entries, RunUpdate[] previous)
     {
         var result = new List<RunUpdate>();
+        var summaries = previous.Where(step => step.IsReasoning).ToArray();
+        bool multipleSummaries = entries.Count(entry => entry.Kind == "reasoning") > 1;
+        int sequence = 0;
         var old = previous.SelectMany(step => step.Tools).ToLookup(row => row.Entry);
         var open = previous.Where(step => step.VisibleTools != null)
             .SelectMany(step => step.Tools.Where(row => step.IsGroup || row.Capture != null)).ToHashSet();
@@ -58,7 +80,19 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
             var first = entries[i++];
             if (!Structured(first))
             {
-                if (first.Kind is "progress" or "tool") result.Add(new(first.Kind, first.Text, first.At));
+                if (first.Kind is "progress" or "tool" or "compaction")
+                    result.Add(new(first.Kind, first.Text, first.At));
+                if (first.Kind == "reasoning")
+                {
+                    var prior = summaries.ElementAtOrDefault(sequence++);
+                    result.Add(new(first.Kind, first.Text, first.At)
+                    {
+                        Sequence = sequence,
+                        HasIndividualDisclosure = multipleSummaries,
+                        ReasoningExpanded = prior?.ReasoningExpanded == true && prior.Text == first.Text &&
+                            prior.Timestamp == first.At
+                    });
+                }
                 continue;
             }
 
@@ -73,6 +107,13 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
             void Add(CodeRunEntry entry) => tools.Add(old[entry].FirstOrDefault() ?? new(entry));
         }
 
+        // An operation can disappear during a refresh. Stop its pending capture and
+        // release any rendered diff even if the containing run is still active.
+        var retained = result.SelectMany(step => step.Tools).ToHashSet();
+        foreach (var row in open)
+            if (!retained.Contains(row))
+                row.Close();
+
         return [.. result];
     }
 
@@ -82,6 +123,8 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
         Operation: "read" or "list" or "edit" or "create" or "check" or "diff" or "debug" or "report" or "verify",
         State: "running" or "completed" or "failed" or "stopped"
     };
+
+    private DateTimeOffset Timestamp => at;
 
     private static string Describe(List<ToolActivity> tools)
     {

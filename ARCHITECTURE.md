@@ -20,6 +20,14 @@ Open [GaiaCode.sln](src/GaiaCode.sln) with the .NET 10 and WinUI 3 toolchain. Th
 3. Use the Code operations in Gaia.Sdk for authenticated server traffic. Keep the SDK independent of WinUI. Local grants require separate host approval. An offline review never acquires a writer.
 4. Reconcile a server response against its task and revision before showing results. Read recovery may retry a fetch. Never silently repeat a terminal command, push or other write after a lost reply.
 
+## Model choice, permissions and run history
+
+[ModelMenu](src/GaiaCode.WinUI/Controls/ModelMenu.xaml.cs) serves both the composer and linked handoffs. Its search narrows the displayed catalog independently of the chosen model. [ReasoningChoice](src/GaiaCode.Shared/ViewModels/ReasoningChoice.cs) resolves the selected effort against the exact model’s supported levels.
+
+[Workbench permissions](src/GaiaCode.WinUI/Views/Workbench/Workbench.Permissions.cs) uses paired capabilities and the current target to offer isolated debugging or eligible automatic tool approval. Stored permissions belong to the session. A changed target, session, version or tool list resets the editor to server state. Manual submits include the selected permissions in their retry identity. Queue requests and handoffs omit permission fields. Revoke submits only the displayed session version and both flags set to false. Pending tool approval remains a separate decision.
+
+[RunActivityViewModel](src/GaiaCode.Shared/ViewModels/RunActivityViewModel.cs) keeps the server’s event order and groups consecutive tools. Public reasoning summaries remain collapsed unless opened. A refresh preserves disclosure only for the same run, sequence, time and text. The latest activity preview excludes summaries and compaction notices. Context percentages use the last request’s usable input capacity. Unknown or inconsistent budgets remain hidden.
+
 ## Managed review tools
 
 [WorkspaceReview](src/GaiaCode.Shared/ViewModels/WorkspaceReview.cs) builds ordered revision choices and recognizes the server’s conflict markers. [Workbench.ReviewTools](src/GaiaCode.WinUI/Views/Workbench/Workbench.ReviewTools.cs) reads previews and sends the chosen text to the existing editor. EditorDraftStore encrypts file drafts with Windows user protection and binds them to the server, account, repository target, task and path. Restore requires an authorized read, matching revision, content hash and unchanged source tip for merges. The SDK validates range endpoints, preview identity and the approved extension recipe for the paired target.

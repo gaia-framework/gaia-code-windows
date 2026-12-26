@@ -44,7 +44,7 @@ public sealed partial class Workbench : Window
     private CodeModelChoice modelChoice => ViewModel.ModelChoice;
     private bool requiresRefresh;
     private (string? Id, long? Version, string? Target, string? Model, CodeReasoning Reasoning,
-        string? Base, string Text, bool Debug, Guid Key)? lastTurn;
+        string? Base, string Text, bool Debug, CodePermissions? Grants, Guid Key)? lastTurn;
 
     public Workbench()
     {
@@ -425,7 +425,7 @@ public sealed partial class Workbench : Window
         Merge.IsEnabled = discoverable && !stale;
         LinkedButton.IsEnabled = discoverable;
         bool interactive = Interactive;
-        AgentDebug.IsEnabled = Permissions.IsEnabled = Stop.IsEnabled = Rerun.IsEnabled = Target.IsEnabled =
+        Permissions.IsEnabled = Stop.IsEnabled = Rerun.IsEnabled = Target.IsEnabled =
             Generation.IsEnabled = Prompt.IsEnabled = Comment.IsEnabled =
             Commit.IsEnabled = Push.IsEnabled = ShowReview.IsEnabled = discoverable;
         Recover.IsEnabled = InspectRetained.IsEnabled = Archive.IsEnabled = Worktree.IsEnabled = CheckWorkspace.IsEnabled = discoverable;
@@ -603,11 +603,7 @@ public sealed partial class Workbench : Window
     private void TargetChanged(object sender, SelectionChangedEventArgs args)
     {
         UpdateSubmitButtons();
-        if (AgentDebug != null)
-        {
-            AgentDebug.IsChecked = false;
-            UpdateAgentDebug();
-        }
+        if (AgentDebug != null && detail == null) UpdatePermissions();
 
         if (TargetDescription != null)
             TargetDescription.Text = Target.SelectedItem switch
@@ -643,33 +639,12 @@ public sealed partial class Workbench : Window
         if (narrow) Workspace.IsPaneOpen = false;
     }
 
-    private bool OffersAgentDebug
-    {
-        get
-        {
-            if (access?.CanCreate != true || detail is { CanContinue: false } or { CanQueue: true })
-                return false;
-
-            var id = detail == null ? (Target.SelectedItem as CodeTarget)?.Id : detail.TargetId;
-            return id != null && access.Targets?.Any(target => target.Id == id && target.AgentDebug) == true;
-        }
-    }
-
-    private void UpdateAgentDebug()
-    {
-        Permissions.Visibility = AgentDebug.Visibility = Show(OffersAgentDebug);
-        if (!OffersAgentDebug)
-        {
-            PermissionFlyout.Hide();
-            AgentDebug.IsChecked = false;
-        }
-        DescribePermission();
-    }
 
     private void ResetWorkspace()
     {
         ClearDocuments();
-        AgentDebug.IsChecked = false;
+        permissionOwner = null;
+        PermissionFlyout.Hide();
         mergeDraft = null;
         opened = null;
         ViewModel.ClearSelection();
@@ -702,7 +677,6 @@ public sealed partial class Workbench : Window
             Archived.IsChecked = false;
         if (changed)
         {
-            AgentDebug.IsChecked = false;
             ResetLocalStatus();
         }
 
@@ -729,18 +703,6 @@ public sealed partial class Workbench : Window
         PermissionText.Visibility = Show(args.NewSize.Width >= 510);
     }
 
-    private void PermissionChanged(object sender, RoutedEventArgs args) => DescribePermission();
-
-    private void DescribePermission()
-    {
-        if (PermissionDot == null) return;
-        var granted = AgentDebug.IsChecked == true;
-        PermissionText.Text = granted ? "Debugging on" : "Permissions";
-        PermissionDot.Visibility = Show(granted);
-        var label = granted ? "Permissions · Isolated debugging allowed for this turn" : "Permissions for this turn";
-        ToolTipService.SetToolTip(Permissions, label);
-        AutomationProperties.SetName(Permissions, label);
-    }
 
     private (string, long)? priorReview;
 
@@ -773,7 +735,7 @@ public sealed partial class Workbench : Window
         Queued.Visibility = Show(queued);
         ShowReview.Visibility = Show(WorkspaceAvailable);
         WorktreeActions.Visibility = Worktree.Visibility = Show(HasLocalWorktree);
-        UpdateAgentDebug();
+        UpdatePermissions();
         RenderEvidence(live);
         Conversation.Visibility = Show(live != null);
         SideTab.Visibility = Show(live != null && access?.SideChat == true);
@@ -840,7 +802,7 @@ public sealed partial class Workbench : Window
         LiveApp.Visibility = Show(View.SelectedItem == AppTab);
         SidePane.Visibility = Show(active == "Ask");
         UpdateTerminal();
-        Composer.Visibility = Show(Queued.Visibility == Visibility.Visible || access?.CanCreate == true &&
+        Composer.Visibility = Show(Queued.Visibility == Visibility.Visible || HasSavedPermissions || access?.CanCreate == true &&
             (detail == null ? access.Targets?.Length > 0 : detail.CanContinue || detail.CanQueue || detail.CanStop));
         ComposerViewport.Visibility = Show(Composer.Visibility == Visibility.Visible ||
             QuestionCard.Visibility == Visibility.Visible || ApprovalCard.Visibility == Visibility.Visible);
