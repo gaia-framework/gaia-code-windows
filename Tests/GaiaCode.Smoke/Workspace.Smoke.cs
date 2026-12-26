@@ -45,14 +45,16 @@ public sealed partial class Workbench
         }
         private async Task ServeAsync(CancellationToken token)
         {
-            try
+            while (!token.IsCancellationRequested)
             {
-                while (!token.IsCancellationRequested)
+                try
                 {
                     using var client = await listener.AcceptTcpClientAsync(token);
                     using var stream = client.GetStream();
                     using var reader = new StreamReader(stream, Encoding.ASCII);
-                    var request = (await reader.ReadLineAsync(token))!.Split(' ');
+                    if (await reader.ReadLineAsync(token) is not string firstLine)
+                        continue;
+                    var request = firstLine.Split(' ');
                     var route = request[1];
                     bool authenticated = false;
                     int length = 0;
@@ -109,15 +111,24 @@ public sealed partial class Workbench
                         $"HTTP/1.1 {status}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\n\r\n"), token);
                     await stream.WriteAsync(body, token);
                 }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+                catch (IOException error) when (error.InnerException is SocketException)
+                {
+                    // Switching tasks cancels in-flight reads. Keep serving the next request.
+                }
             }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         }
 
         private object Respond(string route, JsonElement payload)
         {
             var endpoint = route.Split('?')[0].Split('/')[^1];
+            if (WithVoice && (route.StartsWith("/api/v1/code/voice/", StringComparison.Ordinal) ||
+                route.StartsWith("/api/v1/code/speech", StringComparison.Ordinal)))
+                return SpeechReply(endpoint, payload);
             switch (endpoint)
             {
+                case "speech": return new CodeSpeechCatalog([], []);
+                case "history": return new { messages = Array.Empty<CodeVoiceMessage>() };
                 case "exchange" when WithTools: return new { token = "fixture", expiresAt = DateTimeOffset.UtcNow.AddSeconds(4), renewable = true };
                 case "exchange" when WithEffort: return new { token = "fixture", expiresAt = DateTimeOffset.UtcNow.AddHours(1), renewable = true };
                 case "exchange": return new { token = "fixture", expiresAt = DateTimeOffset.UtcNow.AddMinutes(10) };
@@ -140,7 +151,7 @@ public sealed partial class Workbench
                     Interactive: true, ReviewScopes: true, Projects: WithQuestions)
                     {
                         Model = WithQuestions ? "Calendar QA" : "Review",
-                        Models = WithQuestions ? ["Calendar QA"] : WithTools || WithEffort ? ["Review", "Compact", "Basic"] : null,
+                        Models = WithQuestions ? ["Calendar QA"] : WithTools || WithEffort || WithVoice ? ["Review", "Compact", "Basic"] : null,
                         TurnModels = WithTools || WithQuestions || WithEffort,
                         DraftScope = WithEffort ? new string('b', 64) : null,
                         ReasoningEfforts = WithTools || WithQuestions || WithEffort ? new()
@@ -149,7 +160,7 @@ public sealed partial class Workbench
                             ["Review"] = ["low", "medium", "high", "xhigh"],
                             ["Compact"] = ["none", "low"]
                         } : null,
-                        Questions = WithQuestions,
+                        Questions = WithQuestions || WithVoice,
                         ToolApprovals = WithApprovals,
                         SessionPermissions = WithEffort,
                         RenameSessions = WithQuestions,
@@ -167,7 +178,7 @@ public sealed partial class Workbench
                 case "permissions" when WithEffort: return RevokeReply(payload);
                 case "projects" when WithQuestions: return ProjectsReply(payload);
                 case "rename" when WithQuestions: return RenameReply(payload);
-                case "answer" when WithQuestions: return AnswerReply(payload);
+                case "answer" when WithQuestions || WithVoice: return AnswerReply(payload);
                 case "queue" when WithQuestions: return QueueReply(payload);
                 case "stop" when WithQuestions: return StopReply(payload);
                 case "tree": return new CodeTree(["src/main.js"]);

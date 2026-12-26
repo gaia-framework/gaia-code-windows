@@ -73,6 +73,8 @@ public sealed partial class Workbench : Window
         Closed += (_, _) =>
         {
             closed = true;
+            StopSpeech();
+            discovery?.Cancel();
             timer.Stop();
             shellTimer.Stop();
             timer.Tick -= Poll;
@@ -244,6 +246,7 @@ public sealed partial class Workbench : Window
         }
 
         pairedEndpoint = endpoint.AbsoluteUri.TrimEnd('/');
+        catalogLoad = DiscoverSpeechAsync(candidate);
         pairing.RecordInput(DateTimeOffset.UtcNow);
         pairing.Schedule(DateTimeOffset.UtcNow, candidate.ExpiresAt, candidate.Renewable);
         ServerName.Text = endpoint.Authority;
@@ -283,6 +286,7 @@ public sealed partial class Workbench : Window
 
     private async Task DisconnectAsync(bool preserveDrafts)
     {
+        await EndSpeechAsync();
         await EndDraftAccessAsync(preserveDrafts);
         await ReleaseShellAsync();
         var previous = connection;
@@ -609,7 +613,7 @@ public sealed partial class Workbench : Window
             TargetDescription.Text = Target.SelectedItem switch
             {
                 CodeTarget { Local: true } => "Review the base commit before starting. Uncommitted changes stay in the original checkout.",
-                CodeTarget => "A managed checkout keeps this session separate from the base branch.",
+                CodeTarget => "GAIA runs this task on the selected server in a separate checkout. The base branch stays unchanged until you merge.",
                 _ => ""
             };
     }
@@ -642,6 +646,8 @@ public sealed partial class Workbench : Window
 
     private void ResetWorkspace()
     {
+        applyNewTaskDefault = true;
+        StopSpeech();
         ClearDocuments();
         permissionOwner = null;
         PermissionFlyout.Hide();
@@ -668,6 +674,8 @@ public sealed partial class Workbench : Window
 
     private void Accept(CodeSession snapshot)
     {
+        if (snapshot.Id != detail?.Id && snapshot.Id != callPanel?.SessionId)
+            StopSpeech();
         var followLatest = detail?.Id != snapshot.Id ||
             Conversation.ScrollableHeight - Conversation.VerticalOffset <= 12;
         var previousTurns = ViewModel.Conversation.History.Length;
@@ -682,7 +690,9 @@ public sealed partial class Workbench : Window
 
         FilterSessions();
         Render();
-        if (followLatest && ViewModel.Conversation.History.Length > previousTurns)
+        if (followLatest && callPanel?.Active == true)
+            DispatcherQueue.TryEnqueue(ScrollToVoice);
+        else if (followLatest && ViewModel.Conversation.History.Length > previousTurns)
         {
             DispatcherQueue.TryEnqueue(() =>
             {
@@ -724,8 +734,14 @@ public sealed partial class Workbench : Window
         TurnSummary.Visibility = Show(conversation.TurnSummary.Length > 0);
         Summary.Visibility = Show(!string.IsNullOrWhiteSpace(conversation.Summary) &&
             !(live?.State == "review" && conversation.Summary.TrimEnd('.') == conversation.Checks.Heading));
+        SyncSpeech();
         var chosen = modelChoice.Resolve(access, live, Generation.Model);
         var choices = access?.ModelChoices ?? [];
+        if (live == null && applyNewTaskDefault && access?.CanChooseModel(null) == true)
+        {
+            chosen = access.SelectModel(speech.CodingModel);
+            applyNewTaskDefault = false;
+        }
         bool queued = live?.QueuedPrompt != null && live.InProgress;
         Generation.Visibility = Show(!queued);
         Generation.Configure(choices, chosen, live?.Model ?? access?.Model ?? (choices is [var only] ? only : null),
@@ -737,7 +753,8 @@ public sealed partial class Workbench : Window
         WorktreeActions.Visibility = Worktree.Visibility = Show(HasLocalWorktree);
         UpdatePermissions();
         RenderEvidence(live);
-        Conversation.Visibility = Show(live != null);
+        ConversationBody.Visibility = ReviewDetails.Visibility = Show(live != null);
+        Conversation.Visibility = Show(live != null || callPanel != null);
         SideTab.Visibility = Show(live != null && access?.SideChat == true);
         RefreshPinButtons();
         Create.Visibility = Show(create);
@@ -804,8 +821,9 @@ public sealed partial class Workbench : Window
         UpdateTerminal();
         Composer.Visibility = Show(Queued.Visibility == Visibility.Visible || HasSavedPermissions || access?.CanCreate == true &&
             (detail == null ? access.Targets?.Length > 0 : detail.CanContinue || detail.CanQueue || detail.CanStop));
-        ComposerViewport.Visibility = Show(Composer.Visibility == Visibility.Visible ||
-            QuestionCard.Visibility == Visibility.Visible || ApprovalCard.Visibility == Visibility.Visible);
+        ComposerViewport.Visibility = Show((detail != null || callPanel == null) &&
+            (Composer.Visibility == Visibility.Visible || QuestionCard.Visibility == Visibility.Visible ||
+             ApprovalCard.Visibility == Visibility.Visible));
     }
 
     private static Visibility Show(bool value) => value ? Visibility.Visible : Visibility.Collapsed;

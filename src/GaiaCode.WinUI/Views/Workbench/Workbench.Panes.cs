@@ -59,6 +59,8 @@ public sealed partial class Workbench
         OpenSessions.Visibility = Show(!Workspace.IsPaneOpen);
         PaneSessions.Visibility = Show(!Workspace.IsPaneOpen && !twoColumns);
         Thread.Visibility = Show(!visible || twoColumns);
+        if (CallStrip != null)
+            Grid.SetColumn(CallStrip, visible && !twoColumns ? 1 : 0);
         Body.Visibility = Show(visible);
         if (Divider != null) Divider.Visibility = Show(twoColumns);
         CanvasGrid.ColumnDefinitions[0].Width = twoColumns

@@ -2,7 +2,7 @@ using Gaia.Sdk.Code;
 
 namespace GaiaCode.ViewModels;
 
-public sealed record ConversationTurn(CodeTurn Turn)
+public sealed record ConversationTurn(CodeTurn Turn, int Index = 0)
 {
     public string Prompt => Turn.Prompt;
     public string Summary => Turn.Summary;

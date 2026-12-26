@@ -17,6 +17,12 @@ public sealed partial class RunActivityView : UserControl
     private ContentDialog? inspector;
     internal Func<CodeRunEntry, CancellationToken, Task<CodeRunDetail>>? Fetch { get; set; }
     public bool ShowToolsByDefault { get; set; }
+
+    internal bool HasResponseActions
+    {
+        set => RunMenu.Visibility = Show(!value);
+    }
+
     internal Action<Button>? BindFile { get; set; }
     internal Func<DataPackage, ClipboardContentOptions, bool> Copy { get; set; } = Clipboard.SetContentWithOptions;
     internal Action<CodeRunEntry>? Open { get; set; }
@@ -329,6 +335,7 @@ public sealed partial class RunActivityView : UserControl
         inspector = new ContentDialog
         {
             XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
             Title = "Run details",
             Content = new ScrollViewer { Content = fields, MaxHeight = 420, Padding = new Thickness(0, 0, 12, 0) },
             CloseButtonText = "Close"

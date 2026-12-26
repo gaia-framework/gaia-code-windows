@@ -1,0 +1,33 @@
+<UserControl x:Class="GaiaCode.Controls.ReplyActions"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Unloaded="Detached">
+    <StackPanel Orientation="Horizontal" Spacing="2" Margin="-6,2,0,0">
+        <StackPanel.Resources>
+            <Style TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                <Setter Property="Width" Value="34"/>
+                <Setter Property="Height" Value="32"/>
+                <Setter Property="Padding" Value="6"/>
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+            </Style>
+        </StackPanel.Resources>
+        <Button x:Name="CopyAnswer" Click="OnCopy" AutomationProperties.Name="Copy response" ToolTipService.ToolTip="Copy response">
+            <FontIcon x:Name="CopyIcon" Glyph="&#xE8C8;" FontSize="15"/>
+        </Button>
+        <Button x:Name="Listen" Click="OnListen" Visibility="Collapsed">
+            <FontIcon x:Name="ListenIcon" Glyph="&#xE767;" FontSize="16"/>
+        </Button>
+        <Button x:Name="Draft" Click="OnDraft" Visibility="Collapsed"
+                AutomationProperties.Name="Add transcript to draft" ToolTipService.ToolTip="Add to draft">
+            <FontIcon Glyph="&#xE70F;" FontSize="15"/>
+        </Button>
+        <Button x:Name="Options" AutomationProperties.Name="Response options" ToolTipService.ToolTip="Response options">
+            <FontIcon Glyph="&#xE712;" FontSize="16"/>
+            <Button.Flyout>
+                <MenuFlyout>
+                    <MenuFlyoutItem Text="Inspect run details" Click="OnInspect"/>
+                </MenuFlyout>
+            </Button.Flyout>
+        </Button>
+    </StackPanel>
+</UserControl>

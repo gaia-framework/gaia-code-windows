@@ -404,7 +404,8 @@ public sealed partial class Workbench
 
     private async Task<Action> ChooseInspectAsync(RunActivityView view)
     {
-        InvokeButton((Button)view.FindName("RunMenu"));
+        var bar = actionBars.SingleOrDefault(item => item.Activity == view && item.Visibility == Visibility.Visible);
+        InvokeButton(bar == null ? (Button)view.FindName("RunMenu") : (Button)bar.FindName("Options"));
         for (var attempt = 0; attempt < 40; attempt++)
         {
             await Task.Delay(50);

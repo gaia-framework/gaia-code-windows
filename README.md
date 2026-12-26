@@ -14,6 +14,22 @@ Native WinUI 3 pilot for x64. Connect to a GAIA backend with Code enabled or ope
 
 The server sets a time limit on each pairing. When renewal is available, the workbench checks on activation, while you are actively working in the foreground and before a message or answer is submitted. A temporary outage delays the next renewal attempt. A poll and a submission share the same pending renewal. The app never replays your message on reconnect. Closing the window ends local access. If access expires, pair again with the same account and server to restore an unsent message, including a new task draft on servers that provide an account scope.
 
+### Listen and work by voice
+
+Open **Settings** with the gear beside the connected server. Check the account and server, choose system, light or dark appearance, and choose a default coding model for new tasks on servers offering several models. Select a provider, model and voice for **Read aloud** and **Voice calls** separately. Switching provider updates the available models and voices. If a saved voice, model or provider disappears, select a replacement before sending new speech requests. Settings stay on this PC, scoped to this account and server. If the server supplies no account identifier, the choices last until disconnect.
+
+Each saved response has **Copy response**, **Read aloud** when available, and **Response options → Inspect run details** when a run is recorded. During work, the information button beside the elapsed time opens run options. Select the stop icon to end reading, including a response split into several clips.
+
+Select the headphones next to the composer to review a call before starting it. For new tasks, choose the repository, model, reasoning effort, project and permissions first. A local repository requires confirmation of the Git base. A one-turn debugger selection does not grant voice debugging. For existing tasks, calls use the permissions already saved for that task.
+
+Only **Start call** opens a microphone stream. The chosen provider receives audio, messages and task history. GAIA saves transcripts and assistant audio on the task. A command such as “Code task, run the layout checks” can submit work. Ask “Code status” for progress and use “Code answer, …” for a question. For eligible tool requests, speak the exact phrase requested by the server. Review publishing on screen.
+
+Calls stay in the conversation. Use the bar at the top to mute or end the call. Select its status to jump to the transcript. For models with typed input, **Type in call** opens a separate voice message field without sending or clearing your task draft. You can watch work, answer questions and review tool requests while talking. When voice creates a task, that task opens as soon as the server assigns it.
+
+Expand **Voice call** above the review controls to revisit a call. For multiple calls, use the date and time picker under **Call history**. Old servers without call groups show one continuous transcript. **Task status** shows an update from the coding agent. **Voice assistant** labels the call model’s own replies. A status and its matching spoken copy share one row, with the original recording available from the speaker icon.
+
+Select the speaker again to stop. Replies without a recording have no speaker. Copy a transcript line or use the pencil to append it to your draft for review. Neither action submits a command. The app stops capture and playback when you leave the call or switch away from the window. Ending a call keeps a submitted coding task running.
+
 ### Choose reasoning effort
 
 Open the model menu under the prompt to choose a model. If the server offers reasoning levels for that model, a **Reasoning effort** section appears in the same menu. **Auto** uses the model default. **Off** is available only for models that accept `none`. Switching models updates the choices and keeps a separate selection for each model while drafting. You can choose the effort for a new session, follow-up, queued message or linked task handoff. Retrying a handoff keeps the original selection.
@@ -240,7 +256,11 @@ $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
 dotnet run --project $app --no-build
 ```
 
-The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.25` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
+The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.29` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
+
+With a Debug build compiled using `-p:GaiaSmoke=true`, set `GAIA_SMOKE_VOICE=1` to exercise the speech UI against a private loopback fixture. It uses synthetic PCM input and silent WAV clips. No microphone, real account or provider is used. It checks multipart reading and cancellation, account settings, typed input, interruption, clip replay, task creation, reconnect, draft retention and teardown. The executable writes `voice-*.png`, `voice-memory.csv` and `smoke.txt` beside the build. The memory file samples repeated calls to help identify regressions.
+
+For a separate provider test, leave `GAIA_SMOKE_VOICE` unset. Use a synthetic task on an isolated loopback server with `GAIA_SMOKE_ENDPOINT`, `GAIA_SMOKE_SESSION` and `GAIA_SMOKE_PIPE` as in the paired smoke test. Set `GAIA_SMOKE_VOICE_PROVIDER` to an advertised call model ID. This sends a fixed phrase as typed input when supported or speech synthesized by Windows for audio-only models. The request may incur provider charges. The test verifies both speakers’ transcripts, received audio, hang-up and WAV replay retrieval without opening the system microphone or speakers.
 
 For the native control smoke test, run `dotnet build $app --no-restore -p:GaiaSmoke=true`. This copies the synthetic calendar snapshot to the debug output. Start `GaiaCode.exe` under `src/GaiaCode.WinUI/bin/Debug/net10.0-windows10.0.22621.0/win-x64` and inspect the freshly written `smoke.txt` there. The test instantiates the actual window without activating it, selects the diff, summary and passing test output and closes the review. Rebuild without that flag for interactive use. Smoke builds cannot be published.
 

@@ -92,6 +92,11 @@ public sealed partial class Workbench
                 return proof + ", approved steps, independent checks, blocked dependent, refresh and cancellation";
             }
             Ensure(Workspace.Visibility == Visibility.Visible && sessions.Any(item => item.Id == id));
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_VOICE_PROVIDER") is { Length: > 0 } voiceModel)
+            {
+                await OpenAsync(id);
+                return proof + await VerifyProviderCallAsync(id, voiceModel);
+            }
             if (Environment.GetEnvironmentVariable("GAIA_SMOKE_TOOL_APPROVAL") == "read-hello-once")
             {
                 await OpenAsync(id);

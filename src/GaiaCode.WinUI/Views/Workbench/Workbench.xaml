@@ -277,33 +277,64 @@
                             </StackPanel>
                         </Grid>
                     </ScrollViewer>
-                    <Grid Grid.Row="2" Padding="10,6" ColumnDefinitions="*,Auto" ColumnSpacing="4"
+                    <Grid Grid.Row="2" Padding="10,6" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4"
                           BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                         <Button x:Name="WorkspaceTools" Style="{StaticResource SubtleButtonStyle}"
                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                 AutomationProperties.Name="Connection and workspace tools">
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                 <FontIcon Glyph="&#xE774;" FontSize="15"/>
-                                <TextBlock x:Name="ServerName" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                <TextBlock x:Name="ServerName" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxLines="1"
                                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                 <FontIcon Grid.Column="2" Glyph="&#xE70E;" FontSize="11"/>
                             </Grid>
                             <Button.Flyout>
                                 <MenuFlyout Placement="Top">
+                                    <MenuFlyoutItem x:Name="VoiceHistory" Text="Saved voice transcript" Click="OpenCall" Visibility="Collapsed"/>
                                     <MenuFlyoutItem Text="Windows debugger" Click="OpenDesktopDebugger" Icon="Play"/>
                                     <MenuFlyoutItem Text="Offline review" Click="ShowOffline" Icon="OpenFile"/>
                                     <MenuFlyoutItem Text="Local Agent status" Click="InspectTray" Icon="Help"/>
                                 </MenuFlyout>
                             </Button.Flyout>
                         </Button>
-                        <Button Grid.Column="1" x:Name="Disconnect" Click="SignOut" AutomationProperties.Name="Disconnect"
-                                Style="{StaticResource SubtleButtonStyle}" ToolTipService.ToolTip="Disconnect from this server" Content="Disconnect"/>
+                        <Button Grid.Column="1" x:Name="SettingsButton" Click="ShowSettings" AutomationProperties.Name="Settings"
+                                Style="{StaticResource SubtleButtonStyle}" ToolTipService.ToolTip="Account, appearance and voice">
+                            <FontIcon Glyph="&#xE713;" FontSize="16"/>
+                        </Button>
+                        <Button Grid.Column="2" x:Name="Disconnect" Click="SignOut" AutomationProperties.Name="Disconnect"
+                                Style="{StaticResource SubtleButtonStyle}" ToolTipService.ToolTip="Disconnect from this server">
+                            <Path Data="M7,1 H1 V15 H7 M6,8 H16 M12,4 L16,8 L12,12"
+                                  Stroke="{Binding Foreground,ElementName=Disconnect}" StrokeThickness="1.3" StrokeLineJoin="Round"/>
+                        </Button>
                     </Grid>
                 </Grid>
             </SplitView.Pane>
 
-            <Grid x:Name="CanvasGrid" ColumnDefinitions="*,*" SizeChanged="AdjustLayout">
-                <Grid x:Name="Thread" RowDefinitions="Auto,*,Auto" Padding="0,0,0,14" RowSpacing="8">
+            <Grid x:Name="CanvasGrid" ColumnDefinitions="*,*" RowDefinitions="Auto,*" SizeChanged="AdjustLayout">
+                <Grid x:Name="CallStrip" Visibility="Collapsed" Padding="14,6" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8"
+                      Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderThickness="0,0,0,1"
+                      BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                    <FontIcon Glyph="&#xE7F6;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                    <Button Grid.Column="1" x:Name="JumpToVoice" Click="ShowInlineVoice" Style="{StaticResource SubtleButtonStyle}"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="4"
+                            AutomationProperties.Name="Go to voice transcript" ToolTipService.ToolTip="Go to voice transcript">
+                        <TextBlock x:Name="CallLabel" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                    </Button>
+                    <Button Grid.Column="2" x:Name="TypeInCall" Click="TypeVoiceMessage" Style="{StaticResource SubtleButtonStyle}"
+                            Width="34" Padding="6" AutomationProperties.Name="Type in call" ToolTipService.ToolTip="Type in call">
+                        <FontIcon Glyph="&#xE8BD;" FontSize="16"/>
+                    </Button>
+                    <Button Grid.Column="3" x:Name="MuteCall" Click="MuteVoice" Width="36" Padding="6">
+                        <FontIcon x:Name="MuteGlyph" Glyph="&#xE720;" FontSize="16"/>
+                    </Button>
+                    <Button Grid.Column="4" x:Name="EndCall" Click="EndVoice" Width="36" Padding="6"
+                            Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}"
+                            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                            AutomationProperties.Name="End call" ToolTipService.ToolTip="End call">
+                        <FontIcon Glyph="&#xE778;" FontSize="16"/>
+                    </Button>
+                </Grid>
+                <Grid x:Name="Thread" Grid.Row="1" RowDefinitions="Auto,*,Auto" Padding="0,0,0,14" RowSpacing="8">
                     <Grid MinHeight="52" Padding="14,6,10,6" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
                             <Button x:Name="OpenSessions" Click="ToggleSidebar" Style="{StaticResource SubtleButtonStyle}"
@@ -338,7 +369,8 @@
                     <ScrollViewer Grid.Row="1" x:Name="Conversation" MaxWidth="782"
                                   HorizontalContentAlignment="Stretch" HorizontalScrollMode="Disabled"
                                   HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel Spacing="12" Padding="16,12">
+                        <StackPanel Padding="16,12">
+                          <StackPanel x:Name="ConversationBody" Spacing="12">
                             <ItemsControl x:Name="History" ItemsSource="{x:Bind ViewModel.Conversation.History, Mode=OneWay}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -346,10 +378,11 @@
                                             <Border CornerRadius="14" Background="{ThemeResource SubtleFillColorSecondaryBrush}" HorizontalAlignment="Right" Padding="14,10">
                                                 <TextBlock Text="{Binding Prompt}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                                             </Border>
-                                            <controls:RunActivityView DataContext="{Binding Run}" Loaded="ConnectRun"/>
+                                            <controls:RunActivityView x:Name="EarlierRun" DataContext="{Binding Run}" Loaded="ConnectRun"/>
                                             <StackPanel>
                                                 <ItemsControl ItemsSource="{Binding Clarifications}" ItemTemplate="{StaticResource ClarificationTemplate}"/>
-                                                <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="15" LineHeight="23"/>
+                                                <controls:ReplyText Text="{Binding Summary}"/>
+                                                <controls:ReplyActions Loaded="ConnectAnswer"/>
                                             </StackPanel>
                                         </StackPanel>
                                     </DataTemplate>
@@ -369,10 +402,19 @@
                                 <Button x:Name="Worktree" Content="Worktree location" Click="ViewWorktree" Visibility="Collapsed"/>
                                 <Button x:Name="CheckWorkspace" Content="Verify" Click="CheckLocal" Visibility="Collapsed" ToolTipService.ToolTip="Compare the agent worktree with the last review"/>
                             </StackPanel>
-                            <TextBlock x:Name="TurnSummary" Text="{x:Bind ViewModel.Conversation.TurnSummary, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="15" LineHeight="23"/>
+                            <StackPanel x:Name="LatestAnswer">
+                                <controls:ReplyText x:Name="TurnSummary" Text="{x:Bind ViewModel.Conversation.TurnSummary, Mode=OneWay}"/>
+                                <controls:ReplyActions x:Name="TurnActions" Loaded="ConnectAnswer"/>
+                            </StackPanel>
                             <Button x:Name="InspectRetained" Visibility="Collapsed" Content="Inspect retained changes" Click="InspectRetainedClick"/>
                             <Button x:Name="Recover" Visibility="Collapsed" Content="Verify retained checkout…" Click="RecoverClick"/>
-                            <TextBlock x:Name="Summary" Text="{x:Bind ViewModel.Conversation.Summary, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="15" LineHeight="23"/>
+                            <StackPanel x:Name="LatestStatus">
+                                <controls:ReplyText x:Name="Summary" Text="{x:Bind ViewModel.Conversation.Summary, Mode=OneWay}"/>
+                                <controls:ReplyActions x:Name="SummaryActions" Loaded="ConnectAnswer"/>
+                            </StackPanel>
+                          </StackPanel>
+                          <ContentControl x:Name="VoiceHost" HorizontalContentAlignment="Stretch" IsTabStop="False" SizeChanged="FollowVoice"/>
+                          <StackPanel x:Name="ReviewDetails" Spacing="12" Margin="0,12,0,0">
                             <StackPanel x:Name="DebugEvidence" Visibility="Collapsed" Spacing="10"/>
                             <Button x:Name="ShowReview" Click="OpenPane" HorizontalContentAlignment="Stretch"
                                     HorizontalAlignment="Stretch" Padding="12,10">
@@ -412,6 +454,7 @@
                                 <TextBox x:Name="Comment" TextChanged="DraftChanged" PreviewKeyDown="DraftShortcut" AutomationProperties.Name="Review comment" PlaceholderText="Comment on this revision…" TextWrapping="Wrap" AcceptsReturn="True" MaxHeight="110"/>
                                 <Button x:Name="SendComment" Grid.Column="1" Content="Comment" Click="AddComment" VerticalAlignment="Bottom" ToolTipService.ToolTip="Add comment (Ctrl+Enter)"/>
                             </Grid>
+                          </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
                     <ScrollViewer x:Name="ComposerViewport" Grid.Row="2" MaxWidth="782" HorizontalContentAlignment="Stretch"
@@ -534,9 +577,9 @@
                                             <TextBlock x:Name="RevealLabel" Text="Write a follow-up"/>
                                         </StackPanel>
                                     </Button>
-                                    <Grid x:Name="ComposerFields" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto" SizeChanged="FitOptions"
+                                    <Grid x:Name="ComposerFields" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto,Auto" SizeChanged="FitOptions"
                                           ColumnSpacing="6">
-                                        <Grid x:Name="Queued" Visibility="Collapsed" Grid.ColumnSpan="3"
+                                        <Grid x:Name="Queued" Visibility="Collapsed" Grid.ColumnSpan="4"
                                               ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="4">
                                             <FontIcon Glyph="&#xE823;" FontSize="14" VerticalAlignment="Top" Margin="0,2,0,0"
                                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
@@ -552,7 +595,7 @@
                                             </StackPanel>
                                         </Grid>
                                         <TextBox x:Name="Prompt" TextChanged="DraftChanged" PreviewKeyDown="DraftShortcut"
-                                                 Grid.ColumnSpan="3" Background="Transparent" BorderThickness="0" Margin="0,0,0,6"
+                                                 Grid.ColumnSpan="4" Background="Transparent" BorderThickness="0" Margin="0,0,0,6"
                                                  PlaceholderText="Describe a task…" AutomationProperties.Name="Task"
                                                  AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="130"/>
                                         <Grid x:Name="Options" Grid.Row="1" ColumnDefinitions="*,Auto" HorizontalAlignment="Left"
@@ -627,7 +670,13 @@
                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                             </StackPanel>
                                         </Button>
-                                        <Button Grid.Column="2" Grid.Row="1" VerticalAlignment="Bottom" x:Name="Send" IsEnabled="False"
+                                        <Button Grid.Column="2" Grid.Row="1" x:Name="VoiceButton" Click="OpenCall" Visibility="Collapsed"
+                                                VerticalAlignment="Bottom" Width="34" Height="34" Padding="6" CornerRadius="17"
+                                                AutomationProperties.Name="Voice call and saved transcripts" ToolTipService.ToolTip="Voice call and saved transcripts"
+                                                Style="{StaticResource SubtleButtonStyle}">
+                                            <FontIcon Glyph="&#xE7F6;" FontSize="18"/>
+                                        </Button>
+                                        <Button Grid.Column="3" Grid.Row="1" VerticalAlignment="Bottom" x:Name="Send" IsEnabled="False"
                                                 Style="{StaticResource SendAction}" Click="Submit" AutomationProperties.Name="Send">
                                             <Grid Width="16" Height="16">
                                                 <Path x:Name="SendArrow" Data="M1,8 L8,1 L15,8 M8,1 V15" StrokeThickness="2" StrokeLineJoin="Round"
@@ -647,7 +696,7 @@
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
-                <Grid x:Name="Body" SizeChanged="AdjustLayout" Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="8" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0" Padding="0,0,0,12">
+                <Grid x:Name="Body" Grid.Row="1" SizeChanged="AdjustLayout" Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="8" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0" Padding="0,0,0,12">
                     <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="*,Auto"
                           ColumnSpacing="3" MinHeight="52" Padding="8,0"
                           BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
@@ -977,7 +1026,7 @@
                         </Grid>
                     </Grid>
                 </Grid>
-                <controls:PaneDivider x:Name="Divider" Grid.Column="1" Width="10" Margin="-5,0,0,0"
+                <controls:PaneDivider x:Name="Divider" Grid.Column="1" Grid.Row="1" Width="10" Margin="-5,0,0,0"
                     HorizontalAlignment="Left" VerticalAlignment="Stretch" Visibility="Collapsed"/>
             </Grid>
         </SplitView>

@@ -7,11 +7,28 @@ Open [GaiaCode.sln](src/GaiaCode.sln) with the .NET 10 and WinUI 3 toolchain. Th
 | Startup, window lifetime, keyboard or focus | [WinUI](src/GaiaCode.WinUI) |
 | Live or offline window | [Views](src/GaiaCode.WinUI/Views) |
 | Reusable UI, diff rendering or input | [Controls](src/GaiaCode.WinUI/Controls) |
+| Windows audio device and clip playback | [WindowsVoiceAudio](src/GaiaCode.WinUI/Services/WindowsVoiceAudio.cs) |
 | Observable state and projections | [Shared view models](src/GaiaCode.Shared/ViewModels) |
 | Snapshot validation, retry or local grants | [Shared services](src/GaiaCode.Shared/Services) |
 | Pure types and source pagination | [Shared models](src/GaiaCode.Shared/Models) |
 | Contract, state and migration tests | [Unit tests](src/GaiaCode.Tests) |
 | Native startup and view tests | [Smoke sources](Tests/GaiaCode.Smoke) |
+
+## Speech and calls
+
+`ReplyText` renders assistant paragraphs, inline emphasis, inline code and fenced code as selectable WinUI text using the existing Markdig parser. Large or complex replies fall back to selectable source. Links, images and HTML stay inert. This view never creates a WebView or supplies its formatted text to the server. Copy uses the original answer and read aloud identifies the original saved turn.
+
+`Workbench.Speech` scopes UI state and preferences to one pairing. The optional speech catalog loads independently of session history. `SpeechSettings` resolves model and voice choices against that catalog. The preference store uses a hashed server and account key and writes only theme and selection IDs. `ReplyActions` identifies the original history index for each saved answer, and `ClipPlayback` owns one cancellable stream at a time. The SDK reads a single audio part from the server on demand.
+
+`VoiceCallViewModel` controls a single sequential stream of 24 kHz mono PCM, typed input, polls and transcript updates. A transport interruption can retry the same exchange with its original sequence number. The UI does not retry task commands as new requests. New calls bind to their first assigned task ID. A changed ID ends the call.
+
+The Windows adapter drains all pending input up to the SDK limit of 24,000 bytes per exchange. [MicrophoneBuffer](src/GaiaCode.WinUI/Services/MicrophoneBuffer.cs) keeps the newest half-second during longer stalls. Muting releases capture and clears unsent samples. Interrupted output is discarded. On a normal remote close, the adapter lets the last queued samples play before releasing the device.
+
+The call strip stays above the conversation or expanded workspace. `VoicePanel` lives between conversation output and review controls, leaving activity, questions, approvals and drafts available. As soon as a spoken request creates a session, the workbench opens that session and follows its task updates.
+
+`CallTranscript` groups saved entries by opaque call ID. A recording can arrive after other task updates. Within the same call and user turn, matching speech within 30 seconds shares the exact status text, original timestamp and playback ID. Unrelated speech ends the search. For older servers without call IDs only adjacent entries can match. The original messages are kept so late user transcripts can split a previously matched pair.
+
+Both conversation answers and saved call lines use `ReplyActions`. Copy is available throughout the call. Once the call ends, the speaker plays the original clip by session and message ID. It never requests generated speech for a transcript. Rebinding a row, collapsing the transcript, leaving a task and starting a call stop active playback. A failed history read offers a retry without reopening the microphone.
 
 ## Following an operation
 

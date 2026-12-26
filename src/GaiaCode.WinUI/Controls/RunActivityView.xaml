@@ -100,7 +100,7 @@
         </DataTemplate>
     </UserControl.Resources>
     <StackPanel Spacing="5">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4" HorizontalAlignment="Left">
             <Button x:Name="ActivityButton" Style="{StaticResource SubtleButtonStyle}" Padding="4,4"
                     HorizontalAlignment="Left" Click="ToggleActivity">
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
@@ -113,8 +113,8 @@
                 </Grid>
             </Button>
             <Button Grid.Column="1" x:Name="RunMenu" Style="{StaticResource SubtleButtonStyle}"
-                    Padding="6" AutomationProperties.Name="Run options" ToolTipService.ToolTip="Run options">
-                <FontIcon Glyph="&#xE712;" FontSize="16"/>
+                    HorizontalAlignment="Left" Padding="6" AutomationProperties.Name="Run options" ToolTipService.ToolTip="Run options">
+                <FontIcon Glyph="&#xE946;" FontSize="15"/>
                 <Button.Flyout>
                     <MenuFlyout>
                         <MenuFlyoutItem Text="Inspect run details" Click="Inspect"/>

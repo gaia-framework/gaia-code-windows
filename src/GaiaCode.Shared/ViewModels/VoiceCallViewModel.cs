@@ -1,0 +1,436 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using Gaia.Sdk.Code;
+using Gaia.Sdk.Core;
+using GaiaCode.Services;
+using System.Collections.ObjectModel;
+using System.Net;
+
+namespace GaiaCode.ViewModels;
+
+public sealed record TranscriptLine(CodeVoiceMessage Message, string? FoldedStatus = null)
+{
+    public string Id => Message.Id;
+
+    public string Text => Message.Text;
+
+    public string Author => Receipt || FoldedStatus != null ? "Task status" :
+        Message.Speaker == "assistant" ? "Voice assistant" : "You";
+
+    private const string LegacyPrefix = "Code · ";
+
+    public bool Receipt => Message.Speaker == "assistant" && (Message.Kind == "status" ||
+        Message.Kind == null && Text.StartsWith(LegacyPrefix, StringComparison.Ordinal));
+
+    public string DisplayText => FoldedStatus ?? (Receipt && Text.StartsWith(LegacyPrefix, StringComparison.Ordinal)
+        ? Text[LegacyPrefix.Length..] : Text);
+
+    internal DateTimeOffset? FoldedAt { get; init; }
+
+    public DateTimeOffset At => FoldedAt ?? Message.At;
+
+    public string Time => At.ToLocalTime().ToString("t");
+
+    public bool HasClip => Message.Clip && Message.Speaker == "assistant";
+
+    private static string SpokenText(string value) =>
+        string.Join(" ", value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).TrimEnd('.');
+
+    public bool MatchesReceipt(TranscriptLine other) =>
+        Receipt != other.Receipt && Message.Speaker == other.Message.Speaker && Message.CallId == other.Message.CallId &&
+        (Message.At - other.Message.At).Duration() <= TimeSpan.FromSeconds(30) &&
+        string.Equals(SpokenText(DisplayText), SpokenText(other.DisplayText), StringComparison.Ordinal);
+}
+
+public sealed record SavedCall(string? CallId, TranscriptLine[] Messages)
+{
+    public string Label => CallId == null ? "Earlier call history" : Messages[0].At.ToLocalTime().ToString("G");
+}
+
+/// <summary>Pair spoken updates with their task status within one user turn of one call.</summary>
+public sealed class CallTranscript
+{
+    private readonly List<CodeVoiceMessage> messages = [];
+    private readonly Dictionary<(string? CallId, string Id), int> indices = [];
+
+    public ObservableCollection<TranscriptLine> Lines { get; } = [];
+
+    public SavedCall[] SavedCalls() => Lines.GroupBy(line => line.Message.CallId)
+        .Select(group => new SavedCall(group.Key, group.ToArray()))
+        .Reverse()
+        .OrderByDescending(call => call.Messages[0].At)
+        .ToArray();
+
+    public void Clear()
+    {
+        Lines.Clear();
+        messages.Clear();
+        indices.Clear();
+    }
+
+    public void Add(CodeVoiceMessage message)
+    {
+        var key = (message.CallId, message.Id);
+        if (indices.TryGetValue(key, out int index))
+        {
+            var current = messages[index];
+            if (current == message || current.Clip && !message.Clip)
+                return;
+
+            messages[index] = message;
+            Reconcile();
+            return;
+        }
+
+        // A provider can finalize the user's transcript after delivering its reply.
+        // Keep equal timestamps in arrival order and avoid rebuilding rows for normal appends.
+        int position = messages.Count;
+        while (position > 0 && messages[position - 1].CallId == message.CallId &&
+            messages[position - 1].At > message.At)
+            position--;
+
+        if (position == messages.Count)
+        {
+            indices.Add(key, position);
+            messages.Add(message);
+            Append(Lines, new(message));
+            return;
+        }
+
+        messages.Insert(position, message);
+        for (int i = position; i < messages.Count; i++)
+            indices[(messages[i].CallId, messages[i].Id)] = i;
+        Reconcile();
+    }
+
+    // A late user utterance can split a previously matched pair. Keep the originals
+    // and update only changed rows, so unrelated replay controls retain their state.
+    private void Reconcile()
+    {
+        var rows = new List<TranscriptLine>(messages.Count);
+        foreach (var message in messages)
+            Append(rows, new(message));
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (i >= Lines.Count)
+                Lines.Add(rows[i]);
+            else if (Lines[i] != rows[i])
+                Lines[i] = rows[i];
+        }
+
+        while (Lines.Count > rows.Count)
+            Lines.RemoveAt(Lines.Count - 1);
+    }
+
+    private static void Append(IList<TranscriptLine> rows, TranscriptLine line)
+    {
+        if (line.Message.Speaker == "assistant")
+        {
+            for (int i = rows.Count - 1; i >= 0; i--)
+            {
+                var prior = rows[i];
+                if (prior.Message.CallId != line.Message.CallId || prior.Message.Speaker != "assistant" ||
+                    line.At - prior.At > TimeSpan.FromSeconds(30))
+                    break;
+
+                if (prior.FoldedStatus == null && !(prior.HasClip && line.HasClip) && prior.MatchesReceipt(line))
+                {
+                    var receipt = line.Receipt ? line : prior;
+                    var spoken = line.Receipt ? prior : line;
+                    rows[i] = (spoken.HasClip ? spoken : receipt) with
+                    {
+                        FoldedStatus = receipt.DisplayText,
+                        FoldedAt = prior.At
+                    };
+                    return;
+                }
+
+                // Only other status lines can intervene. Legacy entries without a
+                // call ID remain eligible for adjacent matching only.
+                if (line.Message.CallId == null || !prior.Receipt && prior.FoldedStatus == null)
+                    break;
+            }
+        }
+
+        rows.Add(line);
+    }
+}
+
+/// <summary>One call belongs to one selected task. Only the exchange loop consumes live input.</summary>
+public sealed partial class VoiceCallViewModel(
+    CodeSpeechClient api, string? sessionId, CodeVoiceTask? task, CodeSpeechSelection? selected,
+    Func<IVoiceAudio> openAudio, bool textInput = false) : ObservableObject
+{
+    public bool CanType => textInput && Ready && !Sending;
+
+    public bool RetryHistory { get; private set; }
+
+    private readonly CallTranscript transcript = new();
+    private IVoiceAudio? audio;
+    private CancellationTokenSource? call;
+    private string? pendingText;
+    private int historyVersion;
+
+    public ObservableCollection<TranscriptLine> Messages => transcript.Lines;
+
+    public SavedCall[] History { get; private set; } = [];
+
+    public event Action? SessionStarted;
+
+    public bool Available => selected != null && (SessionId != null || task != null);
+
+    public string? SessionId { get; private set; } = sessionId;
+
+    [ObservableProperty]
+    public partial bool Active { get; private set; }
+
+    [ObservableProperty]
+    public partial bool Ready { get; private set; }
+
+    [ObservableProperty]
+    public partial string Status { get; private set; } = selected == null
+        ? "Voice calls are unavailable on this server. You can still review saved messages."
+        : "Ready to start";
+
+    [ObservableProperty]
+    public partial string Notice { get; private set; } = "";
+
+    [ObservableProperty]
+    public partial bool Muted { get; private set; } = true;
+
+    [ObservableProperty]
+    public partial bool Sending { get; private set; }
+
+    public async Task LoadAsync(CancellationToken token)
+    {
+        if (SessionId == null)
+            return;
+
+        int version = ++historyVersion;
+        try
+        {
+            var saved = await api.GetHistoryAsync(SessionId, token);
+            if (version != historyVersion || token.IsCancellationRequested || Active)
+                return;
+
+            RetryHistory = false;
+            transcript.Clear();
+            foreach (var message in saved)
+                transcript.Add(message);
+            History = transcript.SavedCalls();
+        }
+        catch (Exception) when (token.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            if (version == historyVersion)
+                RetryHistory = true;
+        }
+    }
+
+    public void Stop()
+    {
+        Ready = false;
+        if (Active)
+            Status = "Ending call…";
+        call?.Cancel();
+        ReleaseAudio();
+    }
+
+    private void ReleaseAudio()
+    {
+        var device = audio;
+        audio = null;
+        try { device?.Dispose(); }
+        catch (Exception)
+        {
+            // A device may disappear during release. Still stop the server-side call.
+            Notice = DeviceError;
+        }
+    }
+
+    public bool Submit(string text)
+    {
+        if (!CanType || string.IsNullOrWhiteSpace(text) || text.Length > 4000)
+            return false;
+
+        pendingText = text.Trim();
+        Sending = true;
+        return true;
+    }
+
+    public void ToggleMute()
+    {
+        if (!Ready || audio == null)
+            return;
+
+        try
+        {
+            audio.SetMicrophone(Muted);
+            Muted = !Muted;
+            Status = Muted ? "Microphone off" : "Listening";
+        }
+        catch (Exception)
+        {
+            Notice = DeviceError;
+            Stop();
+        }
+    }
+
+    private const string DeviceError = "Check Windows microphone access and your audio device, then start a new call.";
+
+    public async Task RunAsync(CancellationToken owner)
+    {
+        if (!Available || Active || owner.IsCancellationRequested)
+            return;
+
+        ++historyVersion;
+        RetryHistory = false;
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(owner);
+        var token = source.Token;
+        call = source;
+        History = [];
+        transcript.Clear();
+        Active = true;
+        Status = "Connecting…";
+        Notice = "";
+        string? id = null;
+        bool closed = false;
+        try
+        {
+            // Obtain the server ID before activating the microphone. Keep teardown possible if the panel
+            // closes while the start request is in flight.
+            using var startLimit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            id = SessionId is { } existing
+                ? await api.StartTaskCallAsync(existing, selected!, startLimit.Token)
+                : await api.StartTaskCallAsync(task!, selected!, startLimit.Token);
+            token.ThrowIfCancellationRequested();
+            audio = openAudio();
+            int sequence = 0;
+            while (!token.IsCancellationRequested)
+            {
+                long began = Environment.TickCount64;
+                string? text = Ready ? pendingText : null;
+                byte[]? pcm = text == null && Ready && !Muted ? audio.TakeFrame() : null;
+                var reply = await ExchangeAsync(id, sequence, pcm, text, token);
+                sequence++;
+                token.ThrowIfCancellationRequested();
+                if (reply.SessionId is { } assigned)
+                {
+                    if (SessionId != null && SessionId != assigned)
+                    {
+                        Notice = "The task changed unexpectedly. Reopen the call from its original session.";
+                        return;
+                    }
+                    if (SessionId == null)
+                    {
+                        SessionId = assigned;
+                        SessionStarted?.Invoke();
+                    }
+                }
+                if (text != null)
+                {
+                    pendingText = null;
+                    Sending = false;
+                }
+
+                closed = reply.Closed;
+                foreach (var item in reply.Events)
+                {
+                    switch (item.Type)
+                    {
+                        case "audio" when item.Pcm is { Length: > 0 } samples:
+                            audio.Play(samples);
+                            break;
+                        case "interrupted":
+                            audio.Clear();
+                            break;
+                        case "transcript" when item is { Id.Length: > 0, Text: not null, Speaker: "user" or "assistant" }:
+                            transcript.Add(new(item.Id, item.Speaker, item.Text, item.At ?? DateTimeOffset.Now,
+                                item.Clip, item.CallId, item.Kind));
+                            break;
+                        case "error":
+                            Notice = "The voice provider could not continue this call. Try again or select another model.";
+                            return;
+                    }
+                }
+
+                if (closed)
+                {
+                    Ready = false;
+                    Muted = true;
+                    audio.SetMicrophone(false);
+                    Status = "Finishing playback…";
+                    await audio.FinishPlaybackAsync(token);
+                    break;
+                }
+                if (Ready && !reply.Ready)
+                {
+                    Notice = "The voice connection was interrupted. Start a new call to reconnect.";
+                    break;
+                }
+                if (!Ready && reply.Ready)
+                {
+                    audio.SetMicrophone(true);
+                    Muted = false;
+                    Ready = true;
+                    Status = "Listening";
+                }
+
+                int pace = !Ready || Muted ? 200 : 100;
+                int delay = (int)Math.Clamp(pace - (Environment.TickCount64 - began), 0, pace);
+                if (delay > 0)
+                    await Task.Delay(delay, token);
+            }
+        }
+        catch (Exception) when (token.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            Notice = error switch
+            {
+                GaiaApiException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized } =>
+                    "Access ended. Pair again before starting a call.",
+                GaiaApiException { StatusCode: HttpStatusCode.Conflict } =>
+                    "The server ended this call. Open the saved transcript before starting another.",
+                GaiaApiException or HttpRequestException or OperationCanceledException =>
+                    "Voice connection lost. Check the server and start another call.",
+                _ => DeviceError
+            };
+        }
+        finally
+        {
+            Ready = false;
+            Muted = true;
+            Sending = false;
+            pendingText = null;
+            ReleaseAudio();
+            if (id != null && !closed)
+            {
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+                try { await api.StopAsync(id, limit.Token); }
+                catch (Exception)
+                {
+                    if (Notice.Length == 0)
+                        Notice = "Microphone off. The server could not confirm that the call ended.";
+                }
+            }
+            call = null;
+            Active = false;
+            Status = "Call ended";
+        }
+    }
+
+    private async Task<CodeVoiceExchange> ExchangeAsync(string id, int sequence, byte[]? pcm, string? text, CancellationToken token)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromSeconds(12));
+        try
+        {
+            return await api.ExchangeAsync(id, sequence, pcm, text, limit.Token);
+        }
+        catch (HttpRequestException error) when (error.StatusCode == null && !limit.IsCancellationRequested)
+        {
+            // Only a transport interruption may retry. Reuse the exact same sequence and frame.
+            return await api.ExchangeAsync(id, sequence, pcm, text, limit.Token);
+        }
+    }
+}

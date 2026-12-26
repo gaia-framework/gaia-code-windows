@@ -84,7 +84,7 @@ public sealed class ConversationViewModel
         History = prior != null && prior.History.Length == turns.Length - 1 &&
             !prior.History.Where((item, index) => !item.Matches(turns[index])).Any()
                 ? prior.History
-                : turns.SkipLast(1).Select(turn => new ConversationTurn(turn)).ToArray();
+                : turns.SkipLast(1).Select((turn, index) => new ConversationTurn(turn, index)).ToArray();
         Run = RunActivityViewModel.FromTurn(turns.LastOrDefault(), prior?.Run);
         Title = turns.LastOrDefault()?.Prompt ?? session?.Title ?? "";
         Clarifications = turns.LastOrDefault()?.Clarifications ?? [];

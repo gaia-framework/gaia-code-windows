@@ -40,6 +40,19 @@ public partial class App
                     window.Close();
                 }
             }
+            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_VOICE") == "1")
+            {
+                var workspace = new Workbench();
+                try
+                {
+                    await workspace.VerifySpeechAsync();
+                    File.WriteAllText(path, "PASS WinUI speech settings, independent coding model, reply copy and inspection, multipart WAV playback, " +
+                        "stop, inline synthetic call, mute, typed interruption, question, tool rejection, original clip playback, " +
+                        "copy transcript, stop, collapse, release on task switch, reconnect, history retry, separate calls, status receipt, draft, " +
+                        "delegated task creation, provider close with audio drain, denied microphone, silent PCM playback and cleanup");
+                }
+                finally { workspace.Close(); }
+            }
             else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_CHECKS") == "1")
             {
                 var status = new Workbench();

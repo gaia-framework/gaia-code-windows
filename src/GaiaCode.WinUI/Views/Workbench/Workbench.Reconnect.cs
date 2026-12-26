@@ -31,6 +31,8 @@ public sealed partial class Workbench
         Activated += (_, args) =>
         {
             foreground = args.WindowActivationState != WindowActivationState.Deactivated;
+            if (!foreground)
+                PauseSpeech();
             if (foreground && connection != null)
             {
                 pairing.RecordInput(DateTimeOffset.UtcNow);
@@ -51,7 +53,7 @@ public sealed partial class Workbench
             return;
         }
         var now = DateTimeOffset.UtcNow;
-        if (!pairing.TryBegin(now, peer.ExpiresAt, active, detail?.InProgress == true)) return;
+        if (!pairing.TryBegin(now, peer.ExpiresAt, active, detail?.InProgress == true || callPanel?.Active == true)) return;
         var request = RefreshTicketAsync(peer);
         renewing = (peer, request);
         try { await request; }
@@ -185,7 +187,8 @@ public sealed partial class Workbench
     }
 
     private bool ShouldPollSession(CodeSession session) =>
-        session.InProgress || (!agentOffline && !dirty && session.State == "review" &&
+        session.InProgress || callPanel is { Active: true } && !agentOffline && !dirty ||
+        (!agentOffline && !dirty && session.State == "review" &&
             (displayedQuestion != null || session.Compaction?.State == "compacting"));
 
     private async Task ReadStatusAsync(CodeConnection peer, CodeSession current)
