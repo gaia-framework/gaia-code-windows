@@ -13,9 +13,12 @@ public sealed partial class Workbench
     {
         if (resume != null)
             return await ConfirmAsync("Forget this workspace?", "Any drafts held for reconnection will be discarded.", "Forget");
+        if (group != null)
+            await StoreGroupAsync(debounce: false);
+
         if (!dirty && string.IsNullOrWhiteSpace(Comment.Text) && string.IsNullOrWhiteSpace(Prompt.Text) &&
             string.IsNullOrWhiteSpace(Command.Text) && string.IsNullOrWhiteSpace(Question.Text) &&
-            string.IsNullOrWhiteSpace(AgentAnswer.Text)) return true;
+            (group != null || string.IsNullOrWhiteSpace(AgentAnswer.Text))) return true;
 
         if (!await ConfirmAsync("Discard unsaved changes?", "Any unsaved file edits or drafts will be lost.", "Discard"))
             return false;

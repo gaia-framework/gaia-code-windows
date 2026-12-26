@@ -23,7 +23,7 @@ public sealed partial class Workbench
     // Prompts remain in memory. File contents are recovered separately after a fresh authorized read.
     private sealed record Resume(string Endpoint, EditorScope Scope, string? Id, string? Target,
         string Prompt, string? Model, ReasoningOption? Effort, string Comment, string? Revision, CodeFile? File, EditorDraft? Fallback,
-        string? QuestionId, string Answer);
+        string? QuestionId, string Answer, QuestionGroup? Group);
     private Resume? resume;
 
     private void OnWindowActivated(object sender, WindowActivatedEventArgs args) =>
@@ -138,7 +138,7 @@ public sealed partial class Workbench
             var target = detail != null ? detail.TargetId : (Target.SelectedItem as CodeTarget)?.Id;
             resume = new(pairedEndpoint, scope, detail?.Id, target, Prompt.Text,
                 ActiveModel, ViewModel.Reasoning.Current, Comment.Text, detail?.Review?.Revision, dirty ? opened : null, fallback,
-                displayedQuestion?.Id, AgentAnswer.Text);
+                displayedQuestion?.Id, AgentAnswer.Text, group);
         }
 
         Workspace.Visibility = Visibility.Collapsed;
@@ -170,7 +170,16 @@ public sealed partial class Workbench
             Generation.EffortList.SelectedItem = ViewModel.Reasoning.Options.Single(item => item == effort);
         Prompt.Text = prior.Prompt;
         if (detail == null) return;
-        if (displayedQuestion is { } question && question.Id == prior.QuestionId) AgentAnswer.Text = prior.Answer;
+        if (displayedQuestion is { } question && question.Id == prior.QuestionId && detail.Question is { } pending)
+        {
+            if (prior.Group is { } restored && restored.Merge(pending))
+            {
+                group = restored;
+                ShowGroupPage();
+            }
+            else if (pending.Items == null)
+                AgentAnswer.Text = prior.Answer;
+        }
         if (detail.Review?.Revision == prior.Revision && access?.Allows(detail, "comment") == true)
             Comment.Text = prior.Comment;
         if (prior.File == null || !Interactive) return;
@@ -215,7 +224,8 @@ public sealed partial class Workbench
                 Recovered();
                 if (next.Version > current.Version ||
                     next.Version == current.Version && (pendingStop != null || current.State != next.State ||
-                        current.Attempt != next.Attempt || !SameApproval(current.Approval, next.Approval)))
+                        current.Attempt != next.Attempt || !SameApproval(current.Approval, next.Approval) ||
+                        !SameVoiceDrafts(current.Question, next.Question)))
                 {
                     if (current.State == "review" && next.State != "review") ResetFiles();
                     Accept(next);

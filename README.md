@@ -82,6 +82,12 @@ Use the clock button to queue one follow-up while work continues. The queued mes
 
 Long questions and suggested replies wrap within the conversation. Scroll to read the full question or use **Go to reply** (the down arrow) to reach the answer field. If a different question arrives, the card starts at the first line.
 
+When the agent asks several questions together, use the arrows beside **1 of 3** to review each one. Every question keeps its own draft. **Next** finds the next unanswered question. **Skip** applies to just that question and **Undo skip** restores its text. Once each item has an answer or an explicit skip, choose **Review**. Select any row to revise the reply or undo a skip. **Submit all** sends the group together.
+
+During a call, open **Voice commands** in the call bar. Say “Code answer” followed by a reply, or “Code skip question” to move on. Say “Code previous question” or “Code next question” to navigate. Use “Code review answers” before “Code submit answers”. When you have also edited a reply on this PC, the microphone row lets you choose the voice draft instead. Review on screen and use **Submit all** to include your local edits. A spoken submission only sends drafts held by the server.
+
+On servers with an account scope, Windows encrypts unsent group replies on this PC and restores them when you reopen the same pending group. Submission and disconnection clear these drafts. They expire after seven days. Servers without an account scope keep local edits only in the paired window.
+
 When both a question and a tool request are pending, use **View question** and **View approval** to switch between them. Answering a question leaves the tool decision to you. Returning to the approval always requires opening the review again.
 
 On supported servers the sidebar marks sessions with an open question. GAIA can keep working while you reply. Pick a suggestion or type your own answer, then choose **Send reply** or press **Ctrl+Enter**. Picking a suggestion only fills the reply box. An answer can start a follow-up if the current task finishes first. **Skip** dismisses the question without starting another turn. A reply is tied to one session and question, so status changes leave your draft intact. After an interrupted submission, refresh to check whether it went through before trying again.
@@ -293,7 +299,7 @@ $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
 dotnet run --project $app --no-build
 ```
 
-The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.31` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
+The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.32` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
 
 With a Debug build compiled using `-p:GaiaSmoke=true`, set `GAIA_SMOKE_VOICE=1` to exercise the speech UI against a private loopback fixture. It uses synthetic PCM input and silent WAV clips. No microphone, real account or provider is used. It checks multipart reading and cancellation, account settings, typed input, interruption, clip replay, task creation, reconnect, draft retention and teardown. The executable writes `voice-*.png`, `voice-memory.csv` and `smoke.txt` beside the build. The memory file samples repeated calls to help identify regressions.
 

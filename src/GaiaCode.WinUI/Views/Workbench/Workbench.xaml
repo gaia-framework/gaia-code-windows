@@ -281,7 +281,32 @@
                 <Grid x:Name="CallStrip" Visibility="Collapsed" Padding="14,6" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8"
                       Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderThickness="0,0,0,1"
                       BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-                    <FontIcon Glyph="&#xE7F6;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                    <Button x:Name="VoiceCommands" Style="{StaticResource SubtleButtonStyle}" Padding="6"
+                            ToolTipService.ToolTip="Voice commands" AutomationProperties.Name="Voice commands">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE7F6;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                            <FontIcon Glyph="&#xE70D;" FontSize="10"/>
+                        </StackPanel>
+                        <Button.Flyout>
+                            <Flyout x:Name="VoiceCommandsFlyout" Placement="BottomEdgeAlignedLeft">
+                                <ScrollViewer MaxWidth="290" MaxHeight="390" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel Spacing="8" Padding="0,0,8,0">
+                                        <TextBlock Text="Voice commands" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="Say “Code task” and your instructions to start work, or “Code status” for an update." TextWrapping="Wrap"/>
+                                        <TextBlock Text="Answer a question" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="Say “Code answer” followed by your reply." TextWrapping="Wrap"/>
+                                        <StackPanel x:Name="VoiceGroupHelp" Spacing="8">
+                                            <TextBlock Text="For a group, each answer or “Code skip question” saves a draft and moves on." TextWrapping="Wrap"/>
+                                            <TextBlock Text="“Code previous question” or “Code next question” changes the prompt." TextWrapping="Wrap"/>
+                                            <TextBlock Text="Say “Code review answers” to check the group, then “Code submit answers” to send it." TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <TextBlock Text="Tool approvals" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="Use the requested approval phrase or review the action on screen. Answering a question never grants permission." TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
                     <Button Grid.Column="1" x:Name="JumpToVoice" Click="ShowInlineVoice" Style="{StaticResource SubtleButtonStyle}"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="4"
                             AutomationProperties.Name="Go to voice transcript" ToolTipService.ToolTip="Go to voice transcript">
@@ -513,18 +538,52 @@
                                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                                 <StackPanel Spacing="8">
                                     <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
-                                        <FontIcon Glyph="&#xE897;" FontSize="14" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-                                        <TextBlock Grid.Column="1" Text="Question" TextWrapping="Wrap"
+                                        <FontIcon x:Name="QuestionIcon" Glyph="&#xE897;" FontSize="14" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                        <TextBlock x:Name="QuestionLabel" Grid.Column="1" Text="Question" TextWrapping="Wrap"
                                                    VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                        <StackPanel Grid.ColumnSpan="2" x:Name="QuestionNavigation" Orientation="Horizontal"
+                                                    Visibility="Collapsed" Spacing="4">
+                                            <Button x:Name="PreviousQuestion" Style="{StaticResource SubtleButtonStyle}" Padding="6" MinWidth="30"
+                                                    Click="NavigateQuestion" AutomationProperties.Name="Previous question" ToolTipService.ToolTip="Previous question">
+                                                <FontIcon Glyph="&#xE76B;" FontSize="12"/>
+                                            </Button>
+                                            <TextBlock x:Name="QuestionPosition" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                       VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                                            <Button x:Name="NextQuestion" Style="{StaticResource SubtleButtonStyle}" Padding="6" MinWidth="30"
+                                                    Click="NavigateQuestion" AutomationProperties.Name="Next question" ToolTipService.ToolTip="Next question">
+                                                <FontIcon Glyph="&#xE76C;" FontSize="12"/>
+                                            </Button>
+                                        </StackPanel>
                                         <Button x:Name="JumpToReply" Grid.Column="2" Visibility="Collapsed"
                                                 Width="30" Height="26" Padding="4" Style="{StaticResource SubtleButtonStyle}"
                                                 Click="FocusReply" AutomationProperties.Name="Go to reply"
                                                 ToolTipService.ToolTip="Go to reply">
                                             <FontIcon Glyph="&#xE74B;" FontSize="14"/>
                                         </Button>
-                                        <Button x:Name="ViewApproval" Grid.Column="3" Content="View approval" Click="SwitchRequest"
+                                        <Button x:Name="ViewApproval" Grid.Column="3" Content="View approval" Click="SwitchRequest" Padding="6,4"
                                                 Style="{StaticResource SubtleButtonStyle}" Visibility="Collapsed"/>
                                     </Grid>
+                                    <ItemsControl x:Name="GroupReview" Visibility="Collapsed" AutomationProperties.Name="Review and edit answers">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource SubtleButtonStyle}" Padding="6,7"
+                                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                        AutomationProperties.Name="{Binding AccessibleLabel}"
+                                                        Click="EditGroupReply" ToolTipService.ToolTip="Edit answer">
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                                        <StackPanel Spacing="3">
+                                                            <TextBlock Text="{Binding Question}" TextWrapping="Wrap"
+                                                                       Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                                            <TextBlock Text="{Binding Answer, TargetNullValue=Skipped}" TextWrapping="Wrap"
+                                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                        </StackPanel>
+                                                        <FontIcon Grid.Column="1" Glyph="&#xE70F;" FontSize="14" Margin="0,2"
+                                                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                    </Grid>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                     <TextBlock x:Name="AgentQuestion" TextWrapping="Wrap" TextTrimming="None" IsTextSelectionEnabled="True"
                                                AutomationProperties.LiveSetting="Polite"/>
                                     <ItemsControl x:Name="AnswerOptions" Visibility="Collapsed" AutomationProperties.Name="Suggested replies">
@@ -543,12 +602,22 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                                    <Button x:Name="UseVoiceDraft" Visibility="Collapsed" Click="UseVoiceReply"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8,6">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <FontIcon Glyph="&#xE720;" FontSize="14"/>
+                                            <TextBlock x:Name="VoiceSuggestion" Grid.Column="1" TextWrapping="Wrap" MaxLines="2"
+                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="2" Text="Use" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                       VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Grid x:Name="ReplyInput" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="0">
                                         <TextBox x:Name="AgentAnswer" AutomationProperties.Name="Reply to question" AutomationProperties.LabeledBy="{Binding ElementName=AgentQuestion}"
                                                  PlaceholderText="Reply…" AcceptsReturn="True" TextWrapping="Wrap"
                                                  MaxHeight="100" MaxLength="4000" TextChanged="AnswerChanged" PreviewKeyDown="DraftShortcut"/>
                                         <Button Grid.Column="1" x:Name="SkipQuestion" Content="Skip" Click="RespondToQuestion"
-                                                Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="Skip question"
+                                                Style="{StaticResource SubtleButtonStyle}" Margin="6,0" AutomationProperties.Name="Skip question"
                                                 ToolTipService.ToolTip="Skip without starting a follow-up"/>
                                         <Button Grid.Column="2" x:Name="SendAnswer" IsEnabled="False"
                                                 Style="{StaticResource SendAction}" Click="RespondToQuestion"
@@ -556,6 +625,26 @@
                                             <Path Width="16" Height="16" Data="M1,8 L8,1 L15,8 M8,1 V15" StrokeThickness="2" StrokeLineJoin="Round"
                                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stroke="{Binding Foreground,ElementName=SendAnswer}"/>
                                         </Button>
+                                    </Grid>
+                                    <Grid x:Name="GroupActions" Visibility="Collapsed" ColumnSpacing="6" ColumnDefinitions="*,Auto,Auto">
+                                        <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+                                            <FontIcon x:Name="VoiceChoice" FontSize="13" Margin="0,0,5,0" Glyph="&#xE720;"
+                                                      Visibility="Collapsed" AutomationProperties.Name="Draft from voice call"
+                                                      ToolTipService.ToolTip="Draft from voice call" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                            <TextBlock Grid.Column="1" x:Name="GroupStatus" Style="{ThemeResource CaptionTextBlockStyle}"
+                                                       VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                                        </Grid>
+                                        <Button Grid.Column="1" x:Name="SkipItem" Content="Skip" Click="ToggleItemSkip"
+                                                Style="{StaticResource SubtleButtonStyle}" Padding="8,4"/>
+                                        <Button Grid.Column="2" x:Name="NextPending" Content="Next" Click="NavigateQuestion"
+                                                ToolTipService.ToolTip="Move to an unanswered question" Visibility="Collapsed"/>
+                                        <Button Grid.Column="2" x:Name="ReviewAnswers" Content="Review" Click="ReviewGroup"
+                                                Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed"
+                                                AutomationProperties.Name="Review answers" ToolTipService.ToolTip="Review and edit before submitting"/>
+                                        <Button Grid.Column="2" x:Name="SubmitAnswers" Content="Submit all" Click="RespondToQuestion"
+                                                Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed"
+                                                AutomationProperties.Name="Submit all answers" ToolTipService.ToolTip="Send all answers and skips together"/>
                                     </Grid>
                                     <TextBlock x:Name="ResponseHint" Text="Replying after the run ends can start a follow-up."
                                                TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"

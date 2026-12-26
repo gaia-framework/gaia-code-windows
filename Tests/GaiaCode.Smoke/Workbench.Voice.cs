@@ -29,6 +29,15 @@ public sealed partial class Workbench
         public int Interrupted { get; private set; }
         public bool Disposed { get; private set; }
         public bool PlaybackFinished { get; private set; }
+        public long LastOutput { get; private set; }
+        private int sampleStart = 11;
+
+        public void QueueSpeech(byte[] bytes)
+        {
+            Ensure(!fixture && Recording && !Disposed);
+            sample = bytes;
+            sampleStart = Frames + 2;
+        }
 
         public void SetMicrophone(bool enabled)
         {
@@ -41,7 +50,7 @@ public sealed partial class Workbench
             Ensure(!Disposed && Recording);
             Frames++;
             var frame = new byte[4800];
-            int offset = (Frames - 11) * frame.Length;
+            int offset = (Frames - sampleStart) * frame.Length;
             if (sample != null && offset >= 0 && offset < sample.Length)
                 sample.AsSpan(offset, Math.Min(frame.Length, sample.Length - offset)).CopyTo(frame);
             return frame;
@@ -52,6 +61,7 @@ public sealed partial class Workbench
             if (fixture)
                 Ensure(pcm.Length == 4800 && pcm.All(value => value == 0));
             Received += pcm.Length;
+            LastOutput = Environment.TickCount64;
             HeardSpeech |= pcm.Any(value => value != 0);
             Played++;
         }
@@ -242,11 +252,15 @@ public sealed partial class Workbench
         throw new TimeoutException(step);
     }
 
-    private static async Task<byte[]> TestSpeechAsync()
+    private static async Task<byte[]> TestSpeechAsync(
+        string phrase = "Please say only these four words. Windows voice test complete.")
     {
         using var speech = new Windows.Media.SpeechSynthesis.SpeechSynthesizer();
-        using var audio = await speech.SynthesizeTextToStreamAsync(
-            "Please say only these four words. Windows voice test complete.");
+        var voice = Windows.Media.SpeechSynthesis.SpeechSynthesizer.AllVoices
+            .FirstOrDefault(item => item.DisplayName.Contains("Zira", StringComparison.OrdinalIgnoreCase));
+        if (voice != null) speech.Voice = voice;
+
+        using var audio = await speech.SynthesizeTextToStreamAsync(phrase);
         using var source = audio.AsStreamForRead();
         using var wave = new WaveFileReader(source);
         Ensure(wave.WaveFormat.Channels == 1);
@@ -415,6 +429,7 @@ public sealed partial class Workbench
         InvokeButton(RejectTools);
         await AwaitVoiceAsync(() => !busy && fixture.Decisions is ["reject"] && detail?.Approval == null, "Decline while calling");
         Ensure(callPanel?.Active == true && EndCall.IsEnabled);
+        await VerifyQuestionGroupAsync(fixture, active: true);
         fixture.Update = original with { Version = detail!.Version + 1 };
         await ReadStatusAsync(connection!, detail!);
         FocusVoice();
@@ -524,6 +539,17 @@ public sealed partial class Workbench
             Ensure(CallStrip.Visibility == Visibility.Visible && MuteCall.IsEnabled && EndCall.IsEnabled);
             Ensure(ComposerViewport.Visibility == Visibility.Visible && Prompt.IsEnabled);
             await RenderProofAsync("voice-live", Frame);
+            InvokeButton(VoiceCommands);
+            await AwaitVoiceAsync(() => VoiceCommandsFlyout.IsOpen, "Voice help");
+            Ensure(VoiceGroupHelp.Visibility == Visibility.Visible);
+            // RenderTargetBitmap omits the system popup backdrop when capturing the flyout content.
+            var help = (ScrollViewer)VoiceCommandsFlyout.Content;
+            help.Background = new SolidColorBrush(help.ActualTheme == ElementTheme.Light
+                ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black);
+            await RenderProofAsync("voice-commands", help, popup: true);
+            help.ClearValue(Microsoft.UI.Xaml.Controls.Control.BackgroundProperty);
+            VoiceCommandsFlyout.Hide();
+            await AwaitVoiceAsync(() => !VoiceCommandsFlyout.IsOpen, "Voice commands dismissed");
             var liveActions = Descendants<ReplyActions>(panel).Single(row => row.DataContext is TranscriptLine { HasClip: true });
             Ensure(liveActions.Visibility == Visibility.Visible);
             Ensure(((Button)liveActions.FindName("Listen")).Visibility == Visibility.Collapsed);

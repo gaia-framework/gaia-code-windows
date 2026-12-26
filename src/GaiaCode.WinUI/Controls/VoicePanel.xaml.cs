@@ -214,8 +214,18 @@ public sealed partial class VoicePanel : UserControl, IDisposable
         Empty.Visibility = Show(call.Messages.Count == 0);
         if (args.NewItems?.OfType<TranscriptLine>().Any(item => item.Receipt || item.FoldedStatus != null) == true)
             StatusHint.Visibility = Visibility.Visible;
-        if (call.Messages.Count > 0 && call.Active && transcriptOpen)
-            Transcript.ScrollIntoView(call.Messages[^1]);
+        if (call.Messages.Count == 0 || !call.Active || !transcriptOpen) return;
+
+        // The recorded reply can replace a short status row with several lines.
+        // Wait for the virtualized container to measure before aligning its end.
+        var last = call.Messages[^1];
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (disposed || !call.Active || !transcriptOpen || call.Messages.Count == 0 ||
+                !ReferenceEquals(call.Messages[^1], last)) return;
+
+            Transcript.ScrollIntoView(last, ScrollIntoViewAlignment.Leading);
+        });
     }
 
     private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
@@ -224,7 +234,6 @@ public sealed partial class VoicePanel : UserControl, IDisposable
     {
         Visibility = Show(preview || opened || call.Active || call.Messages.Count > 0 || call.RetryHistory);
         Consent.Visibility = Show(preview && !call.Active);
-        Commands.Visibility = Show(call.Active);
         Notice.Text = error ?? call.Notice;
         Notice.Visibility = Show(!string.IsNullOrEmpty(Notice.Text));
         RetryHistory.Visibility = Show(call.RetryHistory && !loading);
@@ -234,7 +243,7 @@ public sealed partial class VoicePanel : UserControl, IDisposable
         TranscriptNavigation.Visibility = Show(!call.Active && (call.CanLoadEarlier || call.CanLoadLater));
         Earlier.IsEnabled = !loading && call.CanLoadEarlier;
         Later.IsEnabled = !loading && call.CanLoadLater;
-        Heading.Text = call.Active ? (call.Ready ? "Voice call · Live" : "Voice call") : "Call history";
+        Heading.Text = call.Active ? "Live transcript" : "Call history";
         CallIcon.Glyph = call.Active ? "\uE7F6" : "\uE81C";
         SingleCallDate.Text = !call.Active && call.History is [var saved] ? saved.Label : "";
         SingleCallDate.Visibility = Show(SingleCallDate.Text.Length > 0);

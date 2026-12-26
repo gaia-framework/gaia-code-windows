@@ -310,7 +310,8 @@ public sealed partial class Workbench : Window
     private async void SignOut(object sender, RoutedEventArgs args)
         => await GuardedAsync(async () =>
         {
-            if (await HasInactiveDraftsAsync() && !await ConfirmAsync("Disconnect and remove saved drafts?",
+            if ((group?.HasLocalChanges == true || windowGroups.Count > 0 || await HasInactiveDraftsAsync()) &&
+                !await ConfirmAsync("Disconnect and remove saved drafts?",
                 "Disconnecting removes drafts on this PC for every task under this account and server. Save any edits you want to keep first.",
                 "Disconnect")) return;
             if (!await MayLeaveAsync()) return;
@@ -509,6 +510,14 @@ public sealed partial class Workbench : Window
                 args.Handled = true;
                 Submit(Send, new RoutedEventArgs());
             }
+            else if (ReferenceEquals(sender, AgentAnswer) && group != null && QuestionCard.Visibility == Visibility.Visible)
+            {
+                args.Handled = true;
+                if (group.CanSubmit && ReviewAnswers.IsEnabled)
+                    ReviewGroup(ReviewAnswers, new RoutedEventArgs());
+                else if (NextPending.IsEnabled)
+                    NavigateQuestion(NextPending, new RoutedEventArgs());
+            }
             else if (ReferenceEquals(sender, AgentAnswer) && SendAnswer.IsEnabled && QuestionCard.Visibility == Visibility.Visible)
             {
                 args.Handled = true;
@@ -676,6 +685,7 @@ public sealed partial class Workbench : Window
         if (shellSession != id) await ReleaseShellAsync();
         ResetWorkspace();
         Accept(next);
+        await RestoreQuestionGroupAsync(next);
         await VerifyLocalAsync();
         if (narrow) Workspace.IsPaneOpen = false;
     }

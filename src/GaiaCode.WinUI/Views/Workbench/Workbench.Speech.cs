@@ -338,7 +338,7 @@ public sealed partial class Workbench
         bool active = callPanel?.Active == true;
         bool changed = active != (CallStrip.Visibility == Visibility.Visible);
         CallStrip.Visibility = Show(active);
-        VoiceHistory.Visibility = Show(hasCatalog && detail != null && callPanel?.HistoryUnavailable != true);
+        VoiceHistory.Visibility = Show(!active && hasCatalog && detail != null && callPanel?.HistoryUnavailable != true);
         VoiceButton.Visibility = Show(!active && hasCatalog && speech.Call.Available &&
             (detail != null || access?.CanCreate == true));
         SettingsButton.IsEnabled = !active;
@@ -346,8 +346,12 @@ public sealed partial class Workbench
             foreach (var bar in actionBars)
                 BindAnswer(bar);
         if (callPanel is not { Active: true } panel)
+        {
+            if (changed) VoiceCommandsFlyout.Hide();
             return;
+        }
 
+        VoiceGroupHelp.Visibility = Show(access?.GroupedQuestions == true);
         if (CallLabel.Text != panel.Label)
             CallLabel.Text = panel.Label;
         TypeInCall.Visibility = Show(panel.CanType);

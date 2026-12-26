@@ -121,6 +121,11 @@ public sealed partial class Workbench
 
     private async Task EndDraftAccessAsync(bool preserve)
     {
+        if (preserve && group != null)
+            await StoreGroupAsync(debounce: false);
+
+        writingGroup?.Cancel();
+        windowGroups.Clear();
         savingDraft?.Cancel();
         editedDraft = null;
         if (preserve || (AccountScope ?? resume?.Scope) is not { } scope)
@@ -147,6 +152,12 @@ public sealed partial class Workbench
 
     private async Task<bool> MayCloseWithDraftAsync()
     {
+        if ((group?.HasLocalChanges == true && !await StoreGroupAsync(debounce: false)) || windowGroups.Count > 0)
+        {
+            if (!await ConfirmAsync("Close without saving replies?", "Some question drafts are only available in this window.", "Close"))
+                return false;
+        }
+
         if (resume != null)
             return await ConfirmAsync("Close the workspace?", resume.Fallback == null
                 ? "Unsent messages will be lost. Encrypted file drafts stay on this PC."

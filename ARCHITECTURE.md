@@ -37,6 +37,12 @@ speech immediately. Explicit quit follows the regular draft and connection
 cleanup path, disposes an open debugger and removes the icon. The tray choice
 is stored separately from account-specific audio preferences.
 
+## Grouped clarifications
+
+[QuestionGroup](src/GaiaCode.Shared/ViewModels/QuestionGroup.cs) keeps each local edit and skip distinct from a draft returned during a call. The workbench compares voice drafts even at the same task version. It follows the first unresolved item until the user navigates or edits. Review shows all replies and lets the user edit each row. An explicit **Submit all** sends the complete ordered group in a single SDK request. After spoken submission, the workbench reconciles the original turn's new clarification records even when a different tool request is pending. The single-question path and the tool approval path remain independent.
+
+[Workbench.QuestionDrafts](src/GaiaCode.WinUI/Views/Workbench/Workbench.QuestionDrafts.cs) uses the account-scoped Windows draft store. It saves the selected position alongside local edits, and restores them only after an authorized task read and an exact match on the pending group ID and the ordered question IDs and text. Voice-only drafts stay with the server. Older servers without a scope use the paired window's memory.
+
 ## Speech and calls
 
 `ReplyText` renders assistant paragraphs, inline emphasis, inline code and fenced code as selectable WinUI text using the existing Markdig parser. Large or complex replies fall back to selectable source. Links, images and HTML stay inert. This view never creates a WebView or supplies its formatted text to the server. Copy uses the original answer and read aloud identifies the original saved turn.

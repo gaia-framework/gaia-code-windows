@@ -28,7 +28,7 @@ public sealed partial class Workbench
                 $"Check the file below.\n{path}\n\nShould I preserve the room number when the title wraps?";
             var suggestion = "Keep the title on the first line and move the location to the next line.";
             var question = new CodePendingQuestion("wide", prompt, [suggestion, path, "Hide the room number"]);
-            var pending = request with { Question = question };
+            var pending = fixture.Update = request with { Question = question };
 
             await ResizeAsync(360, 480);
             Accept(pending);
@@ -92,7 +92,7 @@ public sealed partial class Workbench
             Ensure(VisibleInComposer(SkipQuestion));
 
             var replacement = new CodePendingQuestion("replacement", $"One last detail.\n{prompt}", ["Keep both"]);
-            Accept(pending with { Question = replacement, Approval = null, Version = request.Version + 1 });
+            Accept(fixture.Update = pending with { Question = replacement, Approval = null, Version = request.Version + 1 });
             UpdateControls();
             await CaptureAsync("question-replaced", ElementTheme.Light);
             CheckText(replacement.Text);
@@ -103,6 +103,8 @@ public sealed partial class Workbench
             CheckText(replacement.Text);
             Ensure(JumpToReply.Visibility == Visibility.Collapsed && VisibleInComposer(AgentAnswer));
             Ensure(fixture.Replies == 0 && fixture.Decisions.Count == 0);
+
+            await VerifyQuestionGroupAsync(fixture, active: false);
 
             async Task ResizeAsync(int width, int height)
             {

@@ -189,7 +189,7 @@ public sealed partial class Workbench
                         Model = WithQuestions ? "Calendar QA" : "Review",
                         Models = WithQuestions ? ["Calendar QA"] : WithTools || WithEffort || WithVoice ? ["Review", "Compact", "Basic"] : null,
                         TurnModels = WithTools || WithQuestions || WithEffort,
-                        DraftScope = WithEffort ? new string('b', 64) : null,
+                        DraftScope = WithEffort || WithQuestions ? new string('b', 64) : null,
                         ReasoningEfforts = WithTools || WithQuestions || WithEffort ? new()
                         {
                             ["Calendar QA"] = ["medium", "high", "xhigh"],
@@ -197,6 +197,7 @@ public sealed partial class Workbench
                             ["Compact"] = ["none", "low"]
                         } : null,
                         Questions = WithQuestions || WithVoice,
+                        GroupedQuestions = WithQuestions || WithVoice,
                         ToolApprovals = WithApprovals,
                         SessionPermissions = WithEffort,
                         RenameSessions = WithQuestions,

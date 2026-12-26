@@ -60,6 +60,9 @@ public sealed partial class Workbench
         private CodeSession AnswerReply(JsonElement payload)
         {
             Ensure(payload.GetProperty("questionId").GetString() == CurrentSession.Question?.Id);
+            if (CurrentSession.Question?.Items != null)
+                return GroupReply(payload);
+
             Replies++;
             Ensure(Replies switch
             {

@@ -34,8 +34,15 @@ public sealed record TranscriptLine(CodeVoiceMessage Message, string? FoldedStat
 
     public bool HasClip => Message.Clip && Message.Speaker == "assistant";
 
-    private static string SpokenText(string value) =>
-        string.Join(" ", value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).TrimEnd('.');
+    private static string SpokenText(string value)
+    {
+        var text = string.Join(" ", value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).TrimEnd('.');
+        // Realtime models sometimes put quotation marks around the entire status
+        // they read. Preserve any quotes inside the message and in the transcript.
+        if (text.Length >= 2 && (text[0], text[^1]) is ('"', '"') or ('“', '”'))
+            text = text[1..^1].Trim().TrimEnd('.');
+        return text;
+    }
 
     public bool MatchesReceipt(TranscriptLine other) =>
         Receipt != other.Receipt && Message.Speaker == other.Message.Speaker && Message.CallId == other.Message.CallId &&

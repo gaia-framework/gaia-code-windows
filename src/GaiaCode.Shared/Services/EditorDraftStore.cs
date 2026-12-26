@@ -32,6 +32,10 @@ public sealed record EditorScope
     public EditorFile? File(string session, string? target, string path) =>
         string.IsNullOrWhiteSpace(session) || string.IsNullOrWhiteSpace(target) || string.IsNullOrWhiteSpace(path)
             ? null : new EditorFile(this, Hash(Id, session, target, path));
+
+    public EditorFile? Questions(string session, string? target) =>
+        string.IsNullOrWhiteSpace(session) || string.IsNullOrWhiteSpace(target)
+            ? null : new EditorFile(this, Hash("code-questions-v1", Id, session, target));
 }
 
 public sealed record EditorFile

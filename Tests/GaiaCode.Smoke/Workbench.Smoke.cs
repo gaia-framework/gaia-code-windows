@@ -92,6 +92,19 @@ public sealed partial class Workbench
                 return proof + ", approved steps, independent checks, blocked dependent, refresh and cancellation";
             }
             Ensure(Workspace.Visibility == Visibility.Visible && sessions.Any(item => item.Id == id));
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_GROUPED") == "spoken-choices")
+            {
+                await OpenAsync(id);
+                return proof + await VerifySpokenGroupAsync(id);
+            }
+
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_GROUPED") == "calendar-choices")
+            {
+                await OpenAsync(id);
+                await VerifyRemoteGroupAsync(id);
+                return proof + ", grouped choices, saved answers, one submission and confirmed task history";
+            }
+
             if (Environment.GetEnvironmentVariable("GAIA_SMOKE_VOICE_PROVIDER") is { Length: > 0 } voiceModel)
             {
                 await OpenAsync(id);

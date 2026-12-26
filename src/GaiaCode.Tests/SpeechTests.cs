@@ -227,6 +227,20 @@ public sealed class SpeechTests
     }
 
     [Fact]
+    public void QuotedVoiceReviewKeepsTheRecordingOnOneStatusRow()
+    {
+        var when = DateTimeOffset.UtcNow;
+        var transcript = new CallTranscript();
+        const string review = "Voice drafts. 1. Local. 2. Skipped. 3. Brief.";
+        transcript.Add(new("notice", "assistant", "Code · " + review, when, CallId: "a", Kind: "status"));
+        transcript.Add(new("reply", "assistant", $"\"{review}\"", when, true, "a", "speech"));
+        var row = Assert.Single(transcript.Lines);
+        Assert.Equal(review, row.DisplayText);
+        Assert.Equal("reply", row.Id);
+        Assert.True(row.HasClip);
+    }
+
+    [Fact]
     public void LineBreaksInSpokenReceiptsKeepTheExactStatusWithTheSpokenClip()
     {
         var when = DateTimeOffset.UtcNow;
