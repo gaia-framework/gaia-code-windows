@@ -76,7 +76,7 @@
                     <TextBlock Grid.Column="2" Text="{Binding Line.Marker}" FontFamily="Consolas" FontSize="13" HorizontalAlignment="Center" Padding="0,2,0,0"/>
                     <ScrollViewer Grid.Column="3" HorizontalScrollMode="{Binding Scrolling}" HorizontalScrollBarVisibility="{Binding Scrollbar}"
                                   VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" IsTabStop="False">
-                        <TextBlock Text="{Binding Line.Text}" FontFamily="Consolas" DataContextChanged="Highlight"
+                        <TextBlock Text="{Binding Line.Text}" FontFamily="Consolas" DataContextChanged="Highlight" ActualThemeChanged="RefreshHighlight"
                                    TextWrapping="{Binding Wrapping}" Padding="0,2,8,2" FontSize="13" IsTextSelectionEnabled="True"/>
                     </ScrollViewer>
                 </Grid>
@@ -89,7 +89,7 @@
                         <TextBlock Grid.Column="1" Text="{Binding Left.Line.Marker}" FontFamily="Consolas" FontSize="13" Padding="0,2,0,0" HorizontalAlignment="Center"/>
                         <ScrollViewer Grid.Column="2" HorizontalScrollMode="{Binding Left.Scrolling}" HorizontalScrollBarVisibility="{Binding Left.Scrollbar}"
                                       VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" IsTabStop="False">
-                            <TextBlock DataContext="{Binding Left}" Text="{Binding Line.Text}" FontFamily="Consolas" DataContextChanged="Highlight"
+                            <TextBlock DataContext="{Binding Left}" Text="{Binding Line.Text}" FontFamily="Consolas" DataContextChanged="Highlight" ActualThemeChanged="RefreshHighlight"
                                        TextWrapping="{Binding Wrapping}" Padding="0,2,6,2" FontSize="13" IsTextSelectionEnabled="True"/>
                         </ScrollViewer>
                     </Grid>
@@ -100,7 +100,7 @@
                         <TextBlock Grid.Column="1" Text="{Binding Right.Line.Marker}" FontFamily="Consolas" FontSize="13" Padding="0,2,0,0" HorizontalAlignment="Center"/>
                         <ScrollViewer Grid.Column="2" HorizontalScrollMode="{Binding Right.Scrolling}" HorizontalScrollBarVisibility="{Binding Right.Scrollbar}"
                                       VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" IsTabStop="False">
-                            <TextBlock DataContext="{Binding Right}" Text="{Binding Line.Text}" FontFamily="Consolas" DataContextChanged="Highlight"
+                            <TextBlock DataContext="{Binding Right}" Text="{Binding Line.Text}" FontFamily="Consolas" DataContextChanged="Highlight" ActualThemeChanged="RefreshHighlight"
                                        TextWrapping="{Binding Wrapping}" Padding="0,2,6,2" FontSize="13" IsTextSelectionEnabled="True"/>
                         </ScrollViewer>
                     </Grid>

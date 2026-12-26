@@ -126,6 +126,11 @@ public sealed partial class LinkedTasksViewModel : ObservableObject
             ? [session.Model] : [];
     }
 
+    public ReasoningChoice HandoffReasoning { get; } = new();
+
+    public void SelectHandoffModel(int index, string? model)
+        => HandoffReasoning.Refresh(access, sides[index].Session, model);
+
     public string? PeerSummary(int index)
     {
         var peer = sides[1 - index].Session;
@@ -203,9 +208,11 @@ public sealed partial class LinkedTasksViewModel : ObservableObject
             if (!CanHandoff(index) || instructions.Length > 4000 || prompt.Length == 0 || !Models(index).Contains(model))
                 throw new InvalidOperationException("Review the destination, instructions and model.");
             var session = sides[index].Session!;
+            SelectHandoffModel(index, model);
+            var reasoning = HandoffReasoning.ForRequest(access, model);
             if (Target(session)?.Local == true && !await client.IsCurrentAsync(session, token))
                 throw new InvalidOperationException("Local files changed. Cancel and rerun checks before sending.");
-            await DispatchAsync(index, new(session, Guid.NewGuid(), prompt, model), token);
+            await DispatchAsync(index, new(session, Guid.NewGuid(), prompt, model, reasoning), token);
         });
 
     private async Task RunAsync(Func<Task> operation)

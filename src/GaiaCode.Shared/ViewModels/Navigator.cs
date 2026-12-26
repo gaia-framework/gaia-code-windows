@@ -11,11 +11,15 @@ public sealed record SessionRow(CodeSession Session, bool Pinned, string? Projec
     public string Branch => Session.Branch;
     public string Label => $"{Repository} · {Session.Host}";
     private bool HasQuestion => ConversationViewModel.OpenQuestion(Session) != null;
-    public string SidebarLabel => HasQuestion ? $"Question · {Repository}" :
+    private bool HasApproval => Session is { State: "running", Approval: not null };
+    private bool HasQueue => Session.State == "running" && !string.IsNullOrWhiteSpace(Session.QueuedModel);
+    public string SidebarLabel => HasApproval ? $"Approval · {Repository}" : HasQuestion ? $"Question · {Repository}" :
+        HasQueue ? $"Follow-up queued · {Repository}" :
         $"{Repository} · {(Session.State == "review" ? "Review" : Session.StateLabel)}";
     public string PinLabel => Pinned ? "Unpin session" : "Pin session";
-    public string Activity => HasQuestion ? $"Question · {Session.StateLabel}" : Session.StateLabel;
-    public string ActivityIcon => HasQuestion ? "\uE897" : Session.State switch
+    public string Activity => (HasApproval ? "Approval · " : HasQuestion ? "Question · " : "") +
+        Session.StateLabel + (HasQueue ? " · Follow-up queued" : "");
+    public string ActivityIcon => HasApproval ? "\uEA18" : HasQuestion ? "\uE897" : HasQueue ? "\uE823" : Session.State switch
     {
         "running" => "\uE768",
         "queued" => "\uE823",
@@ -35,7 +39,7 @@ public sealed record SessionRow(CodeSession Session, bool Pinned, string? Projec
     }
 
     public string Details => $"{Title}\n{Label}\n{Branch}\n{Status}";
-    public string Status => $"{Activity}  ·  {Session.UpdatedAt.ToLocalTime():MMM d, h:mm tt}";
+    public string Status => $"{Activity}  ·  {Session.UpdatedAt.ToLocalTime():G}";
 }
 
 public sealed record SessionGroup(string Heading, List<SessionRow> Rows)

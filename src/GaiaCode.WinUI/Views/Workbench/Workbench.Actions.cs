@@ -49,8 +49,9 @@ public sealed partial class Workbench
         if (access?.CanCreate != true || string.IsNullOrWhiteSpace(Prompt.Text) || detail is { CanContinue: false, CanQueue: false }) return;
         var target = detail == null ? Target.SelectedItem as CodeTarget : null;
         if (detail == null && target == null) return;
-        var model = access.CanChooseModel(detail) ? ModelPicker.SelectedItem as string : null;
+        var model = access.CanChooseModel(detail) ? Generation.Model : null;
         if (model != null && access.SelectModel(model) != model) return;
+        var reasoning = ViewModel.Reasoning.ForRequest(access, ActiveModel);
         var project = detail == null ? CurrentProject : null;
         var prompt = Prompt.Text.Trim();
         var debug = OffersAgentDebug && AgentDebug.IsChecked == true;
@@ -63,22 +64,26 @@ public sealed partial class Workbench
                 if (!await ConfirmAsync("Start in a new worktree?", DescribeBranch(target, snapshot, model ?? access.Model), "Start")) return;
                 expected = snapshot.Base;
             }
-            var key = lastTurn is { } last && (last.Id, last.Version, last.Target, last.Model, last.Base, last.Text, last.Debug) ==
-                (detail?.Id, detail?.Version, target?.Id, model, expected, prompt, debug) ? last.Key : Guid.NewGuid();
-            lastTurn = (detail?.Id, detail?.Version, target?.Id, model, expected, prompt, debug, key);
+            var key = lastTurn is { } last &&
+                (last.Id, last.Version, last.Target, last.Model, last.Reasoning, last.Base, last.Text, last.Debug) ==
+                (detail?.Id, detail?.Version, target?.Id, model, reasoning, expected, prompt, debug)
+                ? last.Key : Guid.NewGuid();
+            lastTurn = (detail?.Id, detail?.Version, target?.Id, model, reasoning, expected, prompt, debug, key);
             var next = detail switch
             {
                 { } prior => await connection!.Sessions.SubmitTurnAsync(prior.Id, key, prior.Version,
-                    prompt, model, prior.CanQueue ? prior.Attempt : null, debug),
-                null when expected != null => await connection!.CreateLocalTurnAsync(key, target!.Id, prompt, model, expected, debug),
-                _ => await connection!.Sessions.CreateTurnAsync(key, target!.Id, prompt, model, debug)
+                    prompt, model, prior.CanQueue ? prior.Attempt : null, reasoning, debug),
+                null when expected != null => await connection!.CreateLocalTurnAsync(
+                    key, target!.Id, prompt, model, expected, reasoning, debug),
+                _ => await connection!.Sessions.CreateTurnAsync(key, target!.Id, prompt, model, reasoning, debug)
             };
             lastTurn = null;
+            AgentDebug.IsChecked = false;
             Prompt.Text = "";
             ResetFiles();
             Accept(next);
             if (target != null) await OrganizeNewSessionAsync(next.Id, project);
-        });
+        }, submitting: true);
     }
 
     // Creating a session and organizing it are separate operations. A failed move

@@ -9,6 +9,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject
     public Navigator Navigator { get; } = new();
     public ReviewModel Review { get; } = new();
     public CodeModelChoice ModelChoice { get; } = new();
+    public ReasoningChoice Reasoning { get; } = new();
 
     [ObservableProperty]
     public partial CodeSession[] Sessions { get; private set; } = [];
@@ -25,8 +26,9 @@ public sealed partial class WorkbenchViewModel : ObservableObject
     public void Accept(CodeSession snapshot)
     {
         UpdateSummary(snapshot);
+        var prior = Current?.Id == snapshot.Id ? Conversation : null;
         Current = snapshot;
-        Conversation = new(snapshot);
+        Conversation = new(snapshot, prior);
     }
 
     /// <summary>Refresh a sidebar row without switching away from an open session or its drafts.</summary>
@@ -74,33 +76,45 @@ public sealed class ConversationViewModel
             ? branch[..13]
             : branch;
 
-    public ConversationViewModel(CodeSession? session)
+    public ConversationViewModel(CodeSession? session, ConversationViewModel? prior = null)
     {
         var turns = (session?.History ?? []).OfType<CodeTurn>().ToArray();
-        History = turns.SkipLast(1).ToArray();
+        // A new update on the active run should not recreate all the earlier controls
+        // or close a disclosure the user is reading in an older message.
+        History = prior != null && prior.History.Length == turns.Length - 1 &&
+            !prior.History.Where((item, index) => !item.Matches(turns[index])).Any()
+                ? prior.History
+                : turns.SkipLast(1).Select(turn => new ConversationTurn(turn)).ToArray();
+        Run = RunActivityViewModel.FromTurn(turns.LastOrDefault(), prior?.Run);
         Title = turns.LastOrDefault()?.Prompt ?? session?.Title ?? "";
         Clarifications = turns.LastOrDefault()?.Clarifications ?? [];
         Summary = session?.Message ?? "";
         var latest = turns.LastOrDefault()?.Summary;
         TurnSummary = latest == Summary ? "" : latest ?? "";
-        Context = session == null ? "" :
-            $"{session.Repository}   ·   {DisplayBranch(session.Branch)}   ·   {session.Host}   ·   {session.Model}   ·   {session.StateLabel}";
+        Context = session == null ? "" : $"{session.Repository} · {DisplayBranch(session.Branch)} · {session.Host}";
         Compaction = session?.Compaction switch
         {
             { State: "compacting" } => "Compacting context…",
+            { State: "compacted" } done when turns.Any(turn =>
+                turn.Activity?.Entries?.Any(entry => entry is { Kind: "compaction" } &&
+                    !string.IsNullOrWhiteSpace(entry.Text) && entry.At == done.At) == true) => "",
             { State: "compacted" } done => $"Context automatically compacted · {done.At.ToLocalTime():t}",
             { State: "failed" } => "Context could not be compacted.",
             _ => ""
         };
         Question = OpenQuestion(session);
-        Queued = session?.QueuedPrompt == null ? "" : $"Queued · {session.QueuedModel ?? session.Model}\n{session.QueuedPrompt}";
+        Queued = session?.QueuedPrompt ?? "";
+        QueuedLabel = session?.QueuedPrompt == null ? "" : $"Queued follow-up · {session.QueuedModel ?? session.Model}";
+        if (session?.QueuedReasoningEffort is { Length: > 0 } effort && QueuedLabel.Length > 0)
+            QueuedLabel += $" · {new ReasoningOption(effort).Label}";
         Checks = new(session?.Review);
         Results = Checks.Output;
         Discussion = string.Join("\n\n", (session?.Comments ?? []).OfType<CodeComment>()
             .Select(comment => $"{comment.Path} {comment.Line}\n{comment.Body}".Trim()));
     }
 
-    public CodeTurn[] History { get; }
+    public ConversationTurn[] History { get; }
+    public RunActivityViewModel? Run { get; }
     public CodeClarification[] Clarifications { get; }
     public string Title { get; }
     public string Summary { get; }
@@ -109,6 +123,7 @@ public sealed class ConversationViewModel
     public string Compaction { get; }
     public CodePendingQuestion? Question { get; }
     public string Queued { get; }
+    public string QueuedLabel { get; }
     public string Results { get; }
     public ReviewChecks Checks { get; }
     public string Discussion { get; }

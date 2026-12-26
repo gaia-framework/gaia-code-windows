@@ -8,9 +8,19 @@ Native WinUI 3 pilot for x64. Connect to a GAIA backend with Code enabled or ope
 
 1. In GAIA Assistant open **Code preview** and choose **Pair GAIA Code**.
 2. In the Windows app enter the API endpoint ending in `/api/v1` and the one-time code. Use HTTPS for remote endpoints. Plain HTTP is accepted only on loopback.
-3. Choose a session or start one against a repository offered by the server. When multiple models are configured, the model picker starts on the server default. Follow-ups use the session model by default. On servers offering `turnModels` and multiple models, choose a different model beside the next message. A running task with an available slot can queue one follow-up. Refreshing keeps the draft and model choice. Historical turns display the model when available. Narrow windows use a collapsible session list.
+3. Choose a session or start one against a repository offered by the server. When multiple models are configured, the model picker starts on the server default. Follow-ups use the session model by default. On servers offering `turnModels` and multiple models, choose a different model beside the next message. Refreshing keeps the draft and model choice. Narrow windows use a collapsible session list.
 4. Review the changes and checks. Add a comment, rerun checks or send a follow-up when available. Commit and push require separate confirmations and a server-advertised action. Push also requires a reviewed commit ID and a destination.
 5. Choose **Disconnect** to revoke the session. A failed revocation is reported. The app keeps the Code token in memory only. Never enter an Assistant token or a model credential.
+
+The server sets a time limit on each pairing. When renewal is available, the workbench checks on activation, while you are actively working in the foreground and before a message or answer is submitted. A temporary outage delays the next renewal attempt. A poll and a submission share the same pending renewal. The app never replays your message on reconnect. Closing the window ends local access. If access expires, pair again with the same account and server to restore an unsent message, including a new task draft on servers that provide an account scope.
+
+### Choose reasoning effort
+
+Open the model menu under the prompt to choose a model. If the server offers reasoning levels for that model, a **Reasoning effort** section appears in the same menu. **Auto** uses the model default. **Off** is available only for models that accept `none`. Switching models updates the choices and keeps a separate selection for each model while drafting. You can choose the effort for a new session, follow-up, queued message or linked task handoff. Retrying a handoff keeps the original selection.
+
+Inspect a completed run to see the model and explicit reasoning effort used for that turn. Reasoning effort and the availability of a public reasoning summary are independent. The count beside **Show reasoning** tells you how many summaries the provider shared for that run.
+
+Select the context meter to see how much of the latest request’s usable input window was consumed, the reserved output allowance and whether the count was measured or estimated. The meter disappears when that information is unavailable. Run-wide token totals remain in **Inspect run details**.
 
 The navigation pane loads all available pages and groups sessions into Pinned, named projects and Recent. Filter by project, host, branch or repository. When available, **Archive** moves an inactive session into **Archived**. Choose **Restore** to return it to the main list. If the session changes on another device, its new version is active again. The Assistant session picker still includes archived tasks. When the backend offers Code projects, use **+** next to **Projects**. Select a project and use its pin button or open the menu for rename and removal. The chevron collapses the project list. A new session started with a project selected shows its destination above the repository picker. Creating the session and assigning its project are separate requests. If assignment cannot be confirmed, look in **All sessions** before retrying the move. Right-click a session to pin it or move it, or use the corresponding buttons above its conversation. **Pinned** filters the session list independently of pinned project ordering. Removing a project leaves its sessions available.
 
@@ -36,11 +46,21 @@ Managed targets without interactive shell support retain individually confirmed 
 
 The native shell panel polls the latest text every second while visible. It uses line input and does not emulate a full-screen terminal. **Check Local Agent status** on the connection screen works with the Windows Local Agent Preview tray. Check the app’s process ID and path in that tray and authorize status checks for five minutes. Enter the tray process ID in the app. This grants no operations on local files. Signed distribution, automatic migration, persistent startup and updates remain separate.
 
+## Run activity and follow-ups
+
+When the server reports activity, the latest progress appears under **Working for**. Select the elapsed time to show or hide the run’s updates. Consecutive tools share a summary such as **Edited 2 files, read a file, ran 3 commands**. Expand it to see filenames, line counts, commands and status. A single tool appears directly. The final duration uses the server’s start and finish times. **Show reasoning** is available only for public summaries provided by the server.
+
+Select an edit or command with a chevron to load its captured diff or output. The inline patch shows that individual edit, even when later changes touched the same file. A separate open-file button opens the current version on interactive targets. Copy controls for commands and output exclude the text from clipboard history and roaming. Closing a detail discards the capture.
+
+Open the **…** menu on any run and choose **Inspect run details** to see the run ID, status, local timestamps, model and token counts when available. Input and output totals belong to the run. The small percentage next to the composer shows the last request’s input divided by the usable context window after reserving output. **≈** marks a server estimate. Hover or select the percentage to see the counts, reserve and time of the snapshot. The meter disappears when the latest turn has no snapshot. Earlier runs keep their own details and completed compaction markers.
+
+Use the clock button to queue one follow-up while work continues. The queued message and model appear in place of the editor until the queue is available again. The square button stops the current task. **Ctrl+Enter** submits from the focused editor.
+
 ## Questions and session names
 
 On supported servers the sidebar marks sessions with an open question. GAIA can keep working while you reply. Pick a suggestion or type your own answer, then choose **Send reply** or press **Ctrl+Enter**. Picking a suggestion only fills the reply box. An answer can start a follow-up if the current task finishes first. **Skip** dismisses the question without starting another turn. A reply is tied to one session and question, so status changes leave your draft intact. After an interrupted submission, refresh to check whether it went through before trying again.
 
-The conversation displays the latest context compaction status reported by the server. The time shown for completed compaction uses your local clock. No context percentage is estimated.
+The conversation displays the latest context compaction status reported by the server. The time shown for completed compaction uses your local clock.
 
 Select the session name in the conversation header or right-click a session in the sidebar to rename, pin or move it. Right-click a project to rename or pin it. Session renames change the display name and preserve conversation history.
 
@@ -178,7 +198,9 @@ Open **Debug a local Windows app** on the connection screen or choose the play i
 5. For Chromium, capture the current frame. Continue execution to enable clicks, then select a point in the preview. The client translates it to the isolated browser viewport. All controls depend on advertised capabilities.
 6. **Stop** ends the program. Ending the lease discards the isolated snapshot. Reconnect to inspect state after a lost response. The app never resends an uncertain debugger operation.
 
-Eligible tasks separately offer **Allow isolated debugging for this turn**. This shares variables, output and page text with the model. It starts off, cannot be queued and clears when a new task or version is received. Browser evidence returned by the server appears beneath the summary with its revision.
+Use **Permissions** (the shield beside the model menu) to **Allow isolated debugging** on an eligible task. This shares variables, output and page text with the model. It starts off, cannot be queued and clears after sending, changing repositories or receiving a new task version. While enabled the shield shows an accent dot. Browser evidence returned by the server appears beneath the summary with its revision.
+
+When the server requires a tool decision, expand **Review tool** or **Review all tools**. Read the proposed actions, then choose **Approve once** or **Reject**. The decision applies to that specific request. Questions and debugger permission are independent. If a different device already responded, the app reloads the task. A lost response requires a refresh before any further action.
 
 ## Linked tasks
 
@@ -194,7 +216,7 @@ Choose **Prepare handoff here** on the destination. Instructions start blank. Yo
 
 ## Local build
 
-Set `GAIA_SMOKE_CHECKS=1` to exercise all four test statuses, failure output navigation and the transition to a new revision without results. A loopback HTTP fixture also verifies questions, a lost answer receipt, context status changes, renaming and moving sessions. It needs no external credentials or server. This writes `checks-failed.png`, `checks-missing.png` and `question-*.png` beside the smoke executable.
+Set `GAIA_SMOKE_CHECKS=1` to exercise all four test statuses, failure output navigation and the transition to a new revision without results. A loopback HTTP fixture covers questions, a lost answer receipt, queued follow-ups, stopping, activity, reasoning summaries, current and earlier run details, compaction markers, renaming and moving sessions. A short-lived renewable pairing exercises grouped steps, on-demand diffs and output, copy controls, file navigation and context usage after the original expiry. It also verifies per-model reasoning controls, explicit resets and draft restoration on reconnect. It needs no external credentials or server. This writes `checks-failed.png`, `checks-missing.png`, `question-*.png`, `activity-*.png` and `effort-*.png` beside the smoke executable.
 
 For the managed workspace smoke test, set `GAIA_SMOKE_WORKSPACE=1` on a smoke build with no pairing variables. The app uses a short-lived loopback fixture, synthetic files and shell responses. It records `workspace-range.png`, `workspace-merge.png`, `workspace-evidence.png`, `workspace-rebase.png`, `workspace-apply.png`, `workspace-debugger.png`, `workspace-narrow.png` and `workspace-local-debugger.png` beside the executable. To verify only read operations against a disposable loopback managed QA workspace, also set `GAIA_SMOKE_API`, `GAIA_SMOKE_PAIR`, `GAIA_SMOKE_ID` and `GAIA_SMOKE_FILE` for a task with two saved revisions, approved extensions and a known conflict. This second mode uses a one-time pairing, checks the merge preview, compares revisions and disconnects.
 
@@ -208,7 +230,7 @@ $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
 dotnet run --project $app --no-build
 ```
 
-The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.20` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
+The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.24` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
 
 For the native control smoke test, run `dotnet build $app --no-restore -p:GaiaSmoke=true`. This copies the synthetic calendar snapshot to the debug output. Start `GaiaCode.exe` under `src/GaiaCode.WinUI/bin/Debug/net10.0-windows10.0.22621.0/win-x64` and inspect the freshly written `smoke.txt` there. The test instantiates the actual window without activating it, selects the diff, summary and passing test output and closes the review. Rebuild without that flag for interactive use. Smoke builds cannot be published.
 
@@ -310,7 +332,7 @@ Open the generated `Code.wsb` once on the same host. Networking, clipboard shari
 
 ## Interrupted connections and work
 
-The workbench retries read-only status checks with backoff while a task runs or the paired Local Agent is offline. A changed worktree still needs a new review. It never automatically repeats a command or publication action. Choose **Pair again** and enter a fresh code for the same server. If another outage interrupts the read, repeat pairing. GAIA rechecks access to the task and file before showing saved edits.
+The workbench retries read-only status checks with backoff while a task runs or the paired Local Agent is offline. A changed worktree still needs a new review. It never automatically repeats a command or publication action. Choose **Reconnect** and enter a fresh code for the same server. If another outage interrupts the read, repeat pairing. GAIA rechecks access to the task and file before showing saved edits.
 
 ### Recovering file edits on this PC
 

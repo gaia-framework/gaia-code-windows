@@ -1,4 +1,5 @@
 <UserControl x:Class="GaiaCode.Controls.LinkedTasksView"
+    xmlns:local="using:GaiaCode.Controls"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:GaiaCode.ViewModels" SizeChanged="SizeChangedView">
@@ -126,7 +127,11 @@
                     <TextBlock x:Name="DestinationTitle" TextWrapping="Wrap"/>
                     <TextBox x:Name="Instructions" Header="Instructions" PlaceholderText="Describe what the destination task should do…" MaxLength="4000" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="150" MaxHeight="280" TextChanged="PromptChanged"/>
                     <Button x:Name="Insert" Content="Insert other task’s summary" Click="InsertSummary"/>
-                    <ComboBox x:Name="Model" Header="Agent model" HorizontalAlignment="Stretch" SelectionChanged="SelectModel"/>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Model for handoff" Style="{ThemeResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <local:ModelMenu x:Name="Generation"/>
+                    </StackPanel>
                     <TextBlock Text="Review for private details. Sending starts a new turn that can edit the destination worktree and run checks." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                         <Button Content="Cancel" Click="CancelDraft"/>

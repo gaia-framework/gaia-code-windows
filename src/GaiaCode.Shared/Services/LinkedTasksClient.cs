@@ -3,7 +3,12 @@ using Gaia.Sdk.Code;
 namespace GaiaCode.Services;
 
 /// <summary>The request identity and approved destination stay fixed during a retry.</summary>
-public sealed record LinkedOperation(CodeSession Destination, Guid RequestId, string? Instructions = null, string? Model = null);
+public sealed record LinkedOperation(
+    CodeSession Destination,
+    Guid RequestId,
+    string? Instructions = null,
+    string? Model = null,
+    CodeReasoning Reasoning = default);
 
 public interface ILinkedTasksClient
 {
@@ -50,7 +55,7 @@ public sealed class LinkedTasksClient(CodeSessionsClient client) : ICheckGroupCl
         var destination = operation.Destination;
         return operation.Instructions == null
             ? client.ActAsync(operation.RequestId, destination, "rerun", cancellationToken: token)
-            : client.FollowUpAsync(destination.Id, operation.RequestId, destination.Version,
-                operation.Instructions, operation.Model, null, token);
+            : client.SubmitTurnAsync(destination.Id, operation.RequestId, destination.Version,
+                operation.Instructions, operation.Model, null, operation.Reasoning, false, token);
     }
 }

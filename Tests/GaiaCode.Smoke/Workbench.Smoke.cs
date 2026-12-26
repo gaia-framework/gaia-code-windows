@@ -64,6 +64,9 @@ public sealed partial class Workbench
         ResetWorkspace();
         ViewModel.Disconnect();
         await VerifySessionUpdatesAsync();
+        await VerifyToolActivityAsync();
+        await VerifyReasoningAsync();
+        await VerifyApprovalAsync();
     }
 
     internal async Task<string> VerifyLiveAsync()
@@ -88,6 +91,12 @@ public sealed partial class Workbench
                 return proof + ", approved steps, independent checks, blocked dependent, refresh and cancellation";
             }
             Ensure(Workspace.Visibility == Visibility.Visible && sessions.Any(item => item.Id == id));
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_TOOL_APPROVAL") == "read-hello-once")
+            {
+                await OpenAsync(id);
+                await VerifyHelloApprovalAsync();
+                return proof + ", low effort, reviewed one synthetic hello.js read and received the result";
+            }
             if (Environment.GetEnvironmentVariable("GAIA_SMOKE_LIVE_APP") == "1")
             {
                 await OpenAsync(id);
@@ -150,7 +159,7 @@ public sealed partial class Workbench
                     proof += ", local target selection";
                 }
                 ModelPicker.SelectedItem = grant.ModelChoices.First(item => item != grant.Model);
-                Ensure(ModelName.Text == (string?)ModelPicker.SelectedItem);
+                Ensure(Generation.Caption == ModelPicker.SelectedItem as string);
                 if (Environment.GetEnvironmentVariable("GAIA_SMOKE_CAPTURE") == "1")
                 {
                     AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1220, 780));

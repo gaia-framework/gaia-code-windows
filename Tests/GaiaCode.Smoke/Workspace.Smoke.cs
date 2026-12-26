@@ -17,9 +17,9 @@ public sealed partial class Workbench
     private sealed partial class ToolsFixture : IDisposable
     {
         private readonly TcpListener listener = new(IPAddress.Loopback, 0);
-        private readonly CancellationTokenSource stop = new(TimeSpan.FromSeconds(35));
+        private readonly CancellationTokenSource stop = new(TimeSpan.FromSeconds(55));
         private readonly CodeSession task = new("demo", "Improve the calendar layout", "Calendar", "gaia/demo",
-            "Managed", "Review", "review", 3, DateTimeOffset.UnixEpoch, "Updated the narrow layout and its tests.",
+            "Managed", "Review", "review", 3, DateTimeOffset.UtcNow, "Updated the narrow layout and its tests.",
             new("e85d7204e1a3", "diff --git a/src/main.js b/src/main.js\n--- a/src/main.js\n+++ b/src/main.js\n@@ -1 +1 @@\n-const gap = 4;\n+const gap = 8;",
                 false, [new("Layout", "passed", "12 passed")], [new("src/main.js", "M")], "cffa0206a628"), "managed")
         {
@@ -52,11 +52,14 @@ public sealed partial class Workbench
                     using var client = await listener.AcceptTcpClientAsync(token);
                     using var stream = client.GetStream();
                     using var reader = new StreamReader(stream, Encoding.ASCII);
-                    var route = (await reader.ReadLineAsync(token))!.Split(' ')[1];
+                    var request = (await reader.ReadLineAsync(token))!.Split(' ');
+                    var route = request[1];
+                    bool authenticated = false;
                     int length = 0;
                     var chunked = false;
                     while (await reader.ReadLineAsync(token) is { Length: > 0 } header)
                     {
+                        if (header.Equals("Authorization: Bearer fixture", StringComparison.OrdinalIgnoreCase)) authenticated = true;
                         if (header.Equals("Transfer-Encoding: chunked", StringComparison.OrdinalIgnoreCase)) chunked = true;
                         if (header.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
                             length = int.Parse(header.Split(':')[1]);
@@ -73,8 +76,20 @@ public sealed partial class Workbench
                         if (chunked) await reader.ReadLineAsync(token);
                     } while (chunked);
                     using var payload = JsonDocument.Parse(content.Length > 0 ? content.ToString() : "{}");
+                    if (WithTools && route.EndsWith("/renew", StringComparison.Ordinal)) Ensure(request[0] == "POST" && authenticated);
+                    if (WithTools && route.Contains("/activity/", StringComparison.Ordinal)) Ensure(request[0] == "GET" && authenticated);
                     var reply = Respond(route, payload.RootElement);
                     var status = "200 OK";
+                    if (route.EndsWith("/approval", StringComparison.Ordinal))
+                    {
+                        Ensure(authenticated && request[0] == "POST");
+                        if (Conflict)
+                        {
+                            Conflict = false;
+                            status = "409 Conflict";
+                            reply = new { message = "A newer request is pending." };
+                        }
+                    }
                     if (WithQuestions && route.EndsWith("/answer", StringComparison.Ordinal) && LoseAnswerReceipt)
                     {
                         LoseAnswerReceipt = false;
@@ -103,13 +118,35 @@ public sealed partial class Workbench
             var endpoint = route.Split('?')[0].Split('/')[^1];
             switch (endpoint)
             {
+                case "exchange" when WithTools: return new { token = "fixture", expiresAt = DateTimeOffset.UtcNow.AddSeconds(4), renewable = true };
+                case "exchange" when WithEffort: return new { token = "fixture", expiresAt = DateTimeOffset.UtcNow.AddHours(1), renewable = true };
                 case "exchange": return new { token = "fixture", expiresAt = DateTimeOffset.UtcNow.AddMinutes(10) };
+                case "renew" when WithTools || WithEffort:
+                    Ensure(!payload.EnumerateObject().Any());
+                    Renewals++;
+                    return new { expiresAt = DateTimeOffset.UtcNow.AddHours(1), renewable = false };
+                case EditId or CheckId when WithTools:
+                    Ensure(route == "/api/v1/code/sessions/demo/activity/" + endpoint);
+                    DetailReads++;
+                    return endpoint == EditId ? new CodeRunDetail(false, Patch: CapturedPatch) :
+                        new CodeRunDetail(true, Output: CapturedOutput);
                 case "capabilities":
                     return new CodeCapabilities(true, 1, true, true,
                     [new("managed", "Calendar", "main", "Managed", Shell: true, Interactive: true) { AgentDebug = true }],
                     Interactive: true, ReviewScopes: true, Projects: WithQuestions)
                     {
+                        Model = WithQuestions ? "Calendar QA" : "Review",
+                        Models = WithQuestions ? ["Calendar QA"] : WithTools || WithEffort ? ["Review", "Compact", "Basic"] : null,
+                        TurnModels = WithTools || WithQuestions || WithEffort,
+                        DraftScope = WithEffort ? new string('b', 64) : null,
+                        ReasoningEfforts = WithTools || WithQuestions || WithEffort ? new()
+                        {
+                            ["Calendar QA"] = ["medium", "high", "xhigh"],
+                            ["Review"] = ["low", "medium", "high", "xhigh"],
+                            ["Compact"] = ["none", "low"]
+                        } : null,
                         Questions = WithQuestions,
+                        ToolApprovals = WithApprovals,
                         RenameSessions = WithQuestions,
                         Archive = WithQuestions,
                         Ranges = true,
@@ -117,11 +154,16 @@ public sealed partial class Workbench
                         Rebase = true,
                         Extensions = [extension]
                     };
+                case "sessions" or "turns" when WithEffort && payload.TryGetProperty("prompt", out _):
+                    return SubmitReasoning(payload, endpoint);
                 case "sessions": return new CodeSessionList([CurrentSession]);
                 case "demo": return CurrentSession;
+                case "approval" when WithApprovals: return ApprovalReply(payload);
                 case "projects" when WithQuestions: return ProjectsReply(payload);
                 case "rename" when WithQuestions: return RenameReply(payload);
                 case "answer" when WithQuestions: return AnswerReply(payload);
+                case "queue" when WithQuestions: return QueueReply(payload);
+                case "stop" when WithQuestions: return StopReply(payload);
                 case "tree": return new CodeTree(["src/main.js"]);
                 case "diff": return task.Review!;
                 case "file" when route.Contains("&merge=target"):

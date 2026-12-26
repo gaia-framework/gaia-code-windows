@@ -4,6 +4,7 @@ using System.Text.Json;
 using Gaia.Sdk.Code;
 using Gaia.Sdk.Core;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Windowing;
 
@@ -42,11 +43,13 @@ public sealed partial class Workbench : Window
     private bool initializedLayout;
     private CodeModelChoice modelChoice => ViewModel.ModelChoice;
     private bool requiresRefresh;
-    private (string? Id, long? Version, string? Target, string? Model, string? Base, string Text, bool Debug, Guid Key)? lastTurn;
+    private (string? Id, long? Version, string? Target, string? Model, CodeReasoning Reasoning,
+        string? Base, string Text, bool Debug, Guid Key)? lastTurn;
 
     public Workbench()
     {
         InitializeComponent();
+        TrackPairingActivity();
         Divider.Adjust += ResizeSplit;
         Divider.Reset += ResetSplit;
         App.ApplyWindowBrand(this);
@@ -241,6 +244,8 @@ public sealed partial class Workbench : Window
         }
 
         pairedEndpoint = endpoint.AbsoluteUri.TrimEnd('/');
+        pairing.RecordInput(DateTimeOffset.UtcNow);
+        pairing.Schedule(DateTimeOffset.UtcNow, candidate.ExpiresAt, candidate.Renewable);
         ServerName.Text = endpoint.Authority;
         ToolTipService.SetToolTip(WorkspaceTools, $"Connected to {endpoint.Authority} · Workspace tools");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(WorkspaceTools, $"Connected to {endpoint.Authority}. Workspace tools");
@@ -252,7 +257,7 @@ public sealed partial class Workbench : Window
         Render();
         timer.Start();
         if (resume is { } prior && pairedEndpoint == prior.Endpoint && prior.Scope == AccountScope &&
-            sessions.Any(item => item.Id == prior.Id && item.TargetId == prior.Target))
+            (prior.Id == null && access.CanCreate || sessions.Any(item => item.Id == prior.Id && item.TargetId == prior.Target)))
         {
             await ResumeAsync(prior);
             resume = null;
@@ -292,7 +297,7 @@ public sealed partial class Workbench : Window
         SessionFilter.ItemsSource = null;
         Project.ItemsSource = null;
         ProjectList.Visibility = Visibility.Visible;
-        ModelPicker.ItemsSource = null;
+        Generation.Clear();
         lastTurn = null;
         lastRoutine = null;
         Target.ItemsSource = Sessions.ItemsSource = null;
@@ -322,13 +327,24 @@ public sealed partial class Workbench : Window
         }
     }
 
-    private async Task GuardedAsync(Func<Task> operation)
+    private async Task GuardedAsync(Func<Task> operation, bool submitting = false)
     {
         if (busy || closed) return;
         Feedback.IsOpen = false;
         SetBusy(true);
         try
         {
+            if (submitting && connection is { } peer)
+            {
+                pairing.RecordInput(DateTimeOffset.UtcNow);
+                await RenewIfDueAsync(peer, true);
+                if (closed || connection != peer) return;
+                if (peer.ExpiresAt <= DateTimeOffset.UtcNow)
+                {
+                    await ExpireAsync();
+                    return;
+                }
+            }
             await operation();
         }
         catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException
@@ -400,6 +416,7 @@ public sealed partial class Workbench : Window
         RoutinesButton.IsEnabled = available;
         HostedChecks.IsEnabled = !busy;
         bool discoverable = available && !dirty;
+        UpdateApprovalControls();
         UpdateReviewChecks();
         RangeFrom.IsEnabled = RangeTo.IsEnabled = discoverable;
         CompareRange.IsEnabled = discoverable && RangeFrom.SelectedItem is SavedRevision start &&
@@ -408,7 +425,8 @@ public sealed partial class Workbench : Window
         Merge.IsEnabled = discoverable && !stale;
         LinkedButton.IsEnabled = discoverable;
         bool interactive = Interactive;
-        AgentDebug.IsEnabled = Stop.IsEnabled = Rerun.IsEnabled = Target.IsEnabled = ModelPicker.IsEnabled = Prompt.IsEnabled = Comment.IsEnabled =
+        AgentDebug.IsEnabled = Permissions.IsEnabled = Stop.IsEnabled = Rerun.IsEnabled = Target.IsEnabled =
+            Generation.IsEnabled = Prompt.IsEnabled = Comment.IsEnabled =
             Commit.IsEnabled = Push.IsEnabled = ShowReview.IsEnabled = discoverable;
         Recover.IsEnabled = InspectRetained.IsEnabled = Archive.IsEnabled = Worktree.IsEnabled = CheckWorkspace.IsEnabled = discoverable;
         Commit.IsEnabled = Push.IsEnabled = discoverable && !stale;
@@ -467,6 +485,8 @@ public sealed partial class Workbench : Window
     {
         if (Send == null || SendComment == null || Prompt == null || Comment == null) return;
         var enabled = !busy && !requiresRefresh && !dirty;
+        if (detail?.CanQueue == true)
+            Send.Visibility = Show(!string.IsNullOrWhiteSpace(Prompt.Text));
         Send.IsEnabled = enabled && !string.IsNullOrWhiteSpace(Prompt.Text) &&
             (detail == null ? Target.SelectedItem is CodeTarget : detail.CanContinue || detail.CanQueue);
         SendComment.IsEnabled = enabled && !string.IsNullOrWhiteSpace(Comment.Text);
@@ -637,9 +657,13 @@ public sealed partial class Workbench : Window
 
     private void UpdateAgentDebug()
     {
-        AgentDebug.Visibility = Show(OffersAgentDebug);
+        Permissions.Visibility = AgentDebug.Visibility = Show(OffersAgentDebug);
         if (!OffersAgentDebug)
+        {
+            PermissionFlyout.Hide();
             AgentDebug.IsChecked = false;
+        }
+        DescribePermission();
     }
 
     private void ResetWorkspace()
@@ -650,6 +674,7 @@ public sealed partial class Workbench : Window
         opened = null;
         ViewModel.ClearSelection();
         RenderAgentQuestion();
+        RenderApproval();
         ResetLocalStatus();
         Sessions.SelectedItem = null;
         dirty = false;
@@ -668,6 +693,9 @@ public sealed partial class Workbench : Window
 
     private void Accept(CodeSession snapshot)
     {
+        var followLatest = detail?.Id != snapshot.Id ||
+            Conversation.ScrollableHeight - Conversation.VerticalOffset <= 12;
+        var previousTurns = ViewModel.Conversation.History.Length;
         var changed = detail == null || snapshot.Id != detail.Id || detail.Version != snapshot.Version;
         ViewModel.Accept(snapshot);
         if (Archived.IsChecked == true && !navigator.IsArchived(snapshot))
@@ -680,12 +708,38 @@ public sealed partial class Workbench : Window
 
         FilterSessions();
         Render();
+        if (followLatest && ViewModel.Conversation.History.Length > previousTurns)
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (closed || detail?.Id != snapshot.Id || Thread.Visibility != Visibility.Visible) return;
+                TitleText.StartBringIntoView(new BringIntoViewOptions
+                {
+                    AnimationDesired = false,
+                    VerticalAlignmentRatio = 0
+                });
+            });
+        }
     }
 
-    private void ModelSelected(object sender, SelectionChangedEventArgs args)
+    private string? ActiveModel => Generation.Active;
+
+    private void FitOptions(object sender, SizeChangedEventArgs args)
     {
-        if (!rendering && ModelName != null)
-            ModelName.Text = ModelPicker.SelectedItem as string ?? access?.Model ?? "Server default";
+        PermissionText.Visibility = Show(args.NewSize.Width >= 510);
+    }
+
+    private void PermissionChanged(object sender, RoutedEventArgs args) => DescribePermission();
+
+    private void DescribePermission()
+    {
+        if (PermissionDot == null) return;
+        var granted = AgentDebug.IsChecked == true;
+        PermissionText.Text = granted ? "Debugging on" : "Permissions";
+        PermissionDot.Visibility = Show(granted);
+        var label = granted ? "Permissions · Isolated debugging allowed for this turn" : "Permissions for this turn";
+        ToolTipService.SetToolTip(Permissions, label);
+        AutomationProperties.SetName(Permissions, label);
     }
 
     private (string, long)? priorReview;
@@ -698,24 +752,27 @@ public sealed partial class Workbench : Window
         bool interactive = Interactive;
         ThreadTitle.Text = live?.Title ?? (create ? "New session" : "Choose a session");
         var conversation = ViewModel.Conversation;
+        DisplayContext(conversation.Run?.Context);
         CompactionStatus.Visibility = Show(conversation.Compaction.Length > 0);
         RenderAgentQuestion();
-        ToolTipService.SetToolTip(Context, live?.Branch);
+        RenderApproval();
+        ToolTipService.SetToolTip(SessionActions, live == null ? ThreadTitle.Text : $"{live.Title}\n{conversation.Context}");
         History.Visibility = Show(conversation.History.Length > 0);
         CurrentReplies.Visibility = Show(conversation.Clarifications.Length > 0);
         TurnSummary.Visibility = Show(conversation.TurnSummary.Length > 0);
         Summary.Visibility = Show(!string.IsNullOrWhiteSpace(conversation.Summary) &&
             !(live?.State == "review" && conversation.Summary.TrimEnd('.') == conversation.Checks.Heading));
-        var chosen = modelChoice.Resolve(access, live, ModelPicker.SelectedItem as string);
+        var chosen = modelChoice.Resolve(access, live, Generation.Model);
         var choices = access?.ModelChoices ?? [];
-        ModelPicker.Visibility = Show(access?.CanChooseModel(live) == true);
-        if (ModelPicker.ItemsSource is not string[] prior || !prior.SequenceEqual(choices)) ModelPicker.ItemsSource = choices;
-        ModelPicker.SelectedItem = chosen;
-        ModelName.Visibility = Show(ModelPicker.Visibility == Visibility.Collapsed);
+        bool queued = live?.QueuedPrompt != null && live.InProgress;
+        Generation.Visibility = Show(!queued);
+        Generation.Configure(choices, chosen, live?.Model ?? access?.Model ?? (choices is [var only] ? only : null),
+            !queued && access?.CanChooseModel(live) == true, ViewModel.Reasoning,
+            selected => ViewModel.Reasoning.Refresh(access, live, selected));
         CheckWorkspace.Visibility = Show(HasLocalWorktree && access?.WorktreeStatus == true);
-        Queued.Visibility = Show(live?.QueuedPrompt != null);
-        Worktree.Visibility = Show(HasLocalWorktree);
-        ModelName.Text = live?.Model ?? chosen ?? access?.Model ?? "Server default";
+        Queued.Visibility = Show(queued);
+        ShowReview.Visibility = Show(WorkspaceAvailable);
+        WorktreeActions.Visibility = Worktree.Visibility = Show(HasLocalWorktree);
         UpdateAgentDebug();
         RenderEvidence(live);
         Conversation.Visibility = Show(live != null);
@@ -748,7 +805,7 @@ public sealed partial class Workbench : Window
             ResetReview(live);
             priorReview = live == null ? null : (live.Id, live.Version);
         }
-        Prompt.PlaceholderText = live == null ? "Describe a task…" : live.CanQueue ? "Queue one follow-up…" : "Request a follow-up…";
+        Prompt.PlaceholderText = live == null ? "Describe a task…" : live.CanQueue ? "Queue a follow-up…" : "Request a follow-up…";
         Discussion.Visibility = Show(conversation.Discussion.Length > 0);
         CommentForm.Visibility = Show(access?.Allows(live, "comment") == true);
         InspectRetained.Visibility = Show(access?.Allows(live, "snapshot") == true);
@@ -757,9 +814,16 @@ public sealed partial class Workbench : Window
         UpdateReviewChecks();
         Commit.Visibility = Show(access?.Allows(live, "commit") == true);
         Push.Visibility = Show(live?.Github != true && access?.Allows(live, "push") == true);
+        ReviewActions.Visibility = Show(Rerun.Visibility == Visibility.Visible || Commit.Visibility == Visibility.Visible ||
+            Push.Visibility == Visibility.Visible);
         Send.Visibility = Show(live == null ? create : live.CanContinue || live.CanQueue);
-        Send.Content = live == null ? "Start" : live.CanQueue ? "Queue" : "Send";
-        Stop.Visibility = Show(live?.CanStop == true);
+        var sendAction = live == null ? "Start task" : live.CanQueue ? "Queue follow-up" : "Send follow-up";
+        SendArrow.Visibility = Show(live?.CanQueue != true);
+        QueueIcon.Visibility = Show(live?.CanQueue == true);
+        AutomationProperties.SetName(Send, sendAction);
+        AutomationProperties.SetName(Prompt, live == null ? "Task" : "Follow-up");
+        ToolTipService.SetToolTip(Send, $"{sendAction} (Ctrl+Enter)");
+        Stop.Visibility = Show(access?.CanCreate == true && live?.CanStop == true);
         Prompt.Visibility = Send.Visibility;
         rendering = false;
         UpdateSubmitButtons();
@@ -776,9 +840,10 @@ public sealed partial class Workbench : Window
         LiveApp.Visibility = Show(View.SelectedItem == AppTab);
         SidePane.Visibility = Show(active == "Ask");
         UpdateTerminal();
-        Composer.Visibility = Show(access?.CanCreate == true &&
+        Composer.Visibility = Show(Queued.Visibility == Visibility.Visible || access?.CanCreate == true &&
             (detail == null ? access.Targets?.Length > 0 : detail.CanContinue || detail.CanQueue || detail.CanStop));
-        ComposerViewport.Visibility = Show(Composer.Visibility == Visibility.Visible || QuestionCard.Visibility == Visibility.Visible);
+        ComposerViewport.Visibility = Show(Composer.Visibility == Visibility.Visible ||
+            QuestionCard.Visibility == Visibility.Visible || ApprovalCard.Visibility == Visibility.Visible);
     }
 
     private static Visibility Show(bool value) => value ? Visibility.Visible : Visibility.Collapsed;

@@ -6,18 +6,24 @@ namespace GaiaCode.Views;
 public sealed partial class Workbench
 {
     private (string Session, string Id)? displayedQuestion;
+    private bool composerRequested;
+    private readonly HashSet<Button> replies = [];
 
     private void RenderAgentQuestion()
     {
         var question = access?.Questions == true ? ViewModel.Conversation.Question : null;
         (string Session, string Id)? key = question == null ? null : (detail!.Id, question.Id);
         QuestionCard.Visibility = Show(question != null);
+        ResponseHint.Text = detail?.State == "review"
+            ? "Your reply starts a follow-up."
+            : "Work continues. A reply after completion starts a follow-up.";
 
         // The worker can complete, compact or change its version while the user is typing.
         // Keep the reply tied to this question only, never to the next question.
         if (key != displayedQuestion)
         {
             displayedQuestion = key;
+            composerRequested = false;
             AgentAnswer.Text = "";
             AgentQuestion.Text = question?.Text ?? "";
             var options = (question?.Options ?? [])
@@ -32,7 +38,44 @@ public sealed partial class Workbench
         UpdateAnswerControls();
     }
 
-    private void AnswerChanged(object sender, TextChangedEventArgs args) => UpdateAnswerControls();
+    private void UpdateComposerLayout()
+    {
+        if (ComposerFields == null || CanvasGrid == null) return;
+        var compact = displayedQuestion != null && !composerRequested && CanvasGrid.ActualHeight is > 0 and < 620 &&
+            Prompt.Text.Length == 0 && detail is { CanQueue: true } or { CanContinue: true };
+        RevealComposer.Visibility = Show(compact);
+        ComposerFields.Visibility = Show(!compact);
+        RevealLabel.Text = detail?.CanQueue == true ? "Queue a follow-up" : "Write a follow-up";
+    }
+
+    private void OpenComposer(object sender, RoutedEventArgs args)
+    {
+        composerRequested = true;
+        UpdateComposerLayout();
+        Prompt.Focus(FocusState.Programmatic);
+        Prompt.StartBringIntoView();
+    }
+
+    private void ReplyLoaded(object sender, RoutedEventArgs args)
+    {
+        var button = (Button)sender;
+        replies.Add(button);
+        MarkReply(button);
+    }
+
+    private void ReplyUnloaded(object sender, RoutedEventArgs args) => replies.Remove((Button)sender);
+
+    private void MarkReply(Button button)
+    {
+        button.Style = button.Tag is string option && option == AgentAnswer.Text
+            ? (Style)Application.Current.Resources["AccentButtonStyle"] : null;
+    }
+
+    private void AnswerChanged(object sender, TextChangedEventArgs args)
+    {
+        UpdateAnswerControls();
+        foreach (var button in replies) MarkReply(button);
+    }
 
     private void UpdateAnswerControls()
     {
@@ -45,12 +88,11 @@ public sealed partial class Workbench
         SendAnswer.IsEnabled = ready && !dirty && !stale && !string.IsNullOrWhiteSpace(AgentAnswer.Text);
     }
 
-    private void PickReply(object sender, SelectionChangedEventArgs args)
+    private void PickReply(object sender, RoutedEventArgs args)
     {
-        if (AnswerOptions.SelectedItem is not string suggestion || AgentAnswer.IsReadOnly) return;
+        if (sender is not Button { Tag: string suggestion } || AgentAnswer.IsReadOnly) return;
         AgentAnswer.Text = suggestion;
         AgentAnswer.SelectionStart = AgentAnswer.Text.Length;
-        AnswerOptions.SelectedIndex = -1;
         AgentAnswer.Focus(FocusState.Programmatic);
     }
 
@@ -74,6 +116,6 @@ public sealed partial class Workbench
             if (session.State == "review" && result.State != "review") ResetFiles();
             Accept(result);
             if (HasLocalWorktree && access.WorktreeStatus) await VerifyLocalAsync();
-        });
+        }, submitting: true);
     }
 }

@@ -6,7 +6,7 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
-    private async Task VerifyCopyAsync(string expected)
+    private async Task VerifyCopyAsync(string expected, Microsoft.UI.Xaml.Controls.Button? button = null)
     {
         var prior = copyPage;
         DataPackage? captured = null;
@@ -19,7 +19,7 @@ public sealed partial class Workbench
         };
         try
         {
-            InvokeButton(CopyDocument);
+            InvokeButton(button ?? CopyDocument);
             for (var i = 0; i < 20 && captured == null; i++) await Task.Delay(50);
             Ensure(captured != null && settings is { IsRoamable: false, IsAllowedInHistory: false });
             Ensure((await captured!.GetView().GetTextAsync()).ReplaceLineEndings("\n") ==

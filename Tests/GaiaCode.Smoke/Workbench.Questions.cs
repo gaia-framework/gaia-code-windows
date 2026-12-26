@@ -1,5 +1,6 @@
 #if GAIA_SMOKE
 using Gaia.Sdk.Code;
+using GaiaCode.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
@@ -75,6 +76,34 @@ public sealed partial class Workbench
                 History = [turn with { Clarifications = [.. turn.Clarifications ?? [], reply] }]
             };
         }
+
+        private CodeSession QueueReply(JsonElement payload)
+        {
+            Ensure(CurrentSession.CanQueue && payload.GetProperty("attempt").GetString() == CurrentSession.Attempt);
+            Ensure(payload.GetProperty("version").GetInt64() == CurrentSession.Version);
+            Ensure(payload.GetProperty("requestId").GetGuid() != Guid.Empty);
+            Ensure(payload.GetProperty("reasoningEffort").GetString() == "xhigh");
+            return Update = CurrentSession with
+            {
+                Version = CurrentSession.Version + 1,
+                QueuedPrompt = payload.GetProperty("prompt").GetString(),
+                QueuedReasoningEffort = payload.GetProperty("reasoningEffort").GetString(),
+                QueuedModel = CurrentSession.Model
+            };
+        }
+
+        private CodeSession StopReply(JsonElement payload)
+        {
+            Ensure(CurrentSession.CanStop && payload.GetProperty("version").GetInt64() == CurrentSession.Version);
+            Ensure(payload.GetProperty("requestId").GetGuid() != Guid.Empty);
+            return Update = CurrentSession with
+            {
+                Version = CurrentSession.Version + 1,
+                State = "stopped",
+                Question = null,
+                Attempt = null
+            };
+        }
     }
 
     private async Task VerifySessionUpdatesAsync()
@@ -84,38 +113,101 @@ public sealed partial class Workbench
         timer.Stop();
         try
         {
+            var start = DateTimeOffset.UtcNow.AddSeconds(-83);
+            var activity = new CodeRunActivity("calendar-layout-qa", start, "running",
+            [
+                new("progress", "Reviewing how the calendar fits on phones.", start.AddSeconds(5)),
+                new("tool", "Read src/main.js and the layout tests.", start.AddSeconds(18)),
+                new("reasoning", "The mobile layout needs to fit seven days across without clipping labels.", start.AddSeconds(32)),
+                new("progress", "Checking the weekday labels at narrow widths.", start.AddSeconds(62))
+            ]);
+            var completed = activity with
+            {
+                Status = "completed",
+                FinishedAt = start.AddSeconds(83),
+                InputTokens = 1452,
+                OutputTokens = 281,
+                Entries =
+                [
+                    .. activity.Entries,
+                    new("compaction", "Context automatically compacted", start.AddSeconds(68)),
+                    new("reasoning", "The existing layout check covers both phone and tablet widths.", start.AddSeconds(73)),
+                    new("tool", "Ran the layout checks. All 12 passed.", start.AddSeconds(81))
+                ]
+            };
+            var prompt = "Improve the calendar layout";
             var initial = detail! with
             {
                 UpdatedAt = DateTimeOffset.UtcNow,
-                History = [new("Improve the calendar layout", "Updated the narrow layout and its tests.")]
+                Model = "Calendar QA",
+                ReasoningEffort = "high",
+                History = [new(prompt, "Updated the narrow layout and its tests.", "Calendar QA")
+                    { Activity = completed, ReasoningEffort = "high" }]
             };
             Ensure(access is { Questions: true, RenameSessions: true });
+            Ensure(connection is { Renewable: false });
             Accept(initial with
             {
                 Version = 4,
                 State = "running",
-                History = null,
+                History = [new(prompt, "", "Calendar QA") { Activity = activity }],
+                Attempt = "attempt-1",
                 Review = null,
                 Message = null,
                 Question = new("one", "Which spacing should I use between days on a narrow calendar?", ["Use 8 pixels", "Use 12 pixels"]),
                 Compaction = new("compacting", DateTimeOffset.UtcNow)
             });
             Ensure(QuestionCard.Visibility == Visibility.Visible && !SendAnswer.IsEnabled);
-            AnswerOptions.SelectedIndex = 1;
+            Ensure(ReasoningPicker.Visibility == Visibility.Visible && ModelPicker.Visibility == Visibility.Collapsed);
+            ReasoningPicker.SelectedIndex = 3;
+            await Task.Delay(200);
+            InvokeButton(Descendants<Button>(AnswerOptions).Single(button => button.Tag as string == "Use 12 pixels"));
             await CaptureAsync("question-running", ElementTheme.Dark);
             Ensure(SendAnswer.IsEnabled && AgentAnswer.Text == "Use 12 pixels" && CompactionStatus.Text.StartsWith("Compacting"));
+            Ensure(QueueIcon.Visibility == Visibility.Visible && Stop.Visibility == Visibility.Visible);
+            Ensure(Send.Visibility == Visibility.Collapsed);
+            Ensure(Body.Visibility == Visibility.Collapsed);
+            Ensure(((TextBlock)CurrentRun.FindName("Heading")).Text.StartsWith("Working for "));
+            Ensure(((TextBlock)CurrentRun.FindName("Latest")).Text == activity.Entries[^1].Text);
+            Ensure(((ItemsControl)CurrentRun.FindName("Reasoning")).Items.Count == 0);
+            Ensure(((TextBlock)CurrentRun.FindName("ReasoningLabel")).Text == "Show reasoning");
+            var heading = (TextBlock)CurrentRun.FindName("Heading");
+            var before = heading.Text;
+            for (var tick = 0; tick < 30 && before == heading.Text; tick++)
+                await Task.Delay(100);
+            Ensure(heading.Text != before);
+            fixture.Update = detail;
+            Prompt.Text = "Check the same layout in landscape orientation.";
+            await Task.Delay(100);
+            Ensure(Send.Visibility == Visibility.Visible);
+            Ensure(Math.Abs(Send.TransformToVisual(Stop).TransformPoint(new Windows.Foundation.Point()).Y) < 1);
+            await CaptureAsync("question-queue-draft", ElementTheme.Dark);
+            InvokeButton(Send);
+            for (var attempt = 0; attempt < 50 && (detail?.QueuedPrompt == null || busy); attempt++)
+                await Task.Delay(50);
+            Ensure(detail?.QueuedPrompt == "Check the same layout in landscape orientation." && Prompt.Text == "");
+            await CaptureAsync("question-queued", ElementTheme.Dark);
+            await CaptureAsync("question-queued-light", ElementTheme.Light);
+            Ensure(Queued.Visibility == Visibility.Visible && Prompt.Visibility == Visibility.Collapsed);
+            Ensure(detail?.QueuedReasoningEffort == "xhigh" && ReasoningPicker.Visibility == Visibility.Collapsed);
+            Ensure(Generation.Visibility == Visibility.Collapsed && ModelPicker.Visibility == Visibility.Collapsed);
+            Ensure(AgentAnswer.Text == "Use 12 pixels" && Stop.Visibility == Visibility.Visible);
 
             // The task finishes while a reply is in progress.
             fixture.Update = initial with
             {
-                Version = 5,
+                Version = 6,
                 Question = detail!.Question,
-                Compaction = new("compacted", DateTimeOffset.UtcNow)
+                Compaction = new("compacted", start.AddSeconds(68))
             };
             await ReadStatusAsync(connection!, detail!);
             Ensure(detail?.State == "review" && AgentAnswer.Text == "Use 12 pixels");
             await CaptureAsync("question-review", ElementTheme.Light);
-            Ensure(CompactionStatus.Text.StartsWith("Context automatically compacted"));
+            Ensure(CompactionStatus.Visibility == Visibility.Collapsed && Queued.Visibility == Visibility.Collapsed);
+            Ensure(SendArrow.Visibility == Visibility.Visible);
+            Ensure(((ItemsControl)CurrentRun.FindName("Markers")).Items.Count == 1);
+            Ensure(((TextBlock)CurrentRun.FindName("Heading")).Text == "Worked for 1m 23s");
+            Ensure(((TextBlock)CurrentRun.FindName("ReasoningLabel")).Text == "Show reasoning (2)");
             var scale = Frame.XamlRoot.RasterizationScale;
             AppWindow.ResizeClient(new((int)(490 * scale), (int)(630 * scale)));
             await Task.Delay(300);
@@ -128,7 +220,7 @@ public sealed partial class Workbench
             await ClickAndWaitAsync(SendAnswer);
             Ensure(fixture.Replies == 1 && AgentAnswer.Text == "" && QuestionCard.Visibility == Visibility.Collapsed);
 
-            fixture.Update = detail! with { Version = 7, Question = new("two", "Any other suggestions?", []) };
+            fixture.Update = detail! with { Version = detail!.Version + 1, Question = new("two", "Any other suggestions?", []) };
             Accept(fixture.Update);
             Ensure(AnswerOptions.Visibility == Visibility.Collapsed);
             await ClickAndWaitAsync(SkipQuestion);
@@ -136,6 +228,14 @@ public sealed partial class Workbench
             await CaptureAsync("question-history", ElementTheme.Light);
             var replies = Descendants<TextBlock>(CurrentReplies).Select(item => item.Text).ToArray();
             Ensure(replies.Contains("Skipped") && replies.Contains("Use 12 pixels"));
+            InvokeButton((Button)CurrentRun.FindName("ActivityButton"));
+            InvokeButton((Button)CurrentRun.FindName("ReasoningButton"));
+            await CaptureAsync("question-expanded", ElementTheme.Dark);
+            Ensure(((ItemsControl)CurrentRun.FindName("Updates")).Items.Count == 4);
+            Ensure(((ItemsControl)CurrentRun.FindName("Reasoning")).Items.Count == 2);
+            await CaptureDialogAsync("question-inspection", await ChooseInspectAsync(CurrentRun));
+            InvokeButton((Button)CurrentRun.FindName("ActivityButton"));
+            InvokeButton((Button)CurrentRun.FindName("ReasoningButton"));
 
             await CaptureDialogAsync("rename-session", await ChooseSessionActionAsync("Rename session"),
                 dialog => DialogInput(dialog).Text = "Phone layout");
@@ -147,7 +247,7 @@ public sealed partial class Workbench
                 dialog => ((ComboBox)dialog.Content).SelectedIndex = 1);
             Ensure(navigator.Find(detail!.Id)?.ProjectId == "team");
 
-            fixture.Update = detail! with { Version = 10, Question = new("three", "Should weekends change?", []) };
+            fixture.Update = detail! with { Version = detail!.Version + 1, Question = new("three", "Should weekends change?", []) };
             Accept(fixture.Update);
             fixture.LoseAnswerReceipt = true;
             AgentAnswer.Text = "Leave weekends unchanged";
@@ -165,9 +265,24 @@ public sealed partial class Workbench
             FilterSessions();
             Ensure(visibleRows.Single().Title == "Phone layout");
             await CaptureDialogAsync("rename-archived", await ChooseSessionActionAsync("Rename session"),
-                dialog => DialogInput(dialog).Text = "Archived calendar layout");
+                dialog => DialogInput(dialog).Text = "Calendar layout review");
             Ensure(Archived.IsChecked == true && navigator.IsArchived(detail!) &&
-                visibleRows.Single().Title == "Archived calendar layout");
+                visibleRows.Single().Title == "Calendar layout review");
+            await VerifyEarlierRunAsync(completed);
+            await VerifyShortWindowAsync();
+            fixture.Update = detail! with
+            {
+                Version = detail!.Version + 1,
+                State = "running",
+                Attempt = "attempt-2",
+                Review = null
+            };
+            Accept(fixture.Update);
+            UpdateControls();
+            InvokeButton(Stop);
+            for (var attempt = 0; attempt < 50 && (detail?.State != "stopped" || busy); attempt++)
+                await Task.Delay(50);
+            Ensure(detail?.State == "stopped" && Stop.Visibility == Visibility.Collapsed);
         }
         finally
         {
@@ -187,6 +302,86 @@ public sealed partial class Workbench
             }
             throw new TimeoutException(button.Name);
         }
+    }
+
+    private async Task VerifyShortWindowAsync()
+    {
+        var scale = Frame.XamlRoot.RasterizationScale;
+        AppWindow.ResizeClient(new((int)(400 * scale), (int)(520 * scale)));
+        await Task.Delay(150);
+        Accept(detail! with
+        {
+            Version = detail!.Version + 1,
+            Question = new("small", "How should I verify the remaining sizes?",
+                ["Tablet", "Phone", "Both sizes", "Widescreen", "Include landscape orientation"])
+        });
+        UpdateControls();
+        await Task.Delay(300);
+        Ensure(Conversation.ActualHeight > 60 && ComposerViewport.ScrollableHeight == 0);
+        Ensure(RevealComposer.Visibility == Visibility.Visible);
+        var options = Descendants<Button>(AnswerOptions).ToArray();
+        Ensure(options.Length == 5 && options.All(button => button.ActualWidth <= AnswerOptions.ActualWidth));
+        InvokeButton(options[^1]);
+        await CaptureAsync("question-short", ElementTheme.Dark);
+        Ensure(AgentAnswer.Text == "Include landscape orientation");
+        InvokeButton(RevealComposer);
+        await Task.Delay(250);
+        Ensure(ComposerFields.Visibility == Visibility.Visible && AgentAnswer.Text == "Include landscape orientation");
+        AppWindow.ResizeClient(new((int)(1380 * scale), (int)(920 * scale)));
+    }
+
+    private async Task VerifyEarlierRunAsync(CodeRunActivity earlier)
+    {
+        var planned = new CodeRunActivity("second-run", earlier.FinishedAt!.Value, "completed",
+            [new("progress", "Checked landscape orientation.", earlier.FinishedAt.Value.AddSeconds(1))],
+            FinishedAt: earlier.FinishedAt.Value.AddSeconds(3));
+        var current = detail!;
+        var session = current with
+        {
+            Version = current.Version + 1,
+            History =
+            [
+                new("Improve the calendar layout", "Updated the layout and tests.", "Calendar QA") { Activity = earlier },
+                new("Check the landscape layout too.", "Landscape checks passed.", "Tablet QA") { Activity = planned }
+            ],
+            Message = "Landscape checks passed.",
+            Model = "Tablet QA",
+            UpdatedAt = planned.FinishedAt!.Value
+        };
+        Accept(session);
+        await Task.Delay(300);
+        Conversation.ChangeView(null, 0, null, true);
+        await Task.Delay(100);
+        var prior = Descendants<RunActivityView>(History).Single();
+        Ensure(((Button)CurrentRun.FindName("ReasoningButton")).Visibility == Visibility.Collapsed);
+        Ensure(((TextBlock)CurrentRun.FindName("Heading")).Text == "Worked for 3s");
+        Ensure(((ItemsControl)prior.FindName("Markers")).Items.Count == 1);
+        Ensure(CompactionStatus.Visibility == Visibility.Collapsed);
+        InvokeButton((Button)prior.FindName("ReasoningButton"));
+        await Task.Delay(150);
+        Accept(session with { Version = session.Version + 1 });
+        await CaptureAsync("question-earlier", ElementTheme.Light);
+        Ensure(Descendants<RunActivityView>(History).Single() == prior);
+        Ensure(((ItemsControl)prior.FindName("Reasoning")).Items.Count == 2);
+        await CaptureDialogAsync("question-earlier-inspection", await ChooseInspectAsync(prior));
+    }
+
+    private async Task<Action> ChooseInspectAsync(RunActivityView view)
+    {
+        InvokeButton((Button)view.FindName("RunMenu"));
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            await Task.Delay(50);
+            var inspect = VisualTreeHelper.GetOpenPopupsForXamlRoot(Frame.XamlRoot)
+                .SelectMany(popup => Descendants<MenuFlyoutItem>(popup.Child))
+                .FirstOrDefault(item => item.Text == "Inspect run details");
+            if (inspect == null) continue;
+
+            var peer = new MenuFlyoutItemAutomationPeer(inspect);
+            return () => ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
+        }
+
+        throw new TimeoutException("Inspect run details");
     }
 
     private async Task<Action> ChooseSessionActionAsync(string title)

@@ -99,7 +99,7 @@ public sealed partial class Workbench
         var access = new CodeCapabilities(true, 1, true, true,
             [new("local", "API", "main", "Local", Local: true), new("managed", "Client", "main", "Managed")],
             ["rerun"], Projects: true, Models: ["Reasoning", "General"], TurnModels: true, WorktreeStatus: true)
-            { LinkedChecks = true };
+            { LinkedChecks = true, ReasoningEfforts = new() { ["Reasoning"] = ["low", "high"] } };
         var model = new LinkedTasksViewModel(fixture, access, fixture.Organization, fixture.Rows);
         var view = new LinkedTasksView(model, "api");
         Grid.SetRowSpan(view, 3);
@@ -129,10 +129,14 @@ public sealed partial class Workbench
         await Click("Insert other task’s summary");
         Ensure(prompt.Text == model.PeerSummary(1));
         prompt.Text += " Keep the existing keyboard shortcut.";
-        Picker("Model").SelectedIndex = 0;
+        var generation = (ModelMenu)view.FindName("Generation");
+        Ensure(generation.EffortList.Visibility == Visibility.Collapsed);
+        generation.ModelList.SelectedIndex = 0;
+        Ensure(generation.EffortList.Visibility == Visibility.Visible && generation.EffortList.Items.Count == 3);
+        generation.EffortList.SelectedIndex = 2;
         await CaptureAsync("linked-handoff", ElementTheme.Dark, view);
         await Click("Send handoff");
-        Ensure(fixture.Sent is [{ Destination.Id: "ui", Model: "Reasoning", Instructions: not null }]);
+        Ensure(fixture.Sent is [{ Destination.Id: "ui", Model: "Reasoning", Reasoning.Level: "high", Instructions: not null }]);
         await Click("Rerun both checks");
         Ensure(fixture.Sent.Count == 3 && model.Side(1).Retry != null && model.Side(0).Retry == null);
         await CaptureAsync("linked-recovery", ElementTheme.Dark, view);

@@ -36,17 +36,25 @@ public sealed partial class Workbench
 
     private void AdjustLayout(object sender, SizeChangedEventArgs args) => LayoutPanes();
 
+    private bool WaitingForReview => detail is { InProgress: true, Review: null } && !Interactive && !SupportsShell;
+    private bool WorkspaceAvailable => detail != null && (!WaitingForReview || access?.SideChat == true);
+
     private void LayoutPanes()
     {
         if (CanvasGrid == null || Body == null || Thread == null) return;
+        UpdateComposerLayout();
         // Keep the reply and follow-up controls reachable in short windows while
         // leaving space for the conversation. Longer questions can scroll.
         if (ComposerViewport != null && QuestionCard != null)
-            ComposerViewport.MaxHeight = QuestionCard.Visibility == Visibility.Visible
+            ComposerViewport.MaxHeight = QuestionCard.Visibility == Visibility.Visible ||
+                ApprovalCard.Visibility == Visibility.Visible || Queued.Visibility == Visibility.Visible
                 ? Math.Max(160, Math.Min(CanvasGrid.ActualHeight - 200, CanvasGrid.ActualHeight * 0.68))
                 : double.PositiveInfinity;
 
-        bool visible = detail != null && paneOpen && (!detail.InProgress || CanvasGrid.ActualWidth >= 950);
+        // A fresh running turn has no diff or files yet. Side chat can still be opened on demand.
+        bool visible = WorkspaceAvailable && paneOpen && (WaitingForReview
+            ? View.SelectedItem == SideTab
+            : detail?.InProgress != true || CanvasGrid.ActualWidth >= 950);
         bool twoColumns = visible && !expanded && CanvasGrid.ActualWidth >= 950;
         OpenSessions.Visibility = Show(!Workspace.IsPaneOpen);
         PaneSessions.Visibility = Show(!Workspace.IsPaneOpen && !twoColumns);
@@ -73,7 +81,7 @@ public sealed partial class Workbench
     private void OpenPane(object sender, RoutedEventArgs args)
     {
         if (dirty || busy) return;
-        View.SelectedItem = View.Items[0];
+        View.SelectedItem = WaitingForReview && access?.SideChat == true ? SideTab : View.Items[0];
         paneOpen = true;
         LayoutPanes();
         UpdateTerminal();
@@ -159,7 +167,8 @@ public sealed partial class Workbench
         Scope.Visibility = Show(access?.ReviewScopes == true && live is { State: "review" });
         Scope.SelectedIndex = 0;
         ApplyReview(live?.Review, "branch");
-        ReviewLabel.Text = live?.Review == null ? "Open workspace" :
+        ReviewIcon.Glyph = WaitingForReview ? "\uE8BD" : "\uE8A5";
+        ReviewLabel.Text = WaitingForReview ? "Open side chat" : live?.Review == null ? "Open workspace" :
             review.Files.Length == 0 ? "Open workspace · No file changes" : $"Review changes   ·   {review.Totals}";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ShowReview, ReviewLabel.Text);
     }

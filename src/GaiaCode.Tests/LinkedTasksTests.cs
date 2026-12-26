@@ -292,6 +292,28 @@ public sealed class LinkedTasksTests
     }
 
     [Fact]
+    public async Task RetryingALinkedHandoffPreservesTheApprovedReasoningChoice()
+    {
+        var peer = new Peer { Reply = _ => throw new HttpRequestException("lost response") };
+        var model = await Pair(peer, Access with
+        {
+            ReasoningEfforts = new() { ["two"] = ["low", "high"] }
+        });
+        model.SelectHandoffModel(1, "two");
+        model.HandoffReasoning.Choose(new("high"));
+        await model.HandoffAsync(1, "Check the filters", "two");
+        var sent = Assert.Single(peer.Writes);
+        Assert.Equal("high", sent.Reasoning.Level);
+        Assert.True(model.HasPending);
+
+        model.HandoffReasoning.Choose(new("low"));
+        peer.Reply = Peer.Accepted;
+        await model.RetryAsync(1);
+        Assert.Equal(sent, peer.Writes[1]);
+        Assert.False(model.HasPending);
+    }
+
+    [Fact]
     public async Task LocalHandoffRequiresFreshnessAndTheExplicitChoice()
     {
         var peer = new Peer { Current = false };

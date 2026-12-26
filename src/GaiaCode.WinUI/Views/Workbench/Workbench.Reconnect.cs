@@ -3,22 +3,105 @@ using System.Text.Json;
 using Gaia.Sdk.Code;
 using Gaia.Sdk.Core;
 using GaiaCode.Services;
+using GaiaCode.ViewModels;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 
 namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
     private readonly ReadRetry retryRead = new();
+    private readonly PairingRenewal pairing = new();
+    private (CodeConnection Peer, Task Request)? renewing;
+    private bool foreground;
     private string pairedEndpoint = "";
     private const string Offline = "Connection interrupted. Retrying automatically…";
 
     // Prompts remain in memory. File contents are recovered separately after a fresh authorized read.
-    private sealed record Resume(string Endpoint, EditorScope Scope, string Id, string? Target,
-        string Prompt, string? Model, string Comment, string? Revision, CodeFile? File, EditorDraft? Fallback,
+    private sealed record Resume(string Endpoint, EditorScope Scope, string? Id, string? Target,
+        string Prompt, string? Model, ReasoningOption? Effort, string Comment, string? Revision, CodeFile? File, EditorDraft? Fallback,
         string? QuestionId, string Answer);
     private Resume? resume;
+
+    private void TrackPairingActivity()
+    {
+        Activated += (_, args) =>
+        {
+            foreground = args.WindowActivationState != WindowActivationState.Deactivated;
+            if (foreground && connection != null)
+            {
+                pairing.RecordInput(DateTimeOffset.UtcNow);
+                Poll(this, EventArgs.Empty);
+            }
+        };
+        var pointer = new PointerEventHandler((_, _) => pairing.RecordInput(DateTimeOffset.UtcNow));
+        Frame.AddHandler(UIElement.PointerPressedEvent, pointer, true);
+        Frame.AddHandler(UIElement.PointerWheelChangedEvent, pointer, true);
+        Frame.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, _) => pairing.RecordInput(DateTimeOffset.UtcNow)), true);
+    }
+
+    private async Task RenewIfDueAsync(CodeConnection peer, bool active)
+    {
+        if (renewing is { } pending && pending.Peer == peer)
+        {
+            await pending.Request;
+            return;
+        }
+        var now = DateTimeOffset.UtcNow;
+        if (!pairing.TryBegin(now, peer.ExpiresAt, active, detail?.InProgress == true)) return;
+        var request = RefreshTicketAsync(peer);
+        renewing = (peer, request);
+        try { await request; }
+        finally
+        {
+            if (renewing?.Request == request) renewing = null;
+        }
+    }
+
+    private async Task RefreshTicketAsync(CodeConnection peer)
+    {
+        var previous = peer.ExpiresAt;
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await peer.RenewAsync(limit.Token);
+            if (closed || connection != peer) return;
+            pairing.Schedule(DateTimeOffset.UtcNow, peer.ExpiresAt, peer.Renewable && peer.ExpiresAt > previous);
+        }
+        catch (Exception error) when (error is GaiaApiException or HttpRequestException or JsonException or
+            OperationCanceledException or InvalidOperationException)
+        {
+            if (closed || connection != peer) return;
+            if (error is GaiaApiException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden }
+                or HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden })
+                throw;
+
+            pairing.Interrupted(DateTimeOffset.UtcNow, peer.ExpiresAt);
+        }
+    }
+
+    private async Task CheckPairingAsync(CodeConnection peer, bool active)
+    {
+        try { await RenewIfDueAsync(peer, active); }
+        catch (Exception error) when (error is GaiaApiException or HttpRequestException)
+        {
+            if (!closed && connection == peer) await GuardedAsync(() => Task.FromException(error));
+            return;
+        }
+
+        if (closed || connection != peer || busy) return;
+        if (peer.ExpiresAt <= DateTimeOffset.UtcNow)
+        {
+            await GuardedAsync(ExpireAsync);
+            return;
+        }
+        Renewal.IsOpen = !peer.Renewable && peer.ExpiresAt - DateTimeOffset.UtcNow <= TimeSpan.FromMinutes(2);
+        if (Renewal.IsOpen)
+            Renewal.Message = $"Pair again after {peer.ExpiresAt.LocalDateTime:t} to continue. Your task history is saved.";
+    }
 
     private async void RenewClick(object sender, RoutedEventArgs args)
     {
@@ -31,7 +114,7 @@ public sealed partial class Workbench
         if (connection == null) return;
         // A second outage can interrupt reauthorization after the session opens
         // but before the editor loads. Keep the original, complete draft.
-        if (resume == null && detail != null && AccountScope is { } scope)
+        if (resume == null && AccountScope is { } scope && (detail != null || Prompt.Text.Length > 0))
         {
             EditorDraft? fallback = null;
             if (dirty && CurrentDraft is { } file && opened != null)
@@ -41,29 +124,41 @@ public sealed partial class Workbench
                     fallback = file.Capture(opened, EditedText(), mergeDraft?.MergeRevision, DateTimeOffset.UtcNow);
             }
 
-            resume = new(pairedEndpoint, scope, detail.Id, detail.TargetId, Prompt.Text,
-                ModelPicker.SelectedItem as string, Comment.Text, detail.Review?.Revision, dirty ? opened : null, fallback,
+            var target = detail != null ? detail.TargetId : (Target.SelectedItem as CodeTarget)?.Id;
+            resume = new(pairedEndpoint, scope, detail?.Id, target, Prompt.Text,
+                ActiveModel, ViewModel.Reasoning.Current, Comment.Text, detail?.Review?.Revision, dirty ? opened : null, fallback,
                 displayedQuestion?.Id, AgentAnswer.Text);
         }
 
         Workspace.Visibility = Visibility.Collapsed;
         ClearShell();
         await DisconnectAsync(preserveDrafts: true);
-        PairHeader.Text = "Pair again";
+        PairHeader.Text = "Reconnect to your workspace";
         Forget.Visibility = Show(resume != null);
         Endpoint.Text = pairedEndpoint;
-        Warn(resume == null ? "Enter a new one-time code to continue." :
-            "Enter a new one-time code for this server. Access to your previous session will be checked before restoring drafts.");
+        Warn(resume == null ? "Enter a new one-time code to continue. Your task history is saved." :
+            "Your task history is saved. Reconnect with a fresh code for this account to restore your drafts.");
         Ticket.Focus(FocusState.Programmatic);
     }
 
     private async Task ResumeAsync(Resume prior)
     {
-        await OpenAsync(prior.Id);
-        if (detail == null || detail.Id != prior.Id || detail.TargetId != prior.Target) return;
+        if (prior.Id == null)
+        {
+            Target.SelectedItem = access?.Targets?.FirstOrDefault(target => target.Id == prior.Target);
+            if (Target.SelectedItem == null) Warn("Choose a repository for your restored draft.");
+        }
+        else
+        {
+            await OpenAsync(prior.Id);
+            if (detail == null || detail.Id != prior.Id || detail.TargetId != prior.Target) return;
+        }
         if (access?.CanChooseModel(detail) == true && prior.Model != null && access.SelectModel(prior.Model) == prior.Model)
-            ModelPicker.SelectedItem = prior.Model;
-        if (Send.Visibility == Visibility.Visible) Prompt.Text = prior.Prompt;
+            Generation.ModelList.SelectedItem = prior.Model;
+        if (prior.Model == ActiveModel && prior.Effort is { } effort && ViewModel.Reasoning.Options.Contains(effort))
+            Generation.EffortList.SelectedItem = ViewModel.Reasoning.Options.Single(item => item == effort);
+        Prompt.Text = prior.Prompt;
+        if (detail == null) return;
         if (displayedQuestion is { } question && question.Id == prior.QuestionId) AgentAnswer.Text = prior.Answer;
         if (detail.Review?.Revision == prior.Revision && access?.Allows(detail, "comment") == true)
             Comment.Text = prior.Comment;
@@ -77,19 +172,15 @@ public sealed partial class Workbench
     private async void Poll(object? sender, object args)
     {
         if (busy || polling || connection is not { } peer || closed || sending) return;
-        var left = peer.ExpiresAt - DateTimeOffset.UtcNow;
-        if (left <= TimeSpan.Zero)
-        {
-            await GuardedAsync(ExpireAsync);
-            return;
-        }
-        Renewal.IsOpen = left <= TimeSpan.FromMinutes(2);
-        if (Renewal.IsOpen) Renewal.Message = $"Pair again before {peer.ExpiresAt.LocalDateTime:t} to keep working.";
-        if (retryRead.Pending && !retryRead.Due(Environment.TickCount64)) return;
-        if (detail == null || !(ShouldPollSession(detail) || agentOffline)) return;
-
         polling = true;
-        try { await ReadStatusAsync(peer, detail); }
+        try
+        {
+            await CheckPairingAsync(peer, foreground && Visible &&
+                AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized });
+            if (closed || busy || sending || peer != connection || peer.ExpiresAt <= DateTimeOffset.UtcNow) return;
+            if (retryRead.Pending && !retryRead.Due(Environment.TickCount64)) return;
+            if (detail != null && (ShouldPollSession(detail) || agentOffline)) await ReadStatusAsync(peer, detail);
+        }
         finally { polling = false; }
     }
 
@@ -108,7 +199,8 @@ public sealed partial class Workbench
                 var next = await peer.Sessions.GetAsync(current.Id, limit.Token);
                 if (!Relevant() || dirty) return;
                 Recovered();
-                if (next.Version > current.Version)
+                if (next.Version > current.Version ||
+                    next.Version == current.Version && !SameApproval(current.Approval, next.Approval))
                 {
                     if (current.State == "review" && next.State != "review") ResetFiles();
                     Accept(next);

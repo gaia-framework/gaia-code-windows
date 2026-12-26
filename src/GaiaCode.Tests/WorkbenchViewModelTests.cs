@@ -25,7 +25,8 @@ public sealed class WorkbenchViewModelTests
         Assert.Equal("Latest", conversation.Title);
         Assert.Equal("Done", conversation.Summary);
         Assert.Empty(conversation.TurnSummary);
-        Assert.Equal("Queued · second\nContinue", conversation.Queued);
+        Assert.Equal("Continue", conversation.Queued);
+        Assert.Equal("Queued follow-up · second", conversation.QueuedLabel);
         Assert.Equal("Calendar tests · passed\nok", conversation.Results);
         Assert.Equal("calendar.cs 3\nCheck this", conversation.Discussion);
         Assert.Single(changes, property => property == nameof(model.Conversation));
@@ -51,6 +52,18 @@ public sealed class WorkbenchViewModelTests
         Assert.Null(Assert.Single(model.Sessions).History);
         model.ClearSelection();
         Assert.Empty(model.Conversation.Clarifications);
+    }
+
+    [Fact]
+    public void SidebarShowsQueueAndKeepsQuestionsProminent()
+    {
+        var queued = Session with { State = "running" };
+        var row = new SessionRow(queued, false, null);
+        Assert.StartsWith("Follow-up queued", row.SidebarLabel);
+        var question = row with { Session = queued with { Question = new("question", "Use 12 px?", []) } };
+        Assert.StartsWith("Question", question.SidebarLabel);
+        Assert.Contains("Follow-up queued", question.Details);
+        Assert.DoesNotContain("Continue", question.Details);
     }
 
     [Fact]

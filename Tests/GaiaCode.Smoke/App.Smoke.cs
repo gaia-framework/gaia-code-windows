@@ -46,7 +46,7 @@ public partial class App
                 try
                 {
                     await status.VerifyCheckStatesAsync();
-                    File.WriteAllText(path, "PASS WinUI check states and loopback agent questions, compaction, rename and project move");
+                    File.WriteAllText(path, "PASS WinUI checks, questions, queued effort, inline diffs, command output, copy actions, file links, context, reasoning, run inspection, compaction, rename, project move, per-model effort, explicit reset, pairing renewal, new draft reconnection, one-turn debug permission, tool approval, rejection and conflict reconciliation");
                 }
                 finally { status.Close(); }
             }

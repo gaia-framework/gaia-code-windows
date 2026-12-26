@@ -64,6 +64,7 @@ public sealed partial class ChangesView : UserControl
     private CodeDiffFile[] files = [];
     private string? action;
     private bool stageHunks;
+    private bool inline;
     private Func<CodeDiffFile, bool>? canAnnotate;
     public event Action<CodeDiffFile>? CommentRequested;
     public event Action<bool>? FoldChanged;
@@ -89,9 +90,20 @@ public sealed partial class ChangesView : UserControl
 
     private void Highlight(FrameworkElement sender, DataContextChangedEventArgs args)
     {
-        if (sender is not TextBlock text) return;
+        if (sender is TextBlock text) SetHighlights(text, args.NewValue);
+    }
+
+    private void RefreshHighlight(FrameworkElement sender, object args)
+    {
+        // TextHighlighter retains its original foreground when the containing window changes theme.
+        if (sender is TextBlock text && text.TextHighlighters.Count != 0)
+            DispatcherQueue.TryEnqueue(() => SetHighlights(text, text.DataContext));
+    }
+
+    private void SetHighlights(TextBlock text, object? value)
+    {
         text.TextHighlighters.Clear();
-        if (args.NewValue is not ContentRow { Highlights.Length: > 0 } row) return;
+        if (value is not ContentRow { Highlights.Length: > 0 } row) return;
 
         var highlight = new TextHighlighter
         {
@@ -142,12 +154,13 @@ public sealed partial class ChangesView : UserControl
     }
 
     public void LoadFiles(CodeDiffFile[] changes, string? fileAction, string? reason = null, bool hunks = false,
-        Func<CodeDiffFile, bool>? allowComment = null)
+        Func<CodeDiffFile, bool>? allowComment = null, bool inline = false)
     {
         folded.Clear();
         files = changes;
         action = fileAction;
         stageHunks = hunks;
+        this.inline = inline;
         canAnnotate = allowComment;
         Fill();
         Empty.Text = files.Length > 0 ? "" : reason ?? "No changes in this view.";
@@ -163,6 +176,12 @@ public sealed partial class ChangesView : UserControl
     private void Fill()
     {
         lines.Clear();
+        if (inline && files.Length == 1)
+        {
+            AddContent(files[0]);
+            return;
+        }
+
         for (var i = 0; i < files.Length; i++)
         {
             var file = files[i];

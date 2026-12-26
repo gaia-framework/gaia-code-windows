@@ -180,8 +180,12 @@ public sealed partial class LinkedTasksView : UserControl
         Destination.Text = $"Send to {session.Repository}  /  {session.Branch}";
         DestinationTitle.Text = $"{session.Host}  ·  {session.Title}";
         var models = model.Models(index);
-        Model.ItemsSource = models;
-        Model.SelectedItem = models.FirstOrDefault(item => item == session.Model);
+        var preferred = models.FirstOrDefault(item => item == session.Model) ?? models.FirstOrDefault();
+        Generation.Configure(models, preferred, preferred, models.Length > 1, model.HandoffReasoning, selected =>
+        {
+            model.SelectHandoffModel(index, selected);
+            UpdateSend();
+        });
         Instructions.Text = "";
         Insert.Visibility = model.PeerSummary(index) == null ? Visibility.Collapsed : Visibility.Visible;
         Comparison.Visibility = Visibility.Collapsed;
@@ -193,14 +197,13 @@ public sealed partial class LinkedTasksView : UserControl
     }
 
     private void PromptChanged(object sender, TextChangedEventArgs args) => UpdateSend();
-    private void SelectModel(object sender, SelectionChangedEventArgs args) => UpdateSend();
 
     private void UpdateSend()
     {
         if (drafting is not int index) return;
         Insert.IsEnabled = Instructions.Text.Length == 0;
         Send.IsEnabled = !string.IsNullOrWhiteSpace(Instructions.Text) &&
-            Model.SelectedItem is string selected && model.Models(index).Contains(selected);
+            Generation.Model is string selected && model.Models(index).Contains(selected);
     }
 
     private void InsertSummary(object sender, RoutedEventArgs args)
@@ -211,13 +214,15 @@ public sealed partial class LinkedTasksView : UserControl
 
     private async void SubmitDraft(object sender, RoutedEventArgs args)
     {
-        if (drafting is int index && Model.SelectedItem is string selected)
+        if (drafting is int index && Generation.Model is string selected)
             await RunAsync(token => model.HandoffAsync(index, Instructions.Text, selected, token));
     }
 
     private void HideDraft()
     {
         drafting = null;
+        model.HandoffReasoning.Refresh(null, null, null);
+        Generation.Clear();
         Instructions.Text = "";
         Draft.Visibility = Visibility.Collapsed;
         Comparison.Visibility = Visibility.Visible;
