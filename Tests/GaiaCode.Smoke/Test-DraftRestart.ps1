@@ -17,22 +17,25 @@ $previousRun = $env:GAIA_SMOKE_DRAFT
 $previousMode = $env:GAIA_SMOKE_WRITE
 $writer = $null
 $reader = $null
+# Starting WinUI and flushing multiple protected files can take longer during a parallel build.
+$processTimeoutMs = 60000
 
 try {
     $env:GAIA_SMOKE_DRAFT = $run
     $env:GAIA_SMOKE_WRITE = '1'
     $writer = Start-Process -FilePath $exe.FullName -PassThru -WindowStyle Hidden
-    for ($i = 0; $i -lt 200 -and !$writer.HasExited -and !(Test-Path -LiteralPath $marker); $i++) {
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while ($timer.ElapsedMilliseconds -lt $processTimeoutMs -and !$writer.HasExited -and !(Test-Path -LiteralPath $marker)) {
         Start-Sleep -Milliseconds 100
     }
     if ($writer.HasExited -or !(Test-Path -LiteralPath $marker)) { throw 'Draft writer was not ready.' }
     $writer.Kill()
-    if (!$writer.WaitForExit(5000)) { throw 'Writer still running.' }
+    if (!$writer.WaitForExit($processTimeoutMs)) { throw 'Writer still running.' }
 
     $env:GAIA_SMOKE_WRITE = '0'
     $start = [datetime]::UtcNow
     $reader = Start-Process -FilePath $exe.FullName -PassThru -WindowStyle Hidden
-    if (!$reader.WaitForExit(20000)) { throw 'Reader timeout.' }
+    if (!$reader.WaitForExit($processTimeoutMs)) { throw 'Reader timeout.' }
     $result = Get-Content -LiteralPath $report -Raw
     if ($reader.ExitCode -ne 0 -or (Get-Item -LiteralPath $report).LastWriteTimeUtc -lt $start -or
         $result -notlike 'PASS recovered protected edit*') { throw "Recovery failed. $result" }

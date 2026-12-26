@@ -16,7 +16,8 @@ public sealed partial class Workbench
 
     // Prompts remain in memory. File contents are recovered separately after a fresh authorized read.
     private sealed record Resume(string Endpoint, EditorScope Scope, string Id, string? Target,
-        string Prompt, string? Model, string Comment, string? Revision, CodeFile? File, EditorDraft? Fallback);
+        string Prompt, string? Model, string Comment, string? Revision, CodeFile? File, EditorDraft? Fallback,
+        string? QuestionId, string Answer);
     private Resume? resume;
 
     private async void RenewClick(object sender, RoutedEventArgs args)
@@ -41,7 +42,8 @@ public sealed partial class Workbench
             }
 
             resume = new(pairedEndpoint, scope, detail.Id, detail.TargetId, Prompt.Text,
-                ModelPicker.SelectedItem as string, Comment.Text, detail.Review?.Revision, dirty ? opened : null, fallback);
+                ModelPicker.SelectedItem as string, Comment.Text, detail.Review?.Revision, dirty ? opened : null, fallback,
+                displayedQuestion?.Id, AgentAnswer.Text);
         }
 
         Workspace.Visibility = Visibility.Collapsed;
@@ -62,6 +64,7 @@ public sealed partial class Workbench
         if (access?.CanChooseModel(detail) == true && prior.Model != null && access.SelectModel(prior.Model) == prior.Model)
             ModelPicker.SelectedItem = prior.Model;
         if (Send.Visibility == Visibility.Visible) Prompt.Text = prior.Prompt;
+        if (displayedQuestion is { } question && question.Id == prior.QuestionId) AgentAnswer.Text = prior.Answer;
         if (detail.Review?.Revision == prior.Revision && access?.Allows(detail, "comment") == true)
             Comment.Text = prior.Comment;
         if (prior.File == null || !Interactive) return;
@@ -83,12 +86,16 @@ public sealed partial class Workbench
         Renewal.IsOpen = left <= TimeSpan.FromMinutes(2);
         if (Renewal.IsOpen) Renewal.Message = $"Pair again before {peer.ExpiresAt.LocalDateTime:t} to keep working.";
         if (retryRead.Pending && !retryRead.Due(Environment.TickCount64)) return;
-        if (detail == null || !(detail.InProgress || agentOffline)) return;
+        if (detail == null || !(ShouldPollSession(detail) || agentOffline)) return;
 
         polling = true;
         try { await ReadStatusAsync(peer, detail); }
         finally { polling = false; }
     }
+
+    private bool ShouldPollSession(CodeSession session) =>
+        session.InProgress || (!agentOffline && !dirty && session.State == "review" &&
+            (displayedQuestion != null || session.Compaction?.State == "compacting"));
 
     private async Task ReadStatusAsync(CodeConnection peer, CodeSession current)
     {
@@ -96,13 +103,14 @@ public sealed partial class Workbench
         try
         {
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            if (current.InProgress)
+            if (ShouldPollSession(current))
             {
                 var next = await peer.Sessions.GetAsync(current.Id, limit.Token);
-                if (!Relevant()) return;
+                if (!Relevant() || dirty) return;
                 Recovered();
                 if (next.Version > current.Version)
                 {
+                    if (current.State == "review" && next.State != "review") ResetFiles();
                     Accept(next);
                     if (HasLocalWorktree && access?.WorktreeStatus == true)
                     {

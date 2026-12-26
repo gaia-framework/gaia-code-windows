@@ -24,6 +24,14 @@ public sealed partial class WorkbenchViewModel : ObservableObject
 
     public void Accept(CodeSession snapshot)
     {
+        UpdateSummary(snapshot);
+        Current = snapshot;
+        Conversation = new(snapshot);
+    }
+
+    /// <summary>Refresh a sidebar row without switching away from an open session or its drafts.</summary>
+    public void UpdateSummary(CodeSession snapshot)
+    {
         if (Current is { } selected && selected.Id == snapshot.Id && selected.Version > snapshot.Version ||
             Sessions.Any(item => item.Id == snapshot.Id && item.Version > snapshot.Version))
             throw new InvalidDataException("Stale session.");
@@ -31,8 +39,6 @@ public sealed partial class WorkbenchViewModel : ObservableObject
         Sessions = Sessions.Where(item => item.Id != snapshot.Id)
             .Append(SummaryOnly(snapshot))
             .OrderByDescending(item => item.UpdatedAt).ToArray();
-        Current = snapshot;
-        Conversation = new(snapshot);
     }
 
     public void ClearSelection()
@@ -73,11 +79,20 @@ public sealed class ConversationViewModel
         var turns = (session?.History ?? []).OfType<CodeTurn>().ToArray();
         History = turns.SkipLast(1).ToArray();
         Title = turns.LastOrDefault()?.Prompt ?? session?.Title ?? "";
+        Clarifications = turns.LastOrDefault()?.Clarifications ?? [];
         Summary = session?.Message ?? "";
         var latest = turns.LastOrDefault()?.Summary;
         TurnSummary = latest == Summary ? "" : latest ?? "";
         Context = session == null ? "" :
-            $"{DisplayBranch(session.Branch)}   ·   {session.Host}   ·   {session.Model}   ·   {session.StateLabel}";
+            $"{session.Repository}   ·   {DisplayBranch(session.Branch)}   ·   {session.Host}   ·   {session.Model}   ·   {session.StateLabel}";
+        Compaction = session?.Compaction switch
+        {
+            { State: "compacting" } => "Compacting context…",
+            { State: "compacted" } done => $"Context automatically compacted · {done.At.ToLocalTime():t}",
+            { State: "failed" } => "Context could not be compacted.",
+            _ => ""
+        };
+        Question = OpenQuestion(session);
         Queued = session?.QueuedPrompt == null ? "" : $"Queued · {session.QueuedModel ?? session.Model}\n{session.QueuedPrompt}";
         Checks = new(session?.Review);
         Results = Checks.Output;
@@ -86,12 +101,20 @@ public sealed class ConversationViewModel
     }
 
     public CodeTurn[] History { get; }
+    public CodeClarification[] Clarifications { get; }
     public string Title { get; }
     public string Summary { get; }
     public string TurnSummary { get; }
     public string Context { get; }
+    public string Compaction { get; }
+    public CodePendingQuestion? Question { get; }
     public string Queued { get; }
     public string Results { get; }
     public ReviewChecks Checks { get; }
     public string Discussion { get; }
+
+    public static CodePendingQuestion? OpenQuestion(CodeSession? session) =>
+        session is { State: "running" or "review", Question: { } question } &&
+        !string.IsNullOrWhiteSpace(question.Id) && !string.IsNullOrWhiteSpace(question.Text)
+            ? question : null;
 }

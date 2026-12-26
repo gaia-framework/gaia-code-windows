@@ -5,7 +5,9 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="AngleSharp" Version="1.11.4" />
+    <PackageReference Include="Markdig" Version="1.6.0" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageReference Include="Gaia.Sdk" Version="[4.12.0-pilot.15]" />
+    <PackageReference Include="Gaia.Sdk" Version="[4.12.0-pilot.20]" />
   </ItemGroup>
 </Project>

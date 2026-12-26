@@ -60,6 +60,10 @@ public sealed partial class Workbench
 
     private void RefreshPinButtons()
     {
+        var hasMenu = detail != null && (navigator.Projects != null || access?.RenameSessions == true);
+        SessionActions.IsTabStop = SessionActions.IsHitTestVisible = hasMenu;
+        SessionChevron.Visibility = Show(hasMenu);
+        AutomationProperties.SetName(SessionActions, hasMenu ? $"{ThreadTitle.Text}, session options" : ThreadTitle.Text);
         Pin.Visibility = Move.Visibility = Show(navigator.Projects != null && detail != null);
         Archive.Visibility = Show(access?.Archive == true && navigator.Projects != null && detail is { InProgress: false });
         Archive.Content = detail != null && navigator.IsArchived(detail) ? "Restore" : "Archive";
@@ -142,8 +146,11 @@ public sealed partial class Workbench
     private async void PinProject(object sender, RoutedEventArgs args)
     {
         if (CurrentProject is { Id.Length: > 0 } project)
-            await UpdateProjectsAsync(async (api, version) => await api.PinProjectAsync(version, project.Id, !project.Pinned));
+            await PinProjectAsync(project);
     }
+
+    private Task PinProjectAsync(ProjectChoice project) =>
+        UpdateProjectsAsync(async (api, version) => await api.PinProjectAsync(version, project.Id!, !project.Pinned));
 
     private async void RemoveProject(object sender, RoutedEventArgs args)
     {
@@ -157,31 +164,108 @@ public sealed partial class Workbench
         });
     }
 
-    private void SessionMenu(UIElement sender, ContextRequestedEventArgs args)
+    private void ProjectMenu(UIElement sender, ContextRequestedEventArgs args)
     {
-        if (sender is not FrameworkElement { DataContext: SessionRow row } anchor ||
-            busy || navigator.Projects == null || requiresRefresh) return;
+        if (sender is not FrameworkElement { DataContext: ProjectChoice { Id.Length: > 0 } project } anchor ||
+            busy || requiresRefresh || navigator.Projects == null) return;
 
         var menu = new MenuFlyout();
-        var pin = new MenuFlyoutItem { Text = row.PinLabel };
-        var move = new MenuFlyoutItem { Text = "Move to project" };
+        AddAction(menu, project.Pinned ? "Unpin project" : "Pin project", () => PinProjectAsync(project));
+        AddAction(menu, "Rename project", () => NameProjectAsync(project));
+        ShowMenu(menu, anchor, args);
+    }
+
+    private void SessionMenu(UIElement sender, ContextRequestedEventArgs args)
+    {
+        if (sender is FrameworkElement { DataContext: SessionRow row } anchor)
+            ShowMenu(BuildSessionMenu(row.Session), anchor, args);
+    }
+
+    private void CurrentSessionMenu(UIElement sender, ContextRequestedEventArgs args)
+    {
+        if (detail != null) ShowMenu(BuildSessionMenu(detail), SessionActions, args);
+    }
+
+    private void OpenSessionActions(object sender, RoutedEventArgs args)
+    {
+        if (detail == null) return;
+        var menu = BuildSessionMenu(detail);
+        if (menu.Items.Count > 0) menu.ShowAt(SessionActions);
+    }
+
+    private MenuFlyout BuildSessionMenu(CodeSession session)
+    {
+        var menu = new MenuFlyout();
+        if (busy || requiresRefresh) return menu;
+
+        if (navigator.Projects != null)
+        {
+            var pinned = navigator.Find(session.Id)?.Pinned == true;
+            AddAction(menu, pinned ? "Unpin session" : "Pin session", () => SetSessionPinAsync(session.Id, !pinned));
+        }
+        if (access?.RenameSessions == true)
+            AddAction(menu, "Rename session", () => RenameSessionAsync(session));
+        if (navigator.Projects != null)
+            AddAction(menu, "Move to project", () => MoveSessionAsync(session.Id));
+
+        return menu;
+    }
+
+    private void AddAction(MenuFlyout menu, string title, Func<Task> action)
+    {
         var peer = connection;
-        pin.Click += async (_, _) =>
+        var item = new MenuFlyoutItem { Text = title };
+        item.Click += async (_, _) =>
         {
-            if (peer == connection && navigator.Projects != null)
-                await SetSessionPinAsync(row.Session.Id, !row.Pinned);
+            if (!closed && !busy && !requiresRefresh && peer != null && peer == connection)
+                await action();
         };
-        move.Click += async (_, _) =>
-        {
-            if (peer == connection && navigator.Projects != null)
-                await MoveSessionAsync(row.Session.Id);
-        };
-        menu.Items.Add(pin);
-        menu.Items.Add(move);
+        menu.Items.Add(item);
+    }
+
+    private static void ShowMenu(MenuFlyout menu, FrameworkElement anchor, ContextRequestedEventArgs args)
+    {
+        if (menu.Items.Count == 0) return;
+
         if (args.TryGetPosition(anchor, out var position)) menu.ShowAt(anchor, position);
         else menu.ShowAt(anchor);
         args.Handled = true;
     }
+
+    private Task RenameSessionAsync(CodeSession session) => GuardedAsync(async () =>
+    {
+        if (connection is not { } peer || access?.RenameSessions != true) return;
+        var text = new TextBox { Header = "Session name", Text = session.Title, MaxLength = 120 };
+        text.Loaded += (_, _) => text.SelectAll();
+        if (!await ConfirmAsync("Rename session", "The original instructions and history stay the same.", "Rename", text))
+            return;
+
+        var name = text.Text.Trim();
+        if (name.Length == 0 || name == session.Title || peer != connection) return;
+        var archived = navigator.IsArchived(session);
+        var updated = await peer.Sessions.RenameSessionAsync(session, name);
+        if (closed || peer != connection) return;
+
+        // Archiving is versioned. Rename advances both the session and its archive marker.
+        if (archived)
+        {
+            var projects = await peer.ProjectsAsync();
+            if (closed || peer != connection) return;
+            navigator.Load(projects);
+        }
+
+        if (detail?.Id == session.Id)
+        {
+            Accept(updated);
+            if (HasLocalWorktree && access.WorktreeStatus) await VerifyLocalAsync();
+        }
+        else
+        {
+            ViewModel.UpdateSummary(updated);
+            FilterSessions();
+        }
+        if (archived) RefreshProjects();
+    });
 
     private Task SetSessionPinAsync(string id, bool pinned) =>
         UpdateProjectsAsync(async (api, version) => await api.PinSessionAsync(version, id, pinned));

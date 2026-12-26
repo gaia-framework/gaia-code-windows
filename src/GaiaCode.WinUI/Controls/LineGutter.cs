@@ -16,12 +16,31 @@ public sealed partial class LineGutter : Canvas
 
     public void Bind(TextBox source)
     {
+        Unbind();
         editor = source;
         source.Loaded += SourceLoaded;
         source.Unloaded += DetachScroll;
-        source.TextChanged += (_, _) => Reindex();
-        SizeChanged += (_, _) => Schedule();
+        source.TextChanged += ContentChanged;
+        SizeChanged += GutterResized;
     }
+
+    public void Unbind()
+    {
+        if (editor == null) return;
+        editor.Loaded -= SourceLoaded;
+        editor.Unloaded -= DetachScroll;
+        editor.TextChanged -= ContentChanged;
+        SizeChanged -= GutterResized;
+        if (scroll != null) scroll.ViewChanged -= Scrolled;
+        scroll = null;
+        editor = null;
+        starts = [0];
+        Children.Clear();
+    }
+
+    private void ContentChanged(object sender, TextChangedEventArgs args) => Reindex();
+
+    private void GutterResized(object sender, SizeChangedEventArgs args) => Schedule();
 
     private static ScrollViewer? FindScroller(DependencyObject node)
     {

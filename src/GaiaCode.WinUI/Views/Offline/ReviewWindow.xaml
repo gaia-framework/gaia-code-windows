@@ -23,7 +23,11 @@
                 <Button Grid.Column="1" Command="{x:Bind ViewModel.CloseCommand}" Content="Close review" />
             </Grid>
             <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="8">
-                <TextBlock x:Name="Description" Text="{x:Bind ViewModel.SelectedCaption, Mode=OneWay}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"/>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock x:Name="Description" VerticalAlignment="Center" Text="{x:Bind ViewModel.SelectedCaption, Mode=OneWay}"
+                               TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"/>
+                    <ToggleButton Grid.Column="1" x:Name="WrapLines" Content="Wrap lines" Checked="ChangeWrap" Unchecked="ChangeWrap"/>
+                </Grid>
                 <Border Grid.Row="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
                     <ScrollViewer x:Name="Viewer" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto">
                         <TextBlock x:Name="ContentText" Text="{x:Bind ViewModel.SelectedText, Mode=OneWay}" FontFamily="Consolas" Padding="14" IsTextSelectionEnabled="True" AutomationProperties.Name="Review contents"/>

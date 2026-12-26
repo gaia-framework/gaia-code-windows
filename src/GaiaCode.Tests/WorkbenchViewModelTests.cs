@@ -40,6 +40,60 @@ public sealed class WorkbenchViewModelTests
     }
 
     [Fact]
+    public void KeepsAnsweredAndSkippedQuestionsWithTheirOriginalTurn()
+    {
+        var first = Session.History![0] with { Clarifications = [new("Which value?", "42")] };
+        var last = Session.History![1] with { Clarifications = [new("Any other changes?")] };
+        var model = new WorkbenchViewModel();
+        model.Accept(Session with { History = [first, last] });
+        Assert.Equal("42", Assert.Single(Assert.Single(model.Conversation.History).Clarifications!).Answer);
+        Assert.Null(Assert.Single(model.Conversation.Clarifications).Answer);
+        Assert.Null(Assert.Single(model.Sessions).History);
+        model.ClearSelection();
+        Assert.Empty(model.Conversation.Clarifications);
+    }
+
+    [Fact]
+    public void RenamingAnotherSessionPreservesTheSelectionAndQuestion()
+    {
+        var model = new WorkbenchViewModel();
+        var waiting = Session with { Question = new("one", "Use local dates?", ["Yes", "No"]) };
+        model.Accept(waiting);
+        var selected = model.Conversation;
+        model.UpdateSummary(Session with { Id = "other", Title = "Release notes" });
+
+        Assert.Same(waiting, model.Current);
+        Assert.Same(selected, model.Conversation);
+        Assert.Equal("one", selected.Question?.Id);
+        Assert.Equal("Release notes", model.Sessions.Single(s => s.Id == "other").Title);
+        Assert.StartsWith("Question", new SessionRow(waiting, false, null).SidebarLabel);
+
+        model.Accept(waiting with { Title = "Schedule", Version = 6 });
+        Assert.Equal("Latest", model.Conversation.Title);
+        Assert.Equal("Schedule", model.Current?.Title);
+        Assert.Throws<InvalidDataException>(() => model.UpdateSummary(waiting));
+    }
+
+    [Theory]
+    [InlineData("compacting", "Compacting context")]
+    [InlineData("compacted", "Context automatically compacted")]
+    [InlineData("failed", "Context could not be compacted")]
+    [InlineData("unknown", "")]
+    public void ContextActivityRequiresAnExplicitServerState(string state, string label)
+    {
+        var selected = new ConversationViewModel(Session with
+        {
+            Compaction = new(state, DateTimeOffset.UnixEpoch),
+            State = "stopping",
+            Question = new("one", "Use UTC?", [])
+        });
+        Assert.Null(selected.Question);
+        if (label.Length == 0) Assert.Empty(selected.Compaction);
+        else Assert.StartsWith(label, selected.Compaction);
+        Assert.Empty(new ConversationViewModel(Session).Compaction);
+    }
+
+    [Fact]
     public void MissingResultsOnNewRevisionDoNotRetainThePreviousFailure()
     {
         var model = new WorkbenchViewModel();

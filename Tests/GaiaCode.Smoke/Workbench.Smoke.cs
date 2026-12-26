@@ -15,6 +15,9 @@ public sealed partial class Workbench
         await CaptureDialogAsync("agent-status", () => InspectTray(this, new RoutedEventArgs()));
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 500, 735));
         await CaptureAsync("pair-light", ElementTheme.Light);
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 375, 540));
+        await CaptureAsync("pair-compact", ElementTheme.Light);
+        Ensure(Grid.GetColumnSpan((Button)LocalActions.Children[0]) == 2);
     }
 
     // A loopback integration fixture can issue a grant after startup without
@@ -58,6 +61,9 @@ public sealed partial class Workbench
         await CaptureAsync("checks-missing", ElementTheme.Light);
         Ensure(RunFromChecks.Content as string == "Run checks" && ViewOutput.Visibility == Visibility.Collapsed && Results.Text == "");
         Ensure(connection == null);
+        ResetWorkspace();
+        ViewModel.Disconnect();
+        await VerifySessionUpdatesAsync();
     }
 
     internal async Task<string> VerifyLiveAsync()
@@ -82,6 +88,32 @@ public sealed partial class Workbench
                 return proof + ", approved steps, independent checks, blocked dependent, refresh and cancellation";
             }
             Ensure(Workspace.Visibility == Visibility.Visible && sessions.Any(item => item.Id == id));
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_LIVE_APP") == "1")
+            {
+                await OpenAsync(id);
+                var loseClickReply = Environment.GetEnvironmentVariable("GAIA_SMOKE_LOST_CLICK") == "1";
+                await VerifyLiveAppAsync(loseClickReply);
+                if (loseClickReply)
+                    return proof + ", real browser click with simulated lost response, reconnect, one capture and no replay";
+                return proof + ", Markdown link, HTML preview, run app, click, type, keys, first navigation, history, " +
+                    "pane switches, scroll, refresh, stop, document close, renderer cleanup and session reentry";
+            }
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_PREVIEW") == "1")
+            {
+                await OpenAsync(id);
+                await VerifyDocumentPreviewAsync();
+                if (Environment.GetEnvironmentVariable("GAIA_SMOKE_DOCUMENTS") == "1")
+                {
+                    await VerifyManyDocumentsAsync();
+                    proof += ", twelve independent drafts, open file search, active save and restore, unsaved preview recovery";
+                }
+                if (Environment.GetEnvironmentVariable("GAIA_SMOKE_RENDERER") == "1")
+                {
+                    await VerifyDocumentRendererAsync();
+                    proof += ", heading links, HTML anchors, large Markdown rendering and renderer reuse";
+                }
+                return proof + ", static Markdown and styled HTML, relative link, compact mode, copy, editing and protected tab recovery";
+            }
             if (Environment.GetEnvironmentVariable("GAIA_SMOKE_MATRIX") is { Length: > 0 } selection)
             {
                 await OpenAsync(id);
@@ -124,6 +156,14 @@ public sealed partial class Workbench
                     AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1220, 780));
                     AppWindow.Show(false);
                     await CaptureAsync("windows-create", ElementTheme.Dark);
+                    AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 385, 330));
+                    await CaptureAsync("windows-create-compact", ElementTheme.Light);
+                    Ensure(ComposerViewport.ScrollableHeight > 0);
+                    ComposerViewport.ChangeView(null, ComposerViewport.ScrollableHeight, null, true);
+                    await CaptureAsync("windows-create-bottom", ElementTheme.Light);
+                    var sendTop = Send.TransformToVisual(ComposerViewport).TransformPoint(default).Y;
+                    Ensure(sendTop >= 0 && sendTop + Send.ActualHeight <= ComposerViewport.ActualHeight + 1);
+                    AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1220, 780));
                 }
                 proof += ", model choices";
             }
@@ -376,12 +416,13 @@ public sealed partial class Workbench
             var files = Paths.ItemsSource as string[] ?? [];
             Ensure(files.Length > 0);
             var path = files.FirstOrDefault(file => file == "docs/testing.md") ?? files[0];
+            sourceMode.Add(path);
             await ReadFileAsync(path);
             Ensure(opened?.Path == path && !dirty);
             if (Environment.GetEnvironmentVariable("GAIA_SMOKE_CAPTURE") == "1")
             {
                 SetBusy(true);
-                View.SelectedItem = View.Items[2];
+                View.SelectedItem = FilesTab;
                 Paths.SelectedItem = path;
                 SetBusy(false);
                 DisplayPanel();
@@ -441,7 +482,7 @@ public sealed partial class Workbench
 
             if (Environment.GetEnvironmentVariable("GAIA_SMOKE_COMMAND") == "1")
             {
-                View.SelectedItem = View.Items[3];
+                View.SelectedItem = TerminalTab;
                 Ensure(Terminal.Visibility == Visibility.Visible);
                 await RunCommandAsync("node --version");
                 Ensure(Output.Text.StartsWith("Exit code 0", StringComparison.Ordinal));
@@ -466,6 +507,11 @@ public sealed partial class Workbench
         finally
         {
             await DisconnectAsync();
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_LIVE_APP") == "1")
+            {
+                Ensure(connection == null && !timer.IsEnabled && !viewportTimer.IsEnabled && !shellTimer.IsEnabled);
+                RecordAppUsage("disconnected", 0);
+            }
         }
 
         Ensure(connection == null && Workspace.Visibility == Visibility.Collapsed && sessions.Length == 0);
@@ -609,7 +655,7 @@ public sealed partial class Workbench
     private async Task VerifyShellAsync()
     {
         Ensure(SupportsShell);
-        View.SelectedItem = View.Items[3];
+        View.SelectedItem = TerminalTab;
         Ensure(Terminal.Visibility == Visibility.Visible);
         await ConsoleOperationAsync("open");
         Ensure(shell != null && !uncertain);

@@ -115,6 +115,35 @@ public sealed class EditorDraftStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task ManyDraftsSurviveRestartAndIndependentRemoval()
+    {
+        var writer = Store;
+        var keys = Enumerable.Range(0, 48)
+            .Select(i => Scope.File("task", "repository", $"src/{i}/Program.cs")!)
+            .ToArray();
+
+        Assert.False(await writer.HasDraftsAsync(Scope));
+        foreach (var file in keys)
+            await writer.StoreAsync(file, file.Capture(Original, $"changes for {file.Key}", null, Now));
+
+        var reopened = Store;
+        var otherAccount = EditorScope.Create("https://server.test/api/v1", new string('b', 64))!;
+        Assert.False(await reopened.HasDraftsAsync(otherAccount));
+        Assert.True(await reopened.HasDraftsAsync(Scope, keys[0]));
+        foreach (var file in keys.Skip(1).Reverse())
+        {
+            var draft = await reopened.ReadAsync(file, Now.AddHours(1));
+            Assert.Equal($"changes for {file.Key}", draft?.Text);
+            await reopened.RemoveAsync(file);
+        }
+
+        Assert.False(await reopened.HasDraftsAsync(Scope, keys[0]));
+        Assert.True(await reopened.HasDraftsAsync(Scope));
+        await reopened.ForgetAsync(Scope);
+        Assert.False(await reopened.HasDraftsAsync(Scope));
+    }
+
+    [Fact]
     public void UnknownAccountOrRepositoryCannotEnableStorage()
     {
         Assert.Null(EditorScope.Create("https://server.test/api/v1", null));

@@ -7,6 +7,14 @@ namespace GaiaCode.Controls;
 public sealed partial class DebuggerView
 {
     private string? capture;
+    private bool previewVisible;
+
+    internal void SetPreviewVisible(bool visible)
+    {
+        if (visible == previewVisible) return;
+        previewVisible = visible;
+        RenderScreenshot(visible ? Model.Snapshot?.Screenshot : null);
+    }
 
     private async void RenderScreenshot(string? jpeg)
     {

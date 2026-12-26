@@ -18,11 +18,31 @@ The workspace panel supports a split or expanded view. In a narrow window, close
 
 The **Files** and **Terminal** tabs require a reviewable session and an interactive grant. File saves bind the session version and the original file digest. Copy unsaved edits before reloading a conflict. Closing a window leaves background agent tasks running.
 
-On managed targets advertising `shell`, choose **Terminal → Open shell**. The isolated snapshot has a five-minute lifetime and no network. The shell keeps its working directory and environment across lines. Enter sends one line. Ctrl+C interrupts when there's no selection in the input box. Use **Reconnect** after an interrupted connection. Input is never automatically repeated. **End shell** discards the copy. Use the editor for changes you intend to keep.
+### Run a web app
+
+Opening Markdown or HTML in **Files** shows a static preview without running repository scripts. Use **View source** to edit it. JavaScript applications may have little or no visible content until you choose **Run app**. Previews share one private WebView2 within the workspace. Closing the last Markdown or HTML tab releases the renderer.
+
+1. Save edits. Choose **Run app** on an HTML file or open **App** and choose or type a workspace-relative HTML entry path. This requires an interactive shell with the browser adapter.
+2. The app runs inside the shell’s isolated Chromium instance without external network access. The view uses its own browser session, with no access to your Windows browser profile. **Entry** identifies the file used to start the app and stays the same as you follow links. Use test data only.
+3. Click or scroll the page. Select a field, enter text underneath the view and choose **Send**. Use **Keys** for Enter, Tab and other navigation. Back, forward and reload work within the isolated site. Older adapters may only allow click and capture.
+4. **Fit** matches the browser's layout to the pane. Choose a zoom percentage to change the page's effective size. Older browser images retain a fixed 1280 × 720 view. **Live** updates the image every second while the pane is visible. Turn it off and use the camera button for manual updates. Expand the workspace pane for a larger viewport.
+5. **Stop** ends the browser and releases a dedicated debugger copy. If an interactive shell was already open or an older host supplied one, **Stop** leaves it running. To pick up newer saved edits in that case, end the shell in **Terminal** and run the app again.
+
+If **Preview paused** appears, the last action might have reached the app. Choose **Reconnect** and check the result before repeating it. GAIA requests the current state and a new frame for a running browser. It never automatically resends a click, keystroke, text submission or debugger step. If the page changes while input is waiting behind a capture, the input is skipped and unsent text stays in the field.
+
+On managed targets advertising `shell`, choose **Terminal → Open shell**. The host manages the lifetime of the isolated snapshot. On renewable hosts, activity keeps it open. **App** checks in while visible even with live updates off. Hidden or minimized previews stop polling and the host can reclaim an idle copy (30 minutes by default). The shell has no external network and keeps its working directory and environment across lines. Enter sends one line. Ctrl+C interrupts when there's no selection in the input box. Use **Reconnect** after an interrupted connection. Input is never automatically repeated. **End shell** discards the copy. Use the editor for changes you intend to keep.
 
 Managed targets without interactive shell support retain individually confirmed single commands in isolated containers with no network, bounded output and a 30-second limit.
 
 The native shell panel polls the latest text every second while visible. It uses line input and does not emulate a full-screen terminal. **Check Local Agent status** on the connection screen works with the Windows Local Agent Preview tray. Check the app’s process ID and path in that tray and authorize status checks for five minutes. Enter the tray process ID in the app. This grants no operations on local files. Signed distribution, automatic migration, persistent startup and updates remain separate.
+
+## Questions and session names
+
+On supported servers the sidebar marks sessions with an open question. GAIA can keep working while you reply. Pick a suggestion or type your own answer, then choose **Send reply** or press **Ctrl+Enter**. Picking a suggestion only fills the reply box. An answer can start a follow-up if the current task finishes first. **Skip** dismisses the question without starting another turn. A reply is tied to one session and question, so status changes leave your draft intact. After an interrupted submission, refresh to check whether it went through before trying again.
+
+The conversation displays the latest context compaction status reported by the server. The time shown for completed compaction uses your local clock. No context percentage is estimated.
+
+Select the session name in the conversation header or right-click a session in the sidebar to rename, pin or move it. Right-click a project to rename or pin it. Session renames change the display name and preserve conversation history.
 
 ## Arrange the workspace
 
@@ -75,7 +95,10 @@ For a pushed GitHub session, open **View GitHub checks** to read the checks for 
 
 Open **Files** to browse 250 paths at a time. Expand a folder to create its visible rows. Search accepts a case-insensitive substring of the full repository path, up to 512 characters. It searches beyond the current page. Each result shows the filename and parent path. Use the arrows to page through matches. Clearing the search returns to the first page.
 
-Browsing does not replace an open file. Save or discard edits before choosing another file. If a cursor expires when the checkout changes, the list restarts from page one. Refresh and reconnect read the exact open path even when it is outside the first page, and the existing file revision check protects unsaved work. Older servers that return all paths are filtered and paged locally.
+Browsing does not replace an open file. Open tabs stay available as you page through the repository.
+If a cursor expires when the checkout changes, the list restarts from page one. Refresh and reconnect
+read the exact open path even when it is outside the first page. Older servers that return all paths
+are filtered and paged locally.
 
 ## Solution layout
 
@@ -88,6 +111,35 @@ Open [GaiaCode.sln](src/GaiaCode.sln) in Visual Studio and select **GaiaCode.Win
 | [GaiaCode.Tests](src/GaiaCode.Tests) | xUnit tests against the same shared assembly used by WinUI. |
 | [GaiaCode.Smoke](Tests/GaiaCode.Smoke) | Opt-in native smoke checks and a synthetic calendar fixture. The app links the smoke partial classes only when `GaiaSmoke=true`. |
 | [Installer](Installer) | WiX packaging, extracted startup checks and the disposable guest lifecycle test. Build this after publishing the app. |
+
+## Repository documents
+
+In **Files**, choose a Markdown or HTML file to preview it. **View source** opens the editor.
+**Preview** includes unsaved edits. **Copy file contents** copies the source with its original
+line-ending convention. For files in the active comparison, **Show file changes** opens the
+corresponding review. Switch files using the tabs above the path. With two or more tabs, the
+**Find open files** button lists all open files and searches the full paths, with unsaved files first.
+Press Enter to open a single matching result.
+Each tab remembers whether you were looking at its preview or source.
+
+You can edit multiple files independently. There is no fixed limit on the number of tabs or drafts.
+Windows protects an edited file before you leave its tab. GAIA checks the file again when you return.
+Saving one file leaves the others untouched. A changed revision requires a manual decision.
+Resolve or discard an active merge before switching files. If the server does not support protected
+drafts, the checkout is stale or Windows cannot protect a draft, save or discard the edit first.
+Disconnecting clears drafts for every task under the same server and account.
+
+The shared document service converts Markdown with Markdig and parses static HTML with AngleSharp.
+It recognizes `.md`, `.markdown`, `.mdown`, `.mkd` and `.mdx` files. MDX previews show the Markdown
+content with JSX as plain text. Components, imports and expressions do not run.
+The viewer reuses one private WebView2 within the workspace. Switching files cancels pending
+preview work. Leaving the workspace releases the viewer. Markdown follows the app theme,
+with keyboard-scrollable tables and code blocks. Follow a heading or HTML fragment in place
+or select a relative link such as `report.html#results` to open that section in a workspace tab.
+Script execution, network resources, external navigation, forms, permissions and host access are
+disabled. HTML can include inline styles and up to four relative CSS files totaling 256 KiB from
+the same checkout. A relative file link requests a new authorized file read. Interactive applications
+need a separate approved browser session. If WebView2 is unavailable, choose **View source**.
 
 ## Check status
 
@@ -142,7 +194,7 @@ Choose **Prepare handoff here** on the destination. Instructions start blank. Yo
 
 ## Local build
 
-Set `GAIA_SMOKE_CHECKS=1` for a fully offline WinUI check of all four test statuses, failure output navigation and the transition to a new revision without results. This writes `checks-failed.png` and `checks-missing.png` beside the smoke executable.
+Set `GAIA_SMOKE_CHECKS=1` to exercise all four test statuses, failure output navigation and the transition to a new revision without results. A loopback HTTP fixture also verifies questions, a lost answer receipt, context status changes, renaming and moving sessions. It needs no external credentials or server. This writes `checks-failed.png`, `checks-missing.png` and `question-*.png` beside the smoke executable.
 
 For the managed workspace smoke test, set `GAIA_SMOKE_WORKSPACE=1` on a smoke build with no pairing variables. The app uses a short-lived loopback fixture, synthetic files and shell responses. It records `workspace-range.png`, `workspace-merge.png`, `workspace-evidence.png`, `workspace-rebase.png`, `workspace-apply.png`, `workspace-debugger.png`, `workspace-narrow.png` and `workspace-local-debugger.png` beside the executable. To verify only read operations against a disposable loopback managed QA workspace, also set `GAIA_SMOKE_API`, `GAIA_SMOKE_PAIR`, `GAIA_SMOKE_ID` and `GAIA_SMOKE_FILE` for a task with two saved revisions, approved extensions and a known conflict. This second mode uses a one-time pairing, checks the merge preview, compares revisions and disconnects.
 
@@ -156,9 +208,13 @@ $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
 dotnet run --project $app --no-build
 ```
 
-The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.15` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
+The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.20` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
 
 For the native control smoke test, run `dotnet build $app --no-restore -p:GaiaSmoke=true`. This copies the synthetic calendar snapshot to the debug output. Start `GaiaCode.exe` under `src/GaiaCode.WinUI/bin/Debug/net10.0-windows10.0.22621.0/win-x64` and inspect the freshly written `smoke.txt` there. The test instantiates the actual window without activating it, selects the diff, summary and passing test output and closes the review. Rebuild without that flag for interactive use. Smoke builds cannot be published.
+
+For the recovery test, set `GAIA_SMOKE_RECOVERY=1` for the smoke process. The loopback fixture applies a debugger step, text and a click before returning HTTP 503. The test checks that reconnect retrieves the latest state and a fresh frame without duplicating input. It also exercises stale gestures and a second outage during recovery.
+
+For a paired test on the disposable Field Notes browser fixture, set `GAIA_SMOKE_LIVE_APP=1`, `GAIA_SMOKE_LOST_CLICK=1` and `GAIA_SMOKE_CAPTURE=1`. The guest executes **Add item**. The test discards the result before it reaches the window, reconnects and checks that the same guest advanced exactly one more operation for a new capture. Compare `app-running.png`, `app-lost-reply.png` and `app-recovered.png` to confirm the count advanced from zero to one.
 
 ### Live debugger and branch fixtures
 
@@ -176,7 +232,18 @@ Use an isolated Code QA backend at `http://127.0.0.1:24794/api/v1` with that rep
 
 The separate `GAIA_SMOKE_GITSTRESS=1` case rewrites an unpublished test branch. Use a fresh managed task for `gitqa` named `Git stress` with no destination and no existing commits on its task branch. Begin with `info.md` containing `initial`, a text `asset.bin`, and `docs/source.txt` starting with `First`. The lab fixture renames the file to `docs/task.txt` in the task index and `docs/incoming.txt` upstream. It makes a competing text edit in the task and commits a binary replacement upstream. The test verifies both conflicts, keeps the upstream binary and task path, and checks that a second commit survives replay. Use only a disposable repository for this test.
 
-To verify encrypted drafts across process loss, run `./Tests/GaiaCode.Smoke/Test-DraftRestart.ps1 -Executable <path-to-smoke-GaiaCode.exe>` from the repository root. The script starts a disposable writer, terminates only that child after its save completes, then starts a reader under the same Windows account. The reader verifies the recovered text, rejects a changed base revision and removes the fixture. No pairing or live repository is required.
+To verify encrypted drafts across process loss, run `./Tests/GaiaCode.Smoke/Test-DraftRestart.ps1 -Executable <path-to-smoke-GaiaCode.exe>` from the repository root. The script starts a disposable writer, terminates only that child after all 24 drafts are protected, then starts a reader under the same Windows account. The reader verifies each draft, rejects changed base revisions and removes the fixtures. No pairing or live repository is required.
+
+Run `./Tests/GaiaCode.Smoke/New-DebugSource.ps1 -IncludePreviews` for a fresh collection of
+example files. Use it as the `example` repository named `Windows smoke fixtures` in the disposable
+Windows lab on loopback port 24794. Set `GAIA_SMOKE_PREVIEW=1` on the paired smoke build.
+Add `GAIA_SMOKE_DOCUMENTS=1` for twelve simultaneous drafts, search by path, switching between
+edited documents, previewing unsaved styling and an independent save and restore of
+`docs/testing.md`. Run this check only against the disposable fixture described in
+[the native document test](Tests/GaiaCode.Smoke/Workbench.Documents.cs).
+Add `GAIA_SMOKE_RENDERER=1` to exercise local heading links, cross-file fragments, theme changes
+and the large table in the disposable renderer fixture. The test captures the actual WebView2
+surface and records file-loading and preview preparation time separately from screen rendering.
 
 The smoke build can also pair with a disposable loopback QA server through `GAIA_SMOKE_ENDPOINT`, `GAIA_SMOKE_SESSION` and a fresh one-time `GAIA_SMOKE_PAIR`. The default live check reads the repository review and files, then disconnects. Separate flags `GAIA_SMOKE_WRITE=1`, `GAIA_SMOKE_COMMAND=1` and `GAIA_SMOKE_RERUN=1` exercise a reversible marker in `docs/testing.md`, `node --version` and a rerun. Only use write mode on an isolated test checkout. `GAIA_SMOKE_CAPTURE=1` writes PNGs of the offscreen window with review and file contents. Use sanitized QA material only. With capture enabled, `GAIA_SMOKE_GUTTERS=1` also displays a synthetic patch with new, deleted and modified files and `GAIA_SMOKE_GRANT_FORM=1` exercises both local access forms without granting access. Selecting a local review as the smoke target also reads the base and agent path. The test neither copies the path nor invokes a command.
 

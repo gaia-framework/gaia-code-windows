@@ -1,5 +1,6 @@
 <Include xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <!-- Reviewed publish allowlist. Regenerate only after reviewing changed dependencies. -->
+  <File Source="$(var.CodeDirectory)\AngleSharp.dll"/>
   <File Source="$(var.CodeDirectory)\App.xbf"/>
   <File Source="$(var.CodeDirectory)\clretwrc.dll"/>
   <File Source="$(var.CodeDirectory)\clrgc.dll"/>
@@ -23,6 +24,7 @@
   <File Source="$(var.CodeDirectory)\GaiaCode.runtimeconfig.json"/>
   <File Source="$(var.CodeDirectory)\hostfxr.dll"/>
   <File Source="$(var.CodeDirectory)\hostpolicy.dll"/>
+  <File Source="$(var.CodeDirectory)\Markdig.dll"/>
   <File Source="$(var.CodeDirectory)\marshal.dll"/>
   <File Source="$(var.CodeDirectory)\Microsoft.CSharp.dll"/>
   <File Source="$(var.CodeDirectory)\Microsoft.DiaSymReader.Native.amd64.dll"/>

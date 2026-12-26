@@ -51,11 +51,16 @@ public sealed partial class Workbench : Window
         Divider.Reset += ResetSplit;
         App.ApplyWindowBrand(this);
         Bindings.Update();
-        Workspace.RegisterPropertyChangedCallback(SplitView.IsPaneOpenProperty, (_, _) => LayoutPanes());
+        var sidebar = Workspace.RegisterPropertyChangedCallback(SplitView.IsPaneOpenProperty, (_, _) => LayoutPanes());
+        var filePane = FilePanel.RegisterPropertyChangedCallback(SplitView.IsPaneOpenProperty, (_, _) => UpdateFileBrowser());
+        var fileMode = FilePanel.RegisterPropertyChangedCallback(SplitView.DisplayModeProperty, (_, _) => UpdateFileBrowser());
         LineNumbers.Bind(Source);
+        PreviewPage.OpenRequested += FollowDocumentLink;
+        PreviewPage.ActualThemeChanged += PreviewThemeChanged;
         timer.Tick += Poll;
         shellTimer.Tick += PollConsole;
         DebugPanel.Requested += DebugRequested;
+        InitializeAppKeys();
         Scope.ItemsSource = ReviewModel.Scopes;
         Scope.SelectedIndex = 0;
         Patch.StageRequested += StageRequested;
@@ -65,9 +70,28 @@ public sealed partial class Workbench : Window
         Closed += (_, _) =>
         {
             closed = true;
-            listing?.Cancel();
             timer.Stop();
             shellTimer.Stop();
+            timer.Tick -= Poll;
+            shellTimer.Tick -= PollConsole;
+            DisposeAppControls();
+            listing?.Cancel();
+            savingDraft?.Cancel();
+            Workspace.UnregisterPropertyChangedCallback(SplitView.IsPaneOpenProperty, sidebar);
+            FilePanel.UnregisterPropertyChangedCallback(SplitView.IsPaneOpenProperty, filePane);
+            FilePanel.UnregisterPropertyChangedCallback(SplitView.DisplayModeProperty, fileMode);
+            PreviewPage.OpenRequested -= FollowDocumentLink;
+            PreviewPage.ActualThemeChanged -= PreviewThemeChanged;
+            PreviewPage.Clear();
+            LineNumbers.Unbind();
+            DebugPanel.Requested -= DebugRequested;
+            DebugPanel.SetPreviewVisible(false);
+            Divider.Adjust -= ResizeSplit;
+            Divider.Reset -= ResetSplit;
+            Patch.StageRequested -= StageRequested;
+            Patch.FoldChanged -= UpdateFold;
+            Patch.CommentRequested -= CommentOnFile;
+            AppWindow.Closing -= BeforeClose;
             connection?.Dispose();
         };
     }
@@ -89,6 +113,20 @@ public sealed partial class Workbench : Window
     }
 
     private void ToggleSidebar(object sender, RoutedEventArgs args) => Workspace.IsPaneOpen = !Workspace.IsPaneOpen;
+
+    private void FitLocalActions(object sender, SizeChangedEventArgs args)
+    {
+        var grid = (Grid)sender;
+        bool stacked = args.NewSize.Width < 400;
+        for (int i = 0; i < grid.Children.Count; i++)
+        {
+            var button = (Button)grid.Children[i];
+            Grid.SetColumn(button, stacked ? 0 : i % 2);
+            Grid.SetColumnSpan(button, stacked ? 2 : 1);
+            Grid.SetRow(button, stacked ? i : i / 2);
+            button.Margin = new Thickness(0, Grid.GetRow(button) == 0 ? 0 : 8, 0, 0);
+        }
+    }
 
     private void FitSidebar(object sender, SizeChangedEventArgs args)
     {
@@ -228,6 +266,9 @@ public sealed partial class Workbench : Window
     private async void SignOut(object sender, RoutedEventArgs args)
         => await GuardedAsync(async () =>
         {
+            if (await HasInactiveDraftsAsync() && !await ConfirmAsync("Disconnect and remove saved drafts?",
+                "Disconnecting removes drafts on this PC for every task under this account and server. Save any edits you want to keep first.",
+                "Disconnect")) return;
             if (!await MayLeaveAsync()) return;
             await DisconnectAsync();
             resume = null;
@@ -354,6 +395,8 @@ public sealed partial class Workbench : Window
     private void UpdateControls()
     {
         bool available = !busy && !requiresRefresh;
+        SessionActions.IsEnabled = available;
+        UpdateAnswerControls();
         RoutinesButton.IsEnabled = available;
         HostedChecks.IsEnabled = !busy;
         bool discoverable = available && !dirty;
@@ -371,10 +414,11 @@ public sealed partial class Workbench : Window
         Commit.IsEnabled = Push.IsEnabled = discoverable && !stale;
         UpdateSubmitButtons();
         View.IsEnabled = !busy && !dirty;
-        UpdateFileControls(interactive && discoverable);
+        UpdateFileControls(interactive && available && CanSwitchFile);
+        UpdateDocumentControls(interactive && available);
         Execute.IsEnabled = Command.IsEnabled = CanUseTerminal && discoverable;
         Source.IsReadOnly = stale || !interactive || opened == null || !available;
-        Source.PlaceholderText = opened == null ? "Select a file to view its contents." : "";
+        UpdateFileBrowser();
         Discard.Visibility = Save.Visibility = Show(opened != null);
         Save.IsEnabled = !stale && available && interactive && dirty && (mergeDraft == null ||
             access?.MergePreview == true && CanUseTerminal && !MergeResolution.HasMarkers(Source.Text));
@@ -384,6 +428,40 @@ public sealed partial class Workbench : Window
     }
 
     private void DraftChanged(object sender, TextChangedEventArgs args) => UpdateSubmitButtons();
+
+    private void DraftShortcut(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)
+    {
+        static bool Down(Windows.System.VirtualKey key) =>
+            Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key)
+                .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+        if (args.KeyStatus.WasKeyDown || !Down(Windows.System.VirtualKey.Control) ||
+            Down(Windows.System.VirtualKey.Menu) || Down(Windows.System.VirtualKey.Shift)) return;
+
+        if (ReferenceEquals(sender, Source) && args.Key == Windows.System.VirtualKey.S && Save.IsEnabled)
+        {
+            args.Handled = true;
+            SaveFile(Save, new RoutedEventArgs());
+        }
+        else if (args.Key == Windows.System.VirtualKey.Enter)
+        {
+            if (ReferenceEquals(sender, Prompt) && Send.IsEnabled && Send.Visibility == Visibility.Visible)
+            {
+                args.Handled = true;
+                Submit(Send, new RoutedEventArgs());
+            }
+            else if (ReferenceEquals(sender, AgentAnswer) && SendAnswer.IsEnabled && QuestionCard.Visibility == Visibility.Visible)
+            {
+                args.Handled = true;
+                RespondToQuestion(SendAnswer, new RoutedEventArgs());
+            }
+            else if (ReferenceEquals(sender, Comment) && SendComment.IsEnabled && CommentForm.Visibility == Visibility.Visible)
+            {
+                args.Handled = true;
+                AddComment(SendComment, new RoutedEventArgs());
+            }
+        }
+    }
 
     private void UpdateSubmitButtons()
     {
@@ -566,10 +644,12 @@ public sealed partial class Workbench : Window
 
     private void ResetWorkspace()
     {
+        ClearDocuments();
         AgentDebug.IsChecked = false;
         mergeDraft = null;
         opened = null;
         ViewModel.ClearSelection();
+        RenderAgentQuestion();
         ResetLocalStatus();
         Sessions.SelectedItem = null;
         dirty = false;
@@ -616,10 +696,13 @@ public sealed partial class Workbench : Window
         var live = detail;
         bool create = access?.CanCreate == true && access.Targets?.Length > 0;
         bool interactive = Interactive;
-        ThreadTitle.Text = live?.Repository ?? (create ? "New session" : "Choose a session");
+        ThreadTitle.Text = live?.Title ?? (create ? "New session" : "Choose a session");
         var conversation = ViewModel.Conversation;
+        CompactionStatus.Visibility = Show(conversation.Compaction.Length > 0);
+        RenderAgentQuestion();
         ToolTipService.SetToolTip(Context, live?.Branch);
         History.Visibility = Show(conversation.History.Length > 0);
+        CurrentReplies.Visibility = Show(conversation.Clarifications.Length > 0);
         TurnSummary.Visibility = Show(conversation.TurnSummary.Length > 0);
         Summary.Visibility = Show(!string.IsNullOrWhiteSpace(conversation.Summary) &&
             !(live?.State == "review" && conversation.Summary.TrimEnd('.') == conversation.Checks.Heading));
@@ -644,12 +727,20 @@ public sealed partial class Workbench : Window
         HostedChecks.Visibility = Show(access?.CanInspectCi(live) == true);
         RebaseBranch.Visibility = Show(access?.CanRebase(live) == true);
         StartPanel.Visibility = Show(create && live == null);
+        Grid.SetRow(ComposerViewport, live == null ? 1 : 2);
+        Grid.SetRowSpan(ComposerViewport, live == null ? 2 : 1);
+        ChooseSessionHint.Visibility = Show(!create && live == null);
+        ChooseSessionHint.Text = sessions.Length == 0
+            ? "No sessions are available for this connection."
+            : "Choose a session from the sidebar to review it here.";
         LayoutPanes();
         FilesTab.Visibility = Show(interactive);
         var showTerminal = CanUseTerminal || SupportsShell;
         TerminalTab.Visibility = Show(showTerminal);
+        AppTab.Visibility = Show(SupportsShell);
         TerminalTab.Text = LocalDebugger ? "Debugger" : "Terminal";
-        if ((!interactive && View.SelectedItem?.Text == "Files") || (!showTerminal && View.SelectedItem == TerminalTab))
+        if ((!interactive && View.SelectedItem == FilesTab) || (!showTerminal && View.SelectedItem == TerminalTab) ||
+            (!SupportsShell && View.SelectedItem == AppTab))
             View.SelectedItem = View.Items[0];
         if (live == null || live.Review == null || priorReview != (live.Id, live.Version) ||
             rangeOffered != OffersRange)
@@ -682,10 +773,12 @@ public sealed partial class Workbench : Window
         Checks.Visibility = Show(active == "Checks");
         Editor.Visibility = Show(active == "Files");
         Terminal.Visibility = Show(View.SelectedItem == TerminalTab);
+        LiveApp.Visibility = Show(View.SelectedItem == AppTab);
         SidePane.Visibility = Show(active == "Ask");
         UpdateTerminal();
-        Composer.Visibility = Show(access?.CanCreate == true && (detail == null ? access.Targets?.Length > 0 :
-            detail.CanContinue || detail.CanStop));
+        Composer.Visibility = Show(access?.CanCreate == true &&
+            (detail == null ? access.Targets?.Length > 0 : detail.CanContinue || detail.CanQueue || detail.CanStop));
+        ComposerViewport.Visibility = Show(Composer.Visibility == Visibility.Visible || QuestionCard.Visibility == Visibility.Visible);
     }
 
     private static Visibility Show(bool value) => value ? Visibility.Visible : Visibility.Collapsed;

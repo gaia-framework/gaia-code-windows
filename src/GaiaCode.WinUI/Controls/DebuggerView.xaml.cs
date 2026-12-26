@@ -122,7 +122,7 @@ public sealed partial class DebuggerView : UserControl
         BrowserPage.Visibility = Show(BrowserPage.Text.Length > 0);
         Browser.Visibility = Show(Model.Offers("browser") && Model.Active);
         CaptureBrowser.IsEnabled = Model.Request("capture") != null;
-        RenderScreenshot(snapshot?.Screenshot);
+        RenderScreenshot(previewVisible ? snapshot?.Screenshot : null);
         ProgramOutput.Text = snapshot?.Output is { Length: > 0 } output ? output : "No program output yet.";
         RefreshInspection();
         rendering = false;

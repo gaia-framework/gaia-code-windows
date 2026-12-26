@@ -1,11 +1,23 @@
 #Requires -Version 7.0
 # Creates an unpublished, disposable source for the WinUI debugger matrix.
+param([switch]$IncludePreviews)
+
 $ErrorActionPreference = 'Stop'
 if ($env:GIT_DIR -or $env:GIT_WORK_TREE -or $env:GIT_INDEX_FILE -or $env:GIT_OBJECT_DIRECTORY) {
     throw 'Run this fixture generator outside an active Git operation.'
 }
 
 $files = Get-Content "$PSScriptRoot/Fixtures/debug-source.json" -Raw | ConvertFrom-Json -AsHashtable
+if ($IncludePreviews) {
+    $previews = Get-Content "$PSScriptRoot/Fixtures/preview-source.json" -Raw | ConvertFrom-Json -AsHashtable
+    $steps = (1..40 | ForEach-Object { "- Check result for package $_" }) -join "`n"
+    $previews['docs/workshop.md'] = $previews['docs/workshop.md'] -replace '{{steps}}', $steps
+    $previews['docs/large.md'] += @('| **OK** | ~~old~~ | "é" |') * 8400
+    foreach ($item in $previews.GetEnumerator()) {
+        $files.Add($item.Key, $item.Value)
+    }
+}
+
 $files['extra/node/demo.mjs'] = $files['run/node/demo.js']
 $files['extra/node/demo.cjs'] = $files['run/node/demo.js']
 $files['extra/cpp/demo.cc'] = $files['run/cpp/demo.cpp']

@@ -15,6 +15,26 @@ public sealed partial class Workbench
     private bool settingPaths;
     private bool listFailed;
 
+    private void UpdateFileBrowser()
+    {
+        var label = FilePanel.IsPaneOpen ? "Hide file tree" : "Show file tree";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Browse, label);
+        ToolTipService.SetToolTip(Browse, label);
+        bool covered = FilePanel.IsPaneOpen && FilePanel.DisplayMode == SplitViewDisplayMode.Overlay;
+        Source.PlaceholderText = opened == null && !covered ? "Select a file to view its contents." : "";
+    }
+
+    private void FitEditorActions(object sender, SizeChangedEventArgs args)
+    {
+        var stacked = args.NewSize.Width < 500;
+        RunFileLabel.Visibility = Show(!stacked);
+        Grid.SetColumnSpan(FileStatus, stacked ? 4 : 1);
+        Grid.SetRow(Merge, stacked ? 1 : 0);
+        Grid.SetRow(Discard, stacked ? 1 : 0);
+        Grid.SetRow(Save, stacked ? 1 : 0);
+        FileStatus.Margin = new Thickness(0, 0, 0, stacked ? 6 : 0);
+    }
+
     private void ClearListing()
     {
         listing?.Cancel();
@@ -48,7 +68,7 @@ public sealed partial class Workbench
 
     private async void SearchPaths(object sender, TextChangedEventArgs args)
     {
-        if (!busy && !settingPaths && !dirty && !closed && detail != null)
+        if (!busy && !settingPaths && CanSwitchFile && !closed && detail != null)
             await LoadFilesAsync(debounce: true);
     }
 
@@ -69,7 +89,7 @@ public sealed partial class Workbench
         if (reveal) FilePanel.IsPaneOpen = true;
         listFailed = false;
         FilePageLabel.Text = query.Length == 0 ? "Loading files…" : "Searching…";
-        UpdateFileControls(!busy && !dirty && !requiresRefresh);
+        UpdateFileControls(!busy && CanSwitchFile && !requiresRefresh);
         bool Current() => !closed && pending == listing && connection == peer && session.Id == detail?.Id;
         try
         {
@@ -138,25 +158,25 @@ public sealed partial class Workbench
             if (listing == pending)
             {
                 listing = null;
-                if (!closed) UpdateFileControls(Interactive && !busy && !dirty && !requiresRefresh);
+                if (!closed) UpdateFileControls(Interactive && !busy && CanSwitchFile && !requiresRefresh);
             }
         }
     }
 
     private void PathInvoked(object sender, ItemClickEventArgs args)
     {
-        if (busy || dirty || listing != null || args.ClickedItem is not FileMatch match) return;
+        if (busy || !CanSwitchFile || listing != null || args.ClickedItem is not FileMatch match) return;
         if (FilePanel.DisplayMode == SplitViewDisplayMode.Overlay) FilePanel.IsPaneOpen = false;
         Paths.SelectedItem = match.Path;
     }
 
-    private async Task<bool> RestoreFileAsync(string path)
+    private async Task<bool> RestoreFileAsync(string path, string? fragment = null)
     {
         // A file from another page may still be authorized. Read it by its exact path,
         // preserving any unsaved draft if it has disappeared or its revision changed.
         try
         {
-            await ReadFileAsync(path);
+            await ReadFileAsync(path, fragment);
             if (opened?.Path == path && Paths.Items.Contains(path)) Paths.SelectedItem = path;
             if (FilePanel.DisplayMode == SplitViewDisplayMode.Overlay) FilePanel.IsPaneOpen = false;
             return opened?.Path == path;

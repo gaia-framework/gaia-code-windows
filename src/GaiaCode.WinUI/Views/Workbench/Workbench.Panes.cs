@@ -39,6 +39,13 @@ public sealed partial class Workbench
     private void LayoutPanes()
     {
         if (CanvasGrid == null || Body == null || Thread == null) return;
+        // Keep the reply and follow-up controls reachable in short windows while
+        // leaving space for the conversation. Longer questions can scroll.
+        if (ComposerViewport != null && QuestionCard != null)
+            ComposerViewport.MaxHeight = QuestionCard.Visibility == Visibility.Visible
+                ? Math.Max(160, Math.Min(CanvasGrid.ActualHeight - 200, CanvasGrid.ActualHeight * 0.68))
+                : double.PositiveInfinity;
+
         bool visible = detail != null && paneOpen && (!detail.InProgress || CanvasGrid.ActualWidth >= 950);
         bool twoColumns = visible && !expanded && CanvasGrid.ActualWidth >= 950;
         OpenSessions.Visibility = Show(!Workspace.IsPaneOpen);
@@ -52,7 +59,7 @@ public sealed partial class Workbench
         CanvasGrid.ColumnDefinitions[1].Width = new GridLength(visible ? 1 : 0, GridUnitType.Star);
         Expand.Visibility = Show(CanvasGrid.ActualWidth >= 950);
         // Keep every tab reachable when the navigation and close buttons would crowd it out.
-        bool compact = visible && Body.ActualWidth is > 0 and < 430;
+        bool compact = visible && Body.ActualWidth is > 0 and < 510;
         CompactPaneTitle.Visibility = Show(compact);
         Grid.SetRow(View, compact ? 1 : 0);
         Grid.SetColumn(View, compact ? 0 : 1);
@@ -136,7 +143,7 @@ public sealed partial class Workbench
 
     private void TreeInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)
     {
-        if (busy || dirty || listing != null || args.InvokedItem is not TreeViewNode node ||
+        if (busy || !CanSwitchFile || listing != null || args.InvokedItem is not TreeViewNode node ||
             node.Content is not FolderItem { Path: { } path }) return;
         if (FilePanel.DisplayMode == SplitViewDisplayMode.Overlay)
             FilePanel.IsPaneOpen = false;
@@ -152,7 +159,9 @@ public sealed partial class Workbench
         Scope.Visibility = Show(access?.ReviewScopes == true && live is { State: "review" });
         Scope.SelectedIndex = 0;
         ApplyReview(live?.Review, "branch");
-        ShowReview.Content = live?.Review == null ? "Open workspace" : $"Review changes   ·   {review.Totals}";
+        ReviewLabel.Text = live?.Review == null ? "Open workspace" :
+            review.Files.Length == 0 ? "Open workspace · No file changes" : $"Review changes   ·   {review.Totals}";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ShowReview, ReviewLabel.Text);
     }
 
     private bool CanStage => !stale && Interactive && access?.ReviewScopes == true &&

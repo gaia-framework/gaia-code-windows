@@ -1,5 +1,6 @@
 #if GAIA_SMOKE
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
 namespace GaiaCode.Views;
@@ -136,10 +137,18 @@ public sealed partial class Workbench
             if (tab == FilesTab)
             {
                 Ensure(Save.Visibility == Visibility.Collapsed);
+                FilePanel.IsPaneOpen = true;
+                Ensure(Source.PlaceholderText.Length == 0);
+                Ensure(Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(Browse) == "Hide file tree");
+                FilePanel.IsPaneOpen = false;
+                Ensure(Source.PlaceholderText.Length > 0);
                 await ReadFileAsync("project/Program.cs");
                 FilePanel.IsPaneOpen = false;
                 Ensure(opened != null && !dirty && !Save.IsEnabled);
                 await Capture("panel-file-open", ElementTheme.Light);
+                Ensure(Grid.GetColumnSpan(FileStatus) == 4 && Grid.GetRow(Save) == 1);
+                // Each runtime goes through the same empty-editor check in this window.
+                ResetFiles();
             }
         }
         ResetSplit();

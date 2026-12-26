@@ -10,10 +10,12 @@ public sealed record SessionRow(CodeSession Session, bool Pinned, string? Projec
     public string Title => Session.Title;
     public string Branch => Session.Branch;
     public string Label => $"{Repository} · {Session.Host}";
-    public string SidebarLabel => $"{Repository} · {(Session.State == "review" ? "Review" : Session.StateLabel)}";
+    private bool HasQuestion => ConversationViewModel.OpenQuestion(Session) != null;
+    public string SidebarLabel => HasQuestion ? $"Question · {Repository}" :
+        $"{Repository} · {(Session.State == "review" ? "Review" : Session.StateLabel)}";
     public string PinLabel => Pinned ? "Unpin session" : "Pin session";
-    public string Activity => Session.StateLabel;
-    public string ActivityIcon => Session.State switch
+    public string Activity => HasQuestion ? $"Question · {Session.StateLabel}" : Session.StateLabel;
+    public string ActivityIcon => HasQuestion ? "\uE897" : Session.State switch
     {
         "running" => "\uE768",
         "queued" => "\uE823",
@@ -33,7 +35,7 @@ public sealed record SessionRow(CodeSession Session, bool Pinned, string? Projec
     }
 
     public string Details => $"{Title}\n{Label}\n{Branch}\n{Status}";
-    public string Status => $"{Session.StateLabel}  ·  {Session.UpdatedAt.ToLocalTime():MMM d, h:mm tt}";
+    public string Status => $"{Activity}  ·  {Session.UpdatedAt.ToLocalTime():MMM d, h:mm tt}";
 }
 
 public sealed record SessionGroup(string Heading, List<SessionRow> Rows)

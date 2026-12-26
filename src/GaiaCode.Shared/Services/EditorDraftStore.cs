@@ -175,6 +175,31 @@ public sealed class EditorDraftStore(string root, IEditorDraftProtector protecto
         }
     }
 
+    // A protected draft can outlive an open tab, a task switch or the entire process.
+    // Check the account folder before explicit sign-out without opening other files.
+    public async Task<bool> HasDraftsAsync(EditorScope scope, EditorFile? excluding = null)
+    {
+        await gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            Check(scope);
+            var folder = Folder(scope);
+            if (!Directory.Exists(folder)) return false;
+
+            foreach (var path in Directory.EnumerateFiles(folder, "*.draft"))
+            {
+                var key = Path.GetFileNameWithoutExtension(path);
+                if (key.Length == 64 && key.All(char.IsAsciiHexDigit) && key != excluding?.Key)
+                    return true;
+            }
+            return false;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
     public async Task ForgetAsync(EditorScope scope)
     {
         await gate.WaitAsync().ConfigureAwait(false);

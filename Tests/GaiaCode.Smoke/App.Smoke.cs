@@ -12,7 +12,7 @@ public partial class App
             if (Guid.TryParseExact(Environment.GetEnvironmentVariable("GAIA_SMOKE_DRAFT"), "N", out var run))
             {
                 await Workbench.TestDraftProcessAsync(run, Environment.GetEnvironmentVariable("GAIA_SMOKE_WRITE") == "1");
-                File.WriteAllText(path, "PASS recovered protected edit after writer termination and rejected stale revision");
+                File.WriteAllText(path, "PASS recovered protected edits for 24 files after writer termination and rejected stale revisions");
                 return;
             }
 
@@ -46,9 +46,19 @@ public partial class App
                 try
                 {
                     await status.VerifyCheckStatesAsync();
-                    File.WriteAllText(path, "PASS offline WinUI passed, failed, incomplete, no results, output navigation and Run checks");
+                    File.WriteAllText(path, "PASS WinUI check states and loopback agent questions, compaction, rename and project move");
                 }
                 finally { status.Close(); }
+            }
+            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_RECOVERY") == "1")
+            {
+                var workspace = new Workbench();
+                try
+                {
+                    await workspace.VerifyInputRecoveryAsync().WaitAsync(TimeSpan.FromSeconds(28));
+                    File.WriteAllText(path, "PASS WinUI lost replies, fresh frames, stale click rejection, single input and debugger recovery");
+                }
+                finally { workspace.Close(); }
             }
             else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_WORKSPACE") == "1")
             {

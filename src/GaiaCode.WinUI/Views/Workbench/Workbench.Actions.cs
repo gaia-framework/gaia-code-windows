@@ -14,7 +14,8 @@ public sealed partial class Workbench
         if (resume != null)
             return await ConfirmAsync("Forget this workspace?", "Any drafts held for reconnection will be discarded.", "Forget");
         if (!dirty && string.IsNullOrWhiteSpace(Comment.Text) && string.IsNullOrWhiteSpace(Prompt.Text) &&
-            string.IsNullOrWhiteSpace(Command.Text) && string.IsNullOrWhiteSpace(Question.Text)) return true;
+            string.IsNullOrWhiteSpace(Command.Text) && string.IsNullOrWhiteSpace(Question.Text) &&
+            string.IsNullOrWhiteSpace(AgentAnswer.Text)) return true;
 
         if (!await ConfirmAsync("Discard unsaved changes?", "Any unsaved file edits or drafts will be lost.", "Discard"))
             return false;
@@ -168,12 +169,13 @@ public sealed partial class Workbench
 
     private void ResetFiles()
     {
+        ClearDocuments();
         mergeDraft = null;
         opened = null;
         ClearListing();
         Source.Text = FileStatus.Text = "";
         dirty = false;
-        Source.PlaceholderText = "Select a file to view its contents.";
+        UpdateFileBrowser();
         Source.IsReadOnly = true;
         Discard.Visibility = Save.Visibility = Visibility.Collapsed;
     }
@@ -183,6 +185,9 @@ public sealed partial class Workbench
         if (rendering || busy || detail == null) return;
         DisplayPanel();
         if (View.SelectedItem == FilesTab) UpdateControls();
+        if (View.SelectedItem == AppTab) await DiscoverAppEntriesAsync();
+        if (View.SelectedItem == TerminalTab && shell?.Dap == true)
+            DebugPanel.ShowSnapshot(shell, $"{pairedEndpoint}\n{shellSession}");
         if (View.SelectedItem?.Text == "Ask") await GuardedAsync(LoadSideAsync);
         if (View.SelectedItem?.Text == "Files" && Paths.ItemsSource == null)
             await LoadFilesAsync();
@@ -192,26 +197,41 @@ public sealed partial class Workbench
 
     private async void FileSelected(object sender, SelectionChangedEventArgs args)
     {
-        if (busy || dirty || settingPaths || listing != null || Paths.SelectedItem is not string path) return;
-        await GuardedAsync(async () =>
-        {
-            // A single path can disappear while browsing a busy checkout. Verify that
-            // the listing is still accessible instead of discarding the whole pairing.
-            if (!await RestoreFileAsync(path)) await LoadFilesAsync();
-        });
+        if (busy || !CanSwitchFile || settingPaths || listing != null || Paths.SelectedItem is not string path) return;
+        if (opened?.Path != path) await SwitchDocumentAsync(path);
     }
 
-    private async Task ReadFileAsync(string path)
+    private async Task ReadFileAsync(string path, string? fragment = null)
     {
-        if (!Interactive || connection == null || detail == null) return;
-        var file = await connection.ReadAsync(detail.Id, path);
+        if (!Interactive || connection is not { } peer || detail is not { } session) return;
+        var file = await peer.ReadAsync(session.Id, path);
+        bool Current() => !closed && session == detail && peer == connection && peer.ExpiresAt > DateTimeOffset.UtcNow;
+        if (!Current()) return;
+        if (dirty && opened != null && opened.Path != path)
+        {
+            if (!CanSwitchFile || CurrentDraft is not { } key) return;
+            savingDraft?.Cancel();
+            if (!await PersistDraftAsync(key, debounce: false) || !Current()) return;
+            protectedTabs.Add(opened.Path);
+            editedDraft = null;
+        }
+        PreviewPage.Reset();
         mergeDraft = null;
         opened = file;
+        SelectDocument(file.Path);
         Paths.PlaceholderText = file.Path;
         ToolTipService.SetToolTip(Paths, file.Path);
         Source.Text = file.Content;
         MeasureEdit();
+        bool returningToDraft = protectedTabs.Contains(file.Path);
         await OfferDraftAsync(file);
+        if (Current() && opened == file)
+        {
+            if (fragment != null) sourceMode.Remove(file.Path);
+            await SetDocumentModeAsync((!dirty || returningToDraft) && !sourceMode.Contains(file.Path), fragment);
+        }
+        else if (opened == null)
+            await SetDocumentModeAsync(false);
     }
 
     private void Edited(object sender, TextChangedEventArgs args)
@@ -226,6 +246,13 @@ public sealed partial class Workbench
     private void MeasureEdit()
     {
         dirty = opened != null && Source.Text.ReplaceLineEndings("\n") != opened.Content.ReplaceLineEndings("\n");
+        UpdateEditorStatus();
+        UpdateControls();
+        TrackDraft();
+    }
+
+    private void UpdateEditorStatus()
+    {
         FileStatus.Text = (dirty, mergeDraft) switch
         {
             (false, null) => "Up to date",
@@ -233,8 +260,6 @@ public sealed partial class Workbench
             (true, null) => "Unsaved changes",
             _ => MergeResolution.HasMarkers(Source.Text) ? "Resolve conflict markers to save" : "Unsaved merge"
         };
-        UpdateControls();
-        TrackDraft();
     }
 
     private async void Revert(object sender, RoutedEventArgs args)
@@ -247,6 +272,7 @@ public sealed partial class Workbench
             mergeDraft = null;
             Source.Text = opened.Content;
             MeasureEdit();
+            if (PreviewPage.Visibility == Visibility.Visible) await SetDocumentModeAsync(true);
         });
 
     private async void SaveFile(object sender, RoutedEventArgs args)

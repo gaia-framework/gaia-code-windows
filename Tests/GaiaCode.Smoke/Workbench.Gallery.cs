@@ -12,27 +12,38 @@ namespace GaiaCode.Views;
 public sealed partial class Workbench
 {
     // Two separate QA processes use the same Windows user and a disposable folder.
-    // The writer is stopped by Test-DraftRestart.ps1 after the atomic save.
+    // The writer is stopped by Test-DraftRestart.ps1 after the final atomic save.
     internal static async Task TestDraftProcessAsync(Guid run, bool write)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"GAIA-Editor-{run:N}");
         var store = new EditorDraftStore(directory, new UserProtection());
-        var original = new CodeFile("Example.cs", "original", "revision");
-        var key = EditorScope.Create("https://example.test/api/v1", new string('b', 64))!
-            .File("disposable", "qa", original.Path)!;
+        var scope = EditorScope.Create("https://example.test/api/v1", new string('b', 64))!;
+        var files = Enumerable.Range(1, 24)
+            .Select(i => new CodeFile($"docs/{i}/README.md", $"# Example {i}", $"revision-{i}"))
+            .ToArray();
         if (write)
         {
-            await store.StoreAsync(key, key.Capture(original, "unsaved test edit", null, DateTimeOffset.UtcNow));
+            foreach (var original in files)
+            {
+                var key = scope.File("disposable", "qa", original.Path)!;
+                var edit = key.Capture(original, $"unsaved {original.Path}", null, DateTimeOffset.UtcNow);
+                await store.StoreAsync(key, edit);
+            }
             File.WriteAllText(Path.Combine(directory, "ready"), "stored");
             await Task.Delay(TimeSpan.FromSeconds(45));
             throw new TimeoutException("The test did not stop the draft writer.");
         }
 
-        var draft = await store.ReadAsync(key, DateTimeOffset.UtcNow);
-        Ensure(draft != null && draft.Text == "unsaved test edit" && draft.Matches(original));
-        Ensure(!draft!.Matches(original with { Revision = "different" }));
-        await store.ForgetAsync(key.Scope);
-        Ensure(await store.ReadAsync(key, DateTimeOffset.UtcNow) == null);
+        foreach (var original in files.Reverse())
+        {
+            var key = scope.File("disposable", "qa", original.Path)!;
+            var draft = await store.ReadAsync(key, DateTimeOffset.UtcNow);
+            Ensure(draft != null && draft.Text == $"unsaved {original.Path}" && draft.Matches(original));
+            Ensure(!draft!.Matches(original with { Revision = "different" }));
+            await store.RemoveAsync(key);
+            Ensure(await store.ReadAsync(key, DateTimeOffset.UtcNow) == null);
+        }
+        Ensure(!await store.HasDraftsAsync(scope));
     }
 
     private async Task VerifyLayoutAsync()

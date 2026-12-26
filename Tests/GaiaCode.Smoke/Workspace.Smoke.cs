@@ -74,9 +74,24 @@ public sealed partial class Workbench
                     } while (chunked);
                     using var payload = JsonDocument.Parse(content.Length > 0 ? content.ToString() : "{}");
                     var reply = Respond(route, payload.RootElement);
+                    var status = "200 OK";
+                    if (WithQuestions && route.EndsWith("/answer", StringComparison.Ordinal) && LoseAnswerReceipt)
+                    {
+                        LoseAnswerReceipt = false;
+                        status = "503 Service Unavailable";
+                        reply = new { message = "The answer was saved but the receipt was lost." };
+                    }
+                    if (route.EndsWith("/shell", StringComparison.Ordinal) && RejectAfter != null &&
+                        payload.RootElement.TryGetProperty("action", out var action) && action.GetString() == RejectAfter)
+                    {
+                        // The debugger advanced its sequence, then the acknowledgement failed.
+                        RejectAfter = null;
+                        status = "503 Service Unavailable";
+                        reply = new { message = "No response from the guest." };
+                    }
                     byte[] body = JsonSerializer.SerializeToUtf8Bytes(reply, JsonSerializerOptions.Web);
                     await stream.WriteAsync(Encoding.ASCII.GetBytes(
-                        $"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\n\r\n"), token);
+                        $"HTTP/1.1 {status}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\n\r\n"), token);
                     await stream.WriteAsync(body, token);
                 }
             }
@@ -92,15 +107,21 @@ public sealed partial class Workbench
                 case "capabilities":
                     return new CodeCapabilities(true, 1, true, true,
                     [new("managed", "Calendar", "main", "Managed", Shell: true, Interactive: true) { AgentDebug = true }],
-                    Interactive: true, ReviewScopes: true)
+                    Interactive: true, ReviewScopes: true, Projects: WithQuestions)
                     {
+                        Questions = WithQuestions,
+                        RenameSessions = WithQuestions,
+                        Archive = WithQuestions,
                         Ranges = true,
                         MergePreview = true,
                         Rebase = true,
                         Extensions = [extension]
                     };
-                case "sessions": return new CodeSessionList([task]);
-                case "demo": return task;
+                case "sessions": return new CodeSessionList([CurrentSession]);
+                case "demo": return CurrentSession;
+                case "projects" when WithQuestions: return ProjectsReply(payload);
+                case "rename" when WithQuestions: return RenameReply(payload);
+                case "answer" when WithQuestions: return AnswerReply(payload);
                 case "tree": return new CodeTree(["src/main.js"]);
                 case "diff": return task.Review!;
                 case "file" when route.Contains("&merge=target"):
@@ -153,17 +174,23 @@ public sealed partial class Workbench
         finally { await DisconnectAsync(); }
     }
 
-    private async Task VerifyJpegAsync(CodeCommandResult sample)
+    private static async Task<byte[]> SampleJpegAsync(byte red)
     {
         using var buffer = new InMemoryRandomAccessStream();
         var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, buffer);
-        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, 1, 1, 96, 96, new byte[] { 32, 110, 172, 255 });
+        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, 1, 1, 96, 96, new byte[] { 32, 110, red, 255 });
         await encoder.FlushAsync();
         buffer.Seek(0);
         using var reader = new DataReader(buffer.GetInputStreamAt(0));
         await reader.LoadAsync((uint)buffer.Size);
         var bytes = new byte[buffer.Size];
         reader.ReadBytes(bytes);
+        return bytes;
+    }
+
+    private async Task VerifyJpegAsync(CodeCommandResult sample)
+    {
+        var bytes = await SampleJpegAsync(172);
         string Evidence(string jpeg) => JsonSerializer.Serialize(new
         {
             title = "Fixture",

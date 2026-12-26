@@ -115,6 +115,7 @@ public sealed partial class Workbench
 
     private void UseMergeDraft(CodeMergePreview preview, string choice)
     {
+        _ = SetDocumentModeAsync(false);
         mergeDraft = preview;
         Source.Text = choice;
         MeasureEdit();

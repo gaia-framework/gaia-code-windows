@@ -77,7 +77,8 @@ public sealed partial class Workbench
 
             var record = file.Capture(opened, EditedText(), mergeDraft?.MergeRevision, DateTimeOffset.UtcNow);
             await drafts.StoreAsync(file, record, pending.Token);
-            if (!closed && !pending.IsCancellationRequested && CurrentDraft == file && mergeDraft == null)
+            if (!closed && !pending.IsCancellationRequested && CurrentDraft == file && mergeDraft == null &&
+                PreviewPage.Visibility != Visibility.Visible)
                 FileStatus.Text = "Unsaved changes · Encrypted draft on this PC";
 
             return !pending.IsCancellationRequested;
@@ -132,6 +133,18 @@ public sealed partial class Workbench
         }
     }
 
+    private async Task<bool> HasInactiveDraftsAsync()
+    {
+        if (protectedTabs.Count != 0) return true;
+        if (AccountScope is not { } scope) return false;
+        try { return await drafts.HasDraftsAsync(scope, dirty ? CurrentDraft : null); }
+        catch (Exception error) when (StorageFailure(error))
+        {
+            // Ask before clearing a folder we couldn't inspect.
+            return true;
+        }
+    }
+
     private async Task<bool> MayCloseWithDraftAsync()
     {
         if (resume != null)
@@ -183,14 +196,30 @@ public sealed partial class Workbench
         }
         catch (Exception error) when (StorageFailure(error))
         {
-            Warn("A local draft could not be opened. The file shown is the current workspace version.");
+            // Never let new edits silently replace a protected draft we failed to load.
+            if (Authorized())
+            {
+                DeferDraft();
+                Warn("A local draft could not be opened. Reopen the file to retry.");
+            }
             return;
         }
 
-        if (!Authorized() || draft == null)
+        if (!Authorized()) return;
+        if (draft == null)
+        {
+            if (protectedTabs.Remove(current.Path))
+                Warn("The stored draft is unavailable or expired. Showing the current workspace file.");
             return;
+        }
 
         bool matches = draft.Matches(current);
+        if (protectedTabs.Remove(current.Path) && matches && draft.MergeRevision == null)
+        {
+            Source.Text = draft.Text;
+            MeasureEdit();
+            return;
+        }
         var decision = await new ContentDialog
         {
             XamlRoot = Frame.XamlRoot,
@@ -269,6 +298,7 @@ public sealed partial class Workbench
         editedDraft = null;
         opened = null;
         Source.Text = "";
+        FileTabs.SelectedItem = null;
         Paths.SelectedItem = null;
         FileStatus.Text = "Draft kept · Reopen the file to review it.";
     }

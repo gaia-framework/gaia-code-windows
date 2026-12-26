@@ -17,6 +17,8 @@ public sealed partial class Workbench
         public bool Applied { get; private set; }
 
         public bool DebugOnly { get; set; }
+        public string? BrowserJpeg { get; set; }
+        public string? RejectAfter { get; set; }
 
         private object ShellReply(JsonElement payload)
         {
@@ -28,6 +30,22 @@ public sealed partial class Workbench
             }
 
             Ensure(operation is "open" or "read" or "debug");
+            if (BrowserJpeg != null)
+            {
+                if (operation == "debug")
+                {
+                    Ensure(payload.GetProperty("sequence").GetInt64() == DebugActions.Count);
+                    DebugActions.Add(payload.GetProperty("action").GetString()!);
+                    snapshot = new("running", "browser", "index.html", "", [], [], []) { Screenshot = BrowserJpeg };
+                }
+                return new CodeShell("browser", "e85d7204e1a3", DebugActions.Count, "")
+                {
+                    Adapters = [new("browser", "Chromium", [".html"], ["browser", "browserInput"], ["run"])],
+                    Dap = true,
+                    DebugOnly = true,
+                    Debug = snapshot
+                };
+            }
             if (operation == "debug")
             {
                 Ensure(payload.GetProperty("id").GetString() == "lease");
