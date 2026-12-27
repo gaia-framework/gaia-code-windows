@@ -7,6 +7,12 @@
             <ResourceDictionary.MergedDictionaries>
                 <controls:XamlControlsResources/>
             </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="QueueAction" TargetType="Button">
+                <Setter Property="MinWidth" Value="34"/>
+                <Setter Property="Height" Value="34"/>
+                <Setter Property="CornerRadius" Value="17"/>
+                <Setter Property="Padding" Value="9,4"/>
+            </Style>
             <Style x:Key="SendAction" TargetType="Button">
                 <Setter Property="Width" Value="34"/>
                 <Setter Property="Height" Value="34"/>

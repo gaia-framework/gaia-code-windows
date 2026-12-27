@@ -11,6 +11,11 @@ public sealed partial class Workbench
 {
     private readonly HashSet<Button> steeringActions = [];
     private SteeringRequest? pendingSteer;
+    private CancellationTokenSource? steeringPost;
+    private Task? steeringSubmission;
+    private const string SteeringUnconfirmed = "Delivery is unconfirmed. Refresh before retrying. Your draft is unchanged.";
+    private const string SteeringChanged = "The task changed before delivery was confirmed. Review your draft before sending it again.";
+    private bool awaitingSteerReceipt;
 
     private bool CanSteer => access?.CanSteer(detail) == true;
 
@@ -27,7 +32,7 @@ public sealed partial class Workbench
         }
 
         var request = SteeringRequest.Prepare(session, Prompt.Text, pendingSteer);
-        await GuardedAsync(async () =>
+        steeringSubmission = GuardedAsync(async () =>
         {
             if (connection != peer || detail?.Id != request.Session || detail.Attempt != request.Attempt || !CanSteer)
                 return;
@@ -36,7 +41,10 @@ public sealed partial class Workbench
             CodeSession updated;
             try
             {
-                updated = await peer.Sessions.SteerAsync(capabilities, session, request.Key, request.Prompt);
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+                steeringPost = limit;
+                Stop.IsEnabled = session.CanStop && pendingStop == null;
+                updated = await peer.Sessions.SteerAsync(capabilities, session, request.Key, request.Prompt, limit.Token);
             }
             catch (Exception error) when (error is GaiaApiException { StatusCode: HttpStatusCode.Conflict }
                 or HttpRequestException { StatusCode: HttpStatusCode.Conflict })
@@ -45,6 +53,16 @@ public sealed partial class Workbench
                 requiresRefresh = true;
                 return;
             }
+            catch (Exception error) when (CanCheckMutation(error))
+            {
+                if (!closed && connection == peer && pendingSteer == request)
+                    AwaitSteeringReceipt();
+                return;
+            }
+            finally
+            {
+                steeringPost = null;
+            }
 
             if (closed || connection != peer || detail?.Id != session.Id)
                 return;
@@ -52,15 +70,24 @@ public sealed partial class Workbench
             if (updated.Version >= detail.Version)
                 Accept(updated);
 
-            if (pendingSteer == request || !request.Confirmed(detail))
+            if (!request.Confirmed(detail))
             {
-                requiresRefresh = true;
-                Warn("Delivery is unconfirmed. Refresh before retrying. Your draft is unchanged.");
+                if (pendingSteer == request) AwaitSteeringReceipt();
+                else Warn(SteeringChanged);
                 return;
             }
 
             ReturnToLatest();
         }, submitting: true);
+        await steeringSubmission;
+        steeringSubmission = null;
+    }
+
+    // Block only the composer. Stop and status reads must still work if the POST was lost.
+    private void AwaitSteeringReceipt()
+    {
+        awaitingSteerReceipt = true;
+        Warn(SteeringUnconfirmed);
     }
 
     private void ReconcileSteer(CodeSession snapshot)
@@ -68,17 +95,18 @@ public sealed partial class Workbench
         if (pendingSteer is not { } request)
             return;
 
-        if (request.Confirmed(snapshot))
-        {
-            if (Prompt.Text.Trim() == request.Prompt)
-                Prompt.Text = "";
+        var confirmed = request.Confirmed(snapshot);
+        if (!confirmed && request.Session == snapshot.Id && request.Attempt == snapshot.Attempt)
+            return;
 
-            pendingSteer = null;
-        }
-        else if (request.Session != snapshot.Id || request.Attempt != snapshot.Attempt)
-        {
-            pendingSteer = null;
-        }
+        pendingSteer = null;
+        if (confirmed && Prompt.Text.Trim() == request.Prompt)
+            Prompt.Text = "";
+        if (!awaitingSteerReceipt) return;
+        awaitingSteerReceipt = false;
+        if (Feedback.Message != SteeringUnconfirmed) return;
+        if (confirmed) Feedback.IsOpen = false;
+        else Warn(SteeringChanged);
     }
 
     private void ConnectSteeringAction(object sender, RoutedEventArgs args)

@@ -37,6 +37,19 @@ public sealed class SteeringTests
     }
 
     [Fact]
+    public void AStatusReadNeedsTheMatchingReceiptEvenIfAnotherRequestHasIdenticalText()
+    {
+        var request = SteeringRequest.Prepare(Active, "Keep labels.", null);
+        var other = new CodeSteeringNote(Guid.NewGuid().ToString(), request.Prompt, "applied", DateTimeOffset.UtcNow);
+        var progress = Active with { Version = 2, Steering = [other] };
+        Assert.False(request.Confirmed(progress));
+        Assert.Same(request, SteeringRequest.Prepare(progress, request.Prompt, request));
+        var own = other with { Id = request.Key.ToString(), Status = "pending" };
+        Assert.True(request.Confirmed(progress with { Steering = [other, own] }));
+        Assert.False(request.Confirmed(progress with { Steering = [other, own with { Prompt = "Other" }] }));
+    }
+
+    [Fact]
     public void GuidanceFollowsItsTurnAndDoesNotPopulateTheSidebarOrQueue()
     {
         var model = new WorkbenchViewModel();

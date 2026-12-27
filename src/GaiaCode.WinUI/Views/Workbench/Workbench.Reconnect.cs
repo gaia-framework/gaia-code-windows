@@ -227,7 +227,8 @@ public sealed partial class Workbench
                 if (!Relevant() || dirty) return;
                 Recovered();
                 if (next.Version > current.Version ||
-                    next.Version == current.Version && (pendingStop != null || current.State != next.State ||
+                    next.Version == current.Version && (pendingStop != null || pendingSteer?.Confirmed(next) == true ||
+                        current.State != next.State ||
                         current.Attempt != next.Attempt || current.Steerable != next.Steerable ||
                         !(current.Steering ?? []).SequenceEqual(next.Steering ?? []) ||
                         !SameApproval(current.Approval, next.Approval) ||

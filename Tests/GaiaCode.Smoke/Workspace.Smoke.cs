@@ -141,6 +141,12 @@ public sealed partial class Workbench
                         status = "503 Service Unavailable";
                         reply = new { message = "The answer was saved but the receipt was lost." };
                     }
+                    if (WithSteering && route.EndsWith("/steer", StringComparison.Ordinal) && HoldSteeringReceipt is { } held)
+                    {
+                        HoldSteeringReceipt = null;
+                        await held.Task.WaitAsync(token);
+                        continue;
+                    }
                     if (WithSteering && route.EndsWith("/steer", StringComparison.Ordinal) && LoseSteeringReceipt)
                     {
                         LoseSteeringReceipt = false;

@@ -17,6 +17,19 @@ public sealed partial class Workbench
             connection is not { } peer || detail is not { CanStop: true } session)
             return;
 
+        // Cancel only the wait for guidance. Its POST may already have succeeded.
+        // Never transfer a Stop click to the next queued turn.
+        if (steeringPost != null && steeringSubmission is { } submission)
+        {
+            Stop.IsEnabled = false;
+            steeringPost.Cancel();
+            await submission;
+            if (closed || connection != peer || pendingStop != null || detail is not { CanStop: true } current ||
+                current.Id != session.Id || current.Attempt != session.Attempt)
+                return;
+            session = current;
+        }
+
         await GuardedAsync(() => RequestStopAsync(peer, session), submitting: true);
     }
 
@@ -43,7 +56,7 @@ public sealed partial class Workbench
                 return;
             }
         }
-        catch (Exception error) when (CanCheckStop(error))
+        catch (Exception error) when (CanCheckMutation(error))
         {
             // A lost response may have followed a successful write. Only read back from here.
         }
@@ -62,7 +75,7 @@ public sealed partial class Workbench
             if (Current() && current.Version >= session.Version)
                 Accept(current);
         }
-        catch (Exception error) when (CanCheckStop(error))
+        catch (Exception error) when (CanCheckMutation(error))
         {
             // Normal status polling continues after an outage. Keep decisions disabled until then.
             if (Current()) Warn(Offline);
@@ -74,7 +87,7 @@ public sealed partial class Workbench
         }
     }
 
-    private static bool CanCheckStop(Exception error) => error switch
+    private static bool CanCheckMutation(Exception error) => error switch
     {
         GaiaApiException api => RetryableStatus(api.StatusCode),
         HttpRequestException http => http.StatusCode == null || RetryableStatus(http.StatusCode.Value),

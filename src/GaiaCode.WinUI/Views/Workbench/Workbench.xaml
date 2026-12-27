@@ -862,21 +862,22 @@
                                         <Button Grid.Column="3" Grid.Row="2" VerticalAlignment="Bottom" x:Name="Steer" Margin="4,0,0,0"
                                                 Visibility="Collapsed" IsEnabled="False" Click="SubmitSteer" Height="34"
                                                 CornerRadius="17" Padding="9,4" AutomationProperties.Name="Steer this task"
-                                                ToolTipService.ToolTip="Add guidance at the next model request (Ctrl+Shift+Enter)">
+                                                ToolTipService.ToolTip="Guide the current task at its next step (Ctrl+Shift+Enter)">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <Path Width="14" Height="14" Data="M1,13 V8 Q1,4 5,4 H13 M9,0 L13,4 L9,8"
+                                                <Path x:Name="SteerIcon" Width="14" Height="14" VerticalAlignment="Center" Data="M1,13 V8 Q1,4 5,4 H13 M9,0 L13,4 L9,8"
                                                       Stroke="{Binding Foreground,ElementName=Steer}" StrokeThickness="1.6"
                                                       StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                                                <TextBlock x:Name="SteerLabel" Text="Steer"/>
+                                                <TextBlock x:Name="SteerLabel" Text="Steer" FontWeight="SemiBold"/>
                                             </StackPanel>
                                         </Button>
                                         <Button Grid.Column="4" Grid.Row="2" VerticalAlignment="Bottom" x:Name="Send" IsEnabled="False" Margin="4,0,0,0"
                                                 Style="{StaticResource SendAction}" Click="Submit" AutomationProperties.Name="Send">
-                                            <Grid Width="16" Height="16">
-                                                <Path x:Name="SendArrow" Data="M1,8 L8,1 L15,8 M8,1 V15" StrokeThickness="2" StrokeLineJoin="Round"
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Path x:Name="SendArrow" Width="16" Height="16" Data="M1,8 L8,1 L15,8 M8,1 V15" StrokeThickness="2" StrokeLineJoin="Round"
                                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stroke="{Binding Foreground,ElementName=Send}"/>
                                                 <FontIcon x:Name="QueueIcon" Visibility="Collapsed" Glyph="&#xE823;" FontSize="16"/>
-                                            </Grid>
+                                                <TextBlock x:Name="QueueLabel" Visibility="Collapsed" Text="Queue"/>
+                                            </StackPanel>
                                         </Button>
                                     </Grid>
                                     <Button Grid.Column="1" VerticalAlignment="Bottom" x:Name="Stop" Margin="4,0,0,0" Padding="6" CornerRadius="17" Width="34" Height="34"

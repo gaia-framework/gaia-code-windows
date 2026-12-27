@@ -468,8 +468,9 @@ public sealed partial class Workbench : Window
         bool interactive = Interactive;
         Stop.IsEnabled = discoverable && detail?.CanStop == true;
         Permissions.IsEnabled = Rerun.IsEnabled = Target.IsEnabled =
-            Generation.IsEnabled = Prompt.IsEnabled = Comment.IsEnabled =
+            Generation.IsEnabled = Comment.IsEnabled =
             Commit.IsEnabled = Push.IsEnabled = ShowReview.IsEnabled = discoverable;
+        Prompt.IsEnabled = discoverable && !awaitingSteerReceipt;
         RefreshFollowUpActions();
         Recover.IsEnabled = InspectRetained.IsEnabled = Archive.IsEnabled = Worktree.IsEnabled = CheckWorkspace.IsEnabled = discoverable;
         Commit.IsEnabled = Push.IsEnabled = discoverable && !stale;
@@ -547,10 +548,11 @@ public sealed partial class Workbench : Window
     {
         if (Send == null || SendComment == null || Prompt == null || Comment == null) return;
         var enabled = !busy && !requiresRefresh && !dirty && pendingStop == null;
-        Steer.IsEnabled = enabled && CanSteer && !string.IsNullOrWhiteSpace(Prompt.Text);
+        var hasPrompt = enabled && !awaitingSteerReceipt && !string.IsNullOrWhiteSpace(Prompt.Text);
+        Steer.IsEnabled = hasPrompt && CanSteer;
         if (detail?.CanQueue == true)
             Send.Visibility = Show(!string.IsNullOrWhiteSpace(Prompt.Text));
-        Send.IsEnabled = enabled && !string.IsNullOrWhiteSpace(Prompt.Text) &&
+        Send.IsEnabled = hasPrompt &&
             (detail == null ? Target.SelectedItem is CodeTarget : detail.CanContinue || detail.CanQueue);
         SendComment.IsEnabled = enabled && !string.IsNullOrWhiteSpace(Comment.Text);
     }
@@ -618,7 +620,7 @@ public sealed partial class Workbench : Window
             ResetWorkspace();
             Warn("That session is no longer available.");
         }
-        requiresRefresh = false;
+        requiresRefresh = awaitingSteerReceipt = false;
         FilterSessions();
         Render();
     }
@@ -717,6 +719,7 @@ public sealed partial class Workbench : Window
         turns.Clear();
         ViewModel.ClearSelection();
         pendingSteer = null;
+        awaitingSteerReceipt = false;
         ClearStop();
         ResetLocalStatus();
         Sessions.SelectedItem = null;
@@ -784,9 +787,16 @@ public sealed partial class Workbench : Window
     private string? ActiveModel => Generation.Active;
 
     private void FitOptions(object sender, SizeChangedEventArgs args)
+        => FitComposerActions(args.NewSize.Width);
+
+    private void FitComposerActions(double width)
     {
-        PermissionText.Visibility = Show(args.NewSize.Width >= (CanSteer ? 590 : 510));
-        SteerLabel.Visibility = Show(args.NewSize.Width >= 390);
+        var queue = detail?.CanQueue == true;
+        var showIcons = width >= 440 || !CanSteer;
+        PermissionText.Visibility = Show(width >= (CanSteer ? 630 : 510));
+        SteerIcon.Visibility = Show(showIcons);
+        QueueIcon.Visibility = Show(queue && showIcons);
+        QueueLabel.Visibility = Show(queue);
     }
 
     private (string, long)? priorReview;
@@ -873,13 +883,15 @@ public sealed partial class Workbench : Window
             Push.Visibility == Visibility.Visible);
         Send.Visibility = Show(live == null ? create : live.CanContinue || live.CanQueue);
         Steer.Visibility = Show(CanSteer);
-        PermissionText.Visibility = Show(ComposerFields.ActualWidth >= (CanSteer ? 590 : 510));
+        FitComposerActions(ComposerFields.ActualWidth);
         var sendAction = live == null ? "Start task" : live.CanQueue ? "Queue follow-up" : "Send follow-up";
         SendArrow.Visibility = Show(live?.CanQueue != true);
-        QueueIcon.Visibility = Show(live?.CanQueue == true);
+        Send.Style = (Style)Application.Current.Resources[live?.CanQueue == true ? "QueueAction" : "SendAction"];
         AutomationProperties.SetName(Send, sendAction);
         AutomationProperties.SetName(Prompt, live == null ? "Task" : CanSteer ? "Task guidance or follow-up" : "Follow-up");
-        ToolTipService.SetToolTip(Send, $"{sendAction} (Ctrl+Enter)");
+        ToolTipService.SetToolTip(Send, live?.CanQueue == true
+            ? "Run a separate follow-up after this task (Ctrl+Enter)"
+            : $"{sendAction} (Ctrl+Enter)");
         UpdateStopNotice();
         Stop.Visibility = Show(access?.CanCreate == true && live?.CanStop == true);
         Prompt.Visibility = CanSteer ? Visibility.Visible : Send.Visibility;

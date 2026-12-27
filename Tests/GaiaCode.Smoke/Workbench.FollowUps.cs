@@ -16,6 +16,8 @@ public sealed partial class Workbench
 
         public bool LoseSteeringReceipt { get; set; }
 
+        public TaskCompletionSource? HoldSteeringReceipt { get; set; }
+
         public int SteeringCount { get; private set; }
 
         private CodeSession SteeringReply(JsonElement body)
@@ -125,11 +127,13 @@ public sealed partial class Workbench
         Accept(current);
         Prompt.Text = "Focus on tablet widths.";
         await Task.Delay(100);
-        Ensure(Steer.IsEnabled && Send.IsEnabled && QueueIcon.Visibility == Visibility.Visible);
+        Ensure(Steer.IsEnabled && Send.IsEnabled && QueueLabel.Visibility == Visibility.Visible);
         await CaptureAsync("steering-options", ElementTheme.Light);
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 380, 710));
         await Task.Delay(260);
         Ensure(Steer.Visibility == Visibility.Visible && Send.Visibility == Visibility.Visible);
+        Ensure(SteerLabel.ActualWidth > 0 && QueueLabel.ActualWidth > 0);
+        Ensure(!SteerLabel.IsTextTrimmed && !QueueLabel.IsTextTrimmed);
         Ensure(Steer.ActualWidth >= 32 && Send.ActualWidth >= 32 && Stop.ActualWidth >= 32);
         await CaptureAsync("steering-compact", ElementTheme.Dark);
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 850, 920));
@@ -159,10 +163,41 @@ public sealed partial class Workbench
 
         Ensure(!busy);
         Ensure(fixture.SteeringCount == 2);
-        Ensure(requiresRefresh);
-        Ensure(Prompt.Text == second);
+        Ensure(awaitingSteerReceipt && !requiresRefresh && Stop.IsEnabled && Refresh.IsEnabled);
+        Ensure(Prompt.Text == second && !Prompt.IsEnabled && !Steer.IsEnabled && !Send.IsEnabled);
+        Ensure(Feedback.IsOpen && Feedback.Message == SteeringUnconfirmed);
+        await ReadStatusAsync(connection!, detail!);
+        Ensure(!awaitingSteerReceipt && pendingSteer == null && !Feedback.IsOpen);
+        Ensure(Prompt.IsEnabled && Prompt.Text == "" && fixture.SteeringCount == 2);
+
+        // Never send the next receipt. The client must release its busy state on its own.
+        const string third = "Preserve the existing labels.";
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.HoldSteeringReceipt = held;
+        try
+        {
+            Prompt.Text = third;
+            await Task.Delay(100);
+            InvokeButton(Steer);
+            for (int index = 0; index < 170 && (busy || fixture.SteeringCount < 3); index++)
+                await Task.Delay(50);
+            Ensure(!busy && awaitingSteerReceipt && Stop.IsEnabled && Refresh.IsEnabled);
+            Ensure(fixture.SteeringCount == 3 && Prompt.Text == third && !Steer.IsEnabled);
+        }
+        finally
+        {
+            held.TrySetResult();
+        }
+
+        // A late steering receipt must not dismiss another action's refresh requirement.
+        requiresRefresh = true;
+        const string unrelated = "Another change needs review.";
+        Warn(unrelated);
+        await ReadStatusAsync(connection!, detail!);
+        Ensure(!awaitingSteerReceipt && pendingSteer == null && Prompt.Text == "");
+        Ensure(requiresRefresh && !Prompt.IsEnabled && Feedback.IsOpen && Feedback.Message == unrelated);
         await GuardedAsync(RefreshWorkspaceAsync);
-        Ensure(!requiresRefresh && fixture.SteeringCount == 2 && Prompt.Text == "");
+        Ensure(!requiresRefresh && Prompt.IsEnabled && fixture.SteeringCount == 3);
 
         var applied = detail!.Steering!.First();
         var note = detail.Steering!.Last();
@@ -179,8 +214,34 @@ public sealed partial class Workbench
         InvokeButton(reuse);
         await Task.Delay(100);
         Ensure(Prompt.Text.ReplaceLineEndings("\n") == "Existing draft\n\n" + note.Prompt);
-        Ensure(Steer.Visibility == Visibility.Collapsed && fixture.SteeringCount == 2);
+        Ensure(Steer.Visibility == Visibility.Collapsed && fixture.SteeringCount == 3);
         await CaptureAsync("steering-reuse", ElementTheme.Light);
+
+        // Stop remains usable even when the server does not return a steering receipt.
+        fixture.StopCase = "stopped";
+        fixture.Update = current with { Version = detail.Version + 1 };
+        var prior = fixture.Update;
+        Accept(prior);
+        var stalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.HoldSteeringReceipt = stalled;
+        Prompt.Text = "A delayed request";
+        InvokeButton(Steer);
+        try
+        {
+            for (int index = 0; index < 40 && fixture.HoldSteeringReceipt != null; index++)
+                await Task.Delay(50);
+            Ensure(busy && Stop.IsEnabled && fixture.SteeringCount == 4);
+            fixture.Update = prior;
+            InvokeButton(Stop);
+        }
+        finally
+        {
+            stalled.TrySetResult();
+        }
+
+        for (int index = 0; index < 60 && detail?.State != "stopped"; index++)
+            await Task.Delay(50);
+        Ensure(fixture.StopWrites == 1 && detail?.State == "stopped" && !busy);
     }
 }
 #endif
