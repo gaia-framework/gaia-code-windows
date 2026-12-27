@@ -470,6 +470,7 @@ public sealed partial class Workbench : Window
         Permissions.IsEnabled = Rerun.IsEnabled = Target.IsEnabled =
             Generation.IsEnabled = Prompt.IsEnabled = Comment.IsEnabled =
             Commit.IsEnabled = Push.IsEnabled = ShowReview.IsEnabled = discoverable;
+        RefreshFollowUpActions();
         Recover.IsEnabled = InspectRetained.IsEnabled = Archive.IsEnabled = Worktree.IsEnabled = CheckWorkspace.IsEnabled = discoverable;
         Commit.IsEnabled = Push.IsEnabled = discoverable && !stale;
         UpdateSubmitButtons();
@@ -862,6 +863,7 @@ public sealed partial class Workbench : Window
         UpdateStopNotice();
         Stop.Visibility = Show(access?.CanCreate == true && live?.CanStop == true);
         Prompt.Visibility = Send.Visibility;
+        RefreshFollowUpActions();
         rendering = false;
         UpdateSubmitButtons();
         DisplayPanel();

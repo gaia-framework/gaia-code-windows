@@ -88,6 +88,8 @@ Open the **…** menu on any run and choose **Inspect run details** to see the r
 
 Use the clock button to queue one follow-up while work continues. The queued message and model appear in place of the editor until the queue is available again. The square button stops the current task. **Ctrl+Enter** submits from the focused editor.
 
+Use **Reuse prompt** beside a task instruction or **Quote reply** under a completed answer to append it to your follow-up. Quotes keep the original Markdown and leave a blank line for your reply. These actions never send or queue anything. If the result exceeds 4,000 characters, your draft stays unchanged.
+
 ## Questions and session names
 
 Long questions and suggested replies wrap within the conversation. Scroll to read the full question or use **Go to reply** (the down arrow) to reach the answer field. If a different question arrives, the card starts at the first line.
@@ -296,6 +298,8 @@ Choose **Prepare handoff here** on the destination. Instructions start blank. Yo
 Set `GAIA_SMOKE_STOP=1` to invoke the native Stop button against the local HTTP fixture. It checks attempt targeting, recovery after a successful stop with a lost response, an interrupted status read, and a replacement run that must stay active. It also checks the chat and workspace at eight window sizes. Use a separate invocation with `GAIA_SMOKE_ENDPOINT`, `GAIA_SMOKE_PIPE` and `GAIA_SMOKE_STOP_SESSION` only to stop a designated disposable loopback task. This mode sends a real stop request and confirms the same attempt with a fresh read. Never supply production data.
 
 Set `GAIA_SMOKE_QUESTIONS=1` to verify the question card in narrow, short and wide WinUI windows with an isolated local fixture. The run checks long prompts, long identifiers and suggestions, reply focus, approval switching and draft handling. It saves `question-layout.txt` and `question-*.png` beside the smoke executable.
+
+Set `GAIA_SMOKE_FOLLOWUP=1` to test prompt reuse and reply quotes on earlier and latest messages. It checks the draft, caret, disabled and queued states, length limit and task changes using a local test session.
 
 Set `GAIA_SMOKE_CHECKS=1` to exercise all four test statuses, failure output navigation and the transition to a new revision without results. A loopback HTTP fixture covers questions, a lost answer receipt, queued follow-ups, stopping, activity, reasoning summaries, current and earlier run details, compaction markers, renaming and moving sessions. A short-lived renewable pairing exercises grouped steps, on-demand diffs and output, copy controls, file navigation and context usage after the original expiry. It also verifies per-model reasoning controls, explicit resets and draft restoration on reconnect. It needs no external credentials or server. This writes `checks-failed.png`, `checks-missing.png`, `question-*.png`, `activity-*.png` and `effort-*.png` beside the smoke executable.
 

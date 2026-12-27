@@ -117,6 +117,12 @@ public sealed class ConversationWindow
         }
     }
 
+    public bool Contains(string sessionId, ConversationTurn turn)
+    {
+        int offset = turn.Index - Start;
+        return owner == sessionId && offset >= 0 && offset < Rows.Count && ReferenceEquals(Rows[offset], turn);
+    }
+
     public bool HasAnswer(int index, string summary)
     {
         int offset = index - Start;

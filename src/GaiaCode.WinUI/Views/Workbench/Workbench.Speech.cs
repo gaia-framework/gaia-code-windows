@@ -164,6 +164,8 @@ public sealed partial class Workbench
         else if (bar.DataContext is ConversationTurn turn && bar.Parent is FrameworkElement { Parent: StackPanel row } &&
             row.Children.OfType<RunActivityView>().FirstOrDefault() is { } activity)
             bar.Attach(activity, turn.Index, turn.Summary, playback, speech.Read.Available && callPanel?.Active != true, Speak, CopyAnswer);
+
+        UpdateQuoteAction(bar);
     }
 
     private void SyncSpeech()

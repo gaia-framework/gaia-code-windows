@@ -12,6 +12,23 @@ public sealed class ConversationWindowTests
             DateTimeOffset.UnixEpoch, History: history);
 
     [Fact]
+    public void DraftActionsRequireTheExactTurnInTheCurrentSession()
+    {
+        var window = new ConversationWindow();
+        var session = Session([new("First", "Old"), new("Last", "Latest")]);
+        window.Accept("task", new(session), true);
+        var first = Assert.Single(window.Rows);
+        Assert.True(window.Contains("task", first));
+        Assert.False(window.Contains("other", first));
+
+        window.Accept("other", new(session), true);
+        Assert.False(window.Contains("other", first));
+        var current = Assert.Single(window.Rows);
+        window.Clear();
+        Assert.False(window.Contains("other", current));
+    }
+
+    [Fact]
     public void OneHundredThousandLegacyTurnsAreProjectedInBoundedWindowsInBothDirections()
     {
         var source = Enumerable.Range(0, 100000)

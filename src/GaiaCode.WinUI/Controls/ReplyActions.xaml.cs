@@ -12,6 +12,7 @@ public sealed partial class ReplyActions : UserControl
     private Action<ReplyActions>? speak;
     private Func<string, bool>? copy;
     private Action<string>? draft;
+    private Action<ReplyActions>? quote;
     private TranscriptLine? recording;
     private int revision;
 
@@ -22,6 +23,13 @@ public sealed partial class ReplyActions : UserControl
     internal string Answer { get; private set; } = "";
 
     public ReplyActions() => InitializeComponent();
+
+    internal void SetQuoteAction(Action<ReplyActions>? action, bool enabled)
+    {
+        quote = action;
+        Quote.Visibility = action == null ? Visibility.Collapsed : Visibility.Visible;
+        Quote.IsEnabled = enabled;
+    }
 
     internal void Attach(RunActivityView activity, int index, string answer, ClipPlayback playback,
         bool canRead, Action<ReplyActions> start, Func<string, bool> copyAnswer)
@@ -95,6 +103,8 @@ public sealed partial class ReplyActions : UserControl
 
     private void OnDraft(object sender, RoutedEventArgs args) => draft?.Invoke(Answer);
 
+    private void OnQuote(object sender, RoutedEventArgs args) => quote?.Invoke(this);
+
     private void OnInspect(object sender, RoutedEventArgs args) => Activity?.Inspect(sender, args);
 
     private void Detached(object sender, RoutedEventArgs args)
@@ -103,6 +113,7 @@ public sealed partial class ReplyActions : UserControl
         speak = null;
         copy = null;
         draft = null;
+        quote = null;
         recording = null;
         Activity = null;
     }

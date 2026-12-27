@@ -17,6 +17,13 @@
         <Button x:Name="Listen" Click="OnListen" Visibility="Collapsed">
             <FontIcon x:Name="ListenIcon" Glyph="&#xE767;" FontSize="16"/>
         </Button>
+        <Button x:Name="Quote" Click="OnQuote" Visibility="Collapsed"
+                AutomationProperties.Name="Quote reply" ToolTipService.ToolTip="Quote reply">
+            <Viewbox Width="14" Height="14">
+                <PathIcon Data="M1,2 H8 V8 C8,12 6,15 2,17 L1,15 C4,13 5,11 5,9 H1 Z
+                                M11,2 H18 V8 C18,12 16,15 12,17 L11,15 C14,13 15,11 15,9 H11 Z"/>
+            </Viewbox>
+        </Button>
         <Button x:Name="Draft" Click="OnDraft" Visibility="Collapsed"
                 AutomationProperties.Name="Add transcript to draft" ToolTipService.ToolTip="Add to draft">
             <FontIcon Glyph="&#xE70F;" FontSize="15"/>

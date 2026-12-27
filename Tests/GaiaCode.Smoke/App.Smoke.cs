@@ -88,6 +88,17 @@ public partial class App
                     window.Close();
                 }
             }
+            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_FOLLOWUP") == "1")
+            {
+                var workspace = new Workbench();
+                try
+                {
+                    await workspace.VerifyFollowUpsAsync();
+                    File.WriteAllText(path, "PASS WinUI prompt reuse and Markdown quotes on earlier and current messages. " +
+                        "Draft preservation, caret placement, busy, queue availability, oversize rejection and task changes.");
+                }
+                finally { workspace.Close(); }
+            }
             else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_VOICE") == "1")
             {
                 var workspace = new Workbench();
