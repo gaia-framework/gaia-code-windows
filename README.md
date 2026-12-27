@@ -86,7 +86,9 @@ Select an edit or command with a chevron to load its captured diff or output. Th
 
 Open the **…** menu on any run and choose **Inspect run details** to see the run ID, status, local timestamps, model and token counts when available. Input and output totals belong to the run. Select the small ring in the composer to open **Context window**. It shows the percentage of input capacity used on the last request, the token counts, the output reserve and the time of the snapshot. **≈** marks a server estimate. The ring uses input capacity after reserving output. Screen readers can access the complete reading without opening the panel. The meter disappears when the latest turn has no snapshot. Earlier runs keep their own details and completed compaction markers.
 
-Use the clock button to queue one follow-up while work continues. The queued message and model appear in place of the editor until the queue is available again. The square button stops the current task. **Ctrl+Enter** submits from the focused editor.
+Use **Steer** or **Ctrl+Shift+Enter** to guide the running task at its next model request. Steering uses the current model and permissions. It never grants an approval or interrupts a command. If work finishes before delivery, **Reuse** restores the instruction to the editor.
+
+Use the clock button or **Ctrl+Enter** to queue a separate follow-up. You can still steer the current task when a follow-up is queued. On servers without steering the queued message temporarily replaces the editor. The square button stops the current task.
 
 Use **Reuse prompt** beside a task instruction or **Quote reply** under a completed answer to append it to your follow-up. Quotes keep the original Markdown and leave a blank line for your reply. These actions never send or queue anything. If the result exceeds 4,000 characters, your draft stays unchanged.
 
@@ -299,7 +301,7 @@ Set `GAIA_SMOKE_STOP=1` to invoke the native Stop button against the local HTTP 
 
 Set `GAIA_SMOKE_QUESTIONS=1` to verify the question card in narrow, short and wide WinUI windows with an isolated local fixture. The run checks long prompts, long identifiers and suggestions, reply focus, approval switching and draft handling. It saves `question-layout.txt` and `question-*.png` beside the smoke executable.
 
-Set `GAIA_SMOKE_FOLLOWUP=1` to test prompt reuse and reply quotes on earlier and latest messages. It checks the draft, caret, disabled and queued states, length limit and task changes using a local test session.
+Set `GAIA_SMOKE_FOLLOWUP=1` to test prompt reuse and reply quotes on earlier and latest messages. It checks the draft, caret, disabled and queued states, length limit and task changes using a local test session. It also sends guidance to an active attempt with a full queue and reuses an undelivered instruction.
 
 Set `GAIA_SMOKE_CHECKS=1` to exercise all four test statuses, failure output navigation and the transition to a new revision without results. A loopback HTTP fixture covers questions, a lost answer receipt, queued follow-ups, stopping, activity, reasoning summaries, current and earlier run details, compaction markers, renaming and moving sessions. A short-lived renewable pairing exercises grouped steps, on-demand diffs and output, copy controls, file navigation and context usage after the original expiry. It also verifies per-model reasoning controls, explicit resets and draft restoration on reconnect. It needs no external credentials or server. This writes `checks-failed.png`, `checks-missing.png`, `question-*.png`, `activity-*.png` and `effort-*.png` beside the smoke executable.
 
@@ -317,7 +319,7 @@ $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
 dotnet run --project $app --no-build
 ```
 
-The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.32` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
+The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.33` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
 
 With a Debug build compiled using `-p:GaiaSmoke=true`, set `GAIA_SMOKE_VOICE=1` to exercise the speech UI against a private loopback fixture. It uses synthetic PCM input and silent WAV clips. No microphone, real account or provider is used. It checks multipart reading and cancellation, account settings, typed input, interruption, clip replay, task creation, reconnect, draft retention and teardown. It simulates device loss while listening and muted, an unavailable output, continued exchanges and explicit resumption. The executable writes `voice-*.png`, `voice-memory.csv` and `smoke.txt` beside the build. The memory file samples repeated calls to help identify regressions.
 

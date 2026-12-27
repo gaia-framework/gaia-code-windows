@@ -497,7 +497,18 @@ public sealed partial class Workbench : Window
                 .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
         if (args.KeyStatus.WasKeyDown || !Down(Windows.System.VirtualKey.Control) ||
-            Down(Windows.System.VirtualKey.Menu) || Down(Windows.System.VirtualKey.Shift)) return;
+            Down(Windows.System.VirtualKey.Menu)) return;
+
+        if (Down(Windows.System.VirtualKey.Shift))
+        {
+            if (ReferenceEquals(sender, Prompt) && args.Key == Windows.System.VirtualKey.Enter &&
+                Steer.IsEnabled && Steer.Visibility == Visibility.Visible)
+            {
+                args.Handled = true;
+                SubmitSteer(Steer, new RoutedEventArgs());
+            }
+            return;
+        }
 
         if (ReferenceEquals(sender, Source) && args.Key == Windows.System.VirtualKey.S && Save.IsEnabled)
         {
@@ -536,6 +547,7 @@ public sealed partial class Workbench : Window
     {
         if (Send == null || SendComment == null || Prompt == null || Comment == null) return;
         var enabled = !busy && !requiresRefresh && !dirty && pendingStop == null;
+        Steer.IsEnabled = enabled && CanSteer && !string.IsNullOrWhiteSpace(Prompt.Text);
         if (detail?.CanQueue == true)
             Send.Visibility = Show(!string.IsNullOrWhiteSpace(Prompt.Text));
         Send.IsEnabled = enabled && !string.IsNullOrWhiteSpace(Prompt.Text) &&
@@ -704,6 +716,7 @@ public sealed partial class Workbench : Window
         CancelPage();
         turns.Clear();
         ViewModel.ClearSelection();
+        pendingSteer = null;
         ClearStop();
         ResetLocalStatus();
         Sessions.SelectedItem = null;
@@ -739,6 +752,7 @@ public sealed partial class Workbench : Window
         var keepThread = !switched && detail?.InProgress == true && !snapshot.InProgress &&
             Body.Visibility == Visibility.Collapsed && CanvasGrid.ActualWidth is > 0 and < 950;
         ViewModel.Accept(snapshot);
+        ReconcileSteer(snapshot);
         ReconcileStop(snapshot);
         if (keepThread)
         {
@@ -771,7 +785,8 @@ public sealed partial class Workbench : Window
 
     private void FitOptions(object sender, SizeChangedEventArgs args)
     {
-        PermissionText.Visibility = Show(args.NewSize.Width >= 510);
+        PermissionText.Visibility = Show(args.NewSize.Width >= (CanSteer ? 590 : 510));
+        SteerLabel.Visibility = Show(args.NewSize.Width >= 390);
     }
 
     private (string, long)? priorReview;
@@ -791,6 +806,7 @@ public sealed partial class Workbench : Window
         ToolTipService.SetToolTip(SessionActions, live == null ? ThreadTitle.Text : $"{live.Title}\n{conversation.Context}");
         UpdateHistory();
         CurrentReplies.Visibility = Show(conversation.Clarifications.Length > 0);
+        CurrentSteering.Visibility = Show(conversation.Steering.Length > 0);
         TurnSummary.Visibility = Show(conversation.TurnSummary.Length > 0);
         Summary.Visibility = Show(!string.IsNullOrWhiteSpace(conversation.Summary));
         SyncSpeech();
@@ -842,7 +858,9 @@ public sealed partial class Workbench : Window
             priorReview = live == null ? null : (live.Id, live.Version);
         }
         LayoutPanes();
-        Prompt.PlaceholderText = live == null ? "Describe a task…" : live.CanQueue ? "Queue a follow-up…" : "Request a follow-up…";
+        Prompt.PlaceholderText = live == null ? "Describe a task…" : CanSteer
+            ? live.CanQueue ? "Steer this task or queue a follow-up…" : "Steer this task…"
+            : live.CanQueue ? "Queue a follow-up…" : "Request a follow-up…";
         Discussion.Visibility = Show(conversation.Discussion.Length > 0);
         CommentForm.Visibility = Show(access?.Allows(live, "comment") == true);
         InspectRetained.Visibility = Show(access?.Allows(live, "snapshot") == true);
@@ -854,15 +872,17 @@ public sealed partial class Workbench : Window
         ReviewActions.Visibility = Show(Rerun.Visibility == Visibility.Visible || Commit.Visibility == Visibility.Visible ||
             Push.Visibility == Visibility.Visible);
         Send.Visibility = Show(live == null ? create : live.CanContinue || live.CanQueue);
+        Steer.Visibility = Show(CanSteer);
+        PermissionText.Visibility = Show(ComposerFields.ActualWidth >= (CanSteer ? 590 : 510));
         var sendAction = live == null ? "Start task" : live.CanQueue ? "Queue follow-up" : "Send follow-up";
         SendArrow.Visibility = Show(live?.CanQueue != true);
         QueueIcon.Visibility = Show(live?.CanQueue == true);
         AutomationProperties.SetName(Send, sendAction);
-        AutomationProperties.SetName(Prompt, live == null ? "Task" : "Follow-up");
+        AutomationProperties.SetName(Prompt, live == null ? "Task" : CanSteer ? "Task guidance or follow-up" : "Follow-up");
         ToolTipService.SetToolTip(Send, $"{sendAction} (Ctrl+Enter)");
         UpdateStopNotice();
         Stop.Visibility = Show(access?.CanCreate == true && live?.CanStop == true);
-        Prompt.Visibility = Send.Visibility;
+        Prompt.Visibility = CanSteer ? Visibility.Visible : Send.Visibility;
         RefreshFollowUpActions();
         rendering = false;
         UpdateSubmitButtons();

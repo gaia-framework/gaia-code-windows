@@ -244,7 +244,8 @@ public sealed partial class Workbench
             Prompt.Text.Length == 0 && detail is { CanQueue: true } or { CanContinue: true };
         RevealComposer.Visibility = Show(compact);
         ComposerFields.Visibility = Show(!compact);
-        RevealLabel.Text = detail?.CanQueue == true ? "Queue a follow-up" : "Write a follow-up";
+        RevealLabel.Text = CanSteer ? "Steer or queue a follow-up" :
+            detail?.CanQueue == true ? "Queue a follow-up" : "Write a follow-up";
     }
 
     private void OpenComposer(object sender, RoutedEventArgs args)

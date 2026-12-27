@@ -15,6 +15,22 @@
             <DataTemplate x:Key="RevisionLabel">
                 <TextBlock Text="{Binding Caption}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Value}"/>
             </DataTemplate>
+            <DataTemplate x:Key="SteeringTemplate">
+                <Grid Padding="12,4,0,4" ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,0,0,8"
+                      BorderThickness="2,0,0,0" BorderBrush="{ThemeResource AccentTextFillColorPrimaryBrush}">
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="{Binding Label}" Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Polite"/>
+                        <TextBlock Text="{Binding Prompt}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Click="ReuseSteering" Loaded="ConnectSteeringAction"
+                            Unloaded="ReleaseSteeringAction" DataContextChanged="RebindSteeringAction"
+                            Visibility="Collapsed" VerticalAlignment="Top" Style="{StaticResource SubtleButtonStyle}"
+                            Content="Reuse" AutomationProperties.Name="Reuse undelivered guidance"
+                            ToolTipService.ToolTip="Insert this guidance in your draft"/>
+                </Grid>
+            </DataTemplate>
             <DataTemplate x:Key="ClarificationTemplate">
                 <StackPanel Padding="12,2,0,2" Spacing="4" Margin="0,0,0,10"
                             BorderThickness="2,0,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
@@ -301,6 +317,8 @@
                                     <StackPanel Spacing="8" Padding="0,0,8,0">
                                         <TextBlock Text="Voice commands" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="Wrap"/>
                                         <TextBlock Text="Say “Code task” and your instructions to start work, or “Code status” for an update." TextWrapping="Wrap"/>
+                                        <TextBlock Text="Say “Code steer” to guide the active task without stopping it." TextWrapping="Wrap"/>
+                                        <TextBlock Text="When GAIA asks, check what it heard. Say “confirm instruction” or “cancel instruction”." TextWrapping="Wrap"/>
                                         <TextBlock Text="Answer a question" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap"/>
                                         <TextBlock Text="Say “Code answer” followed by your reply." TextWrapping="Wrap"/>
                                         <StackPanel x:Name="VoiceGroupHelp" Spacing="8">
@@ -399,6 +417,7 @@
                                                 </Border>
                                                 <controls:RunActivityView x:Name="EarlierRun" DataContext="{Binding Run}" Loaded="ConnectRun"/>
                                                 <StackPanel>
+                                                    <ItemsControl ItemsSource="{Binding Steering}" ItemTemplate="{StaticResource SteeringTemplate}"/>
                                                     <ItemsControl ItemsSource="{Binding Clarifications}" ItemTemplate="{StaticResource ClarificationTemplate}"/>
                                                     <controls:ReplyText Text="{Binding Summary}"/>
                                                     <controls:ReplyActions Loaded="ConnectAnswer" DataContextChanged="RebindAnswer"/>
@@ -421,6 +440,8 @@
                                     </Border>
                                     <controls:RunActivityView x:Name="CurrentRun" ShowToolsByDefault="True"
                                                               DataContext="{x:Bind ViewModel.Conversation.Run, Mode=OneWay}" Loaded="ConnectRun"/>
+                                    <ItemsControl x:Name="CurrentSteering" Visibility="Collapsed" ItemTemplate="{StaticResource SteeringTemplate}"
+                                                  ItemsSource="{x:Bind ViewModel.Conversation.Steering, Mode=OneWay}"/>
                                     <ItemsControl x:Name="CurrentReplies" Visibility="Collapsed" ItemTemplate="{StaticResource ClarificationTemplate}"
                                                   ItemsSource="{x:Bind ViewModel.Conversation.Clarifications, Mode=OneWay}"/>
                                     <TextBlock x:Name="CompactionStatus" Text="{x:Bind ViewModel.Conversation.Compaction, Mode=OneWay}"
@@ -715,8 +736,8 @@
                                             <TextBlock x:Name="RevealLabel" Text="Write a follow-up"/>
                                         </StackPanel>
                                     </Button>
-                                    <Grid x:Name="ComposerFields" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto,Auto" SizeChanged="FitOptions">
-                                        <Grid x:Name="Queued" Visibility="Collapsed" Grid.ColumnSpan="4"
+                                    <Grid x:Name="ComposerFields" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto,Auto,Auto,Auto" SizeChanged="FitOptions">
+                                        <Grid x:Name="Queued" Visibility="Collapsed" Grid.ColumnSpan="5"
                                               ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="4">
                                             <FontIcon Glyph="&#xE823;" FontSize="14" VerticalAlignment="Top" Margin="0,2,0,0"
                                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
@@ -732,10 +753,10 @@
                                             </StackPanel>
                                         </Grid>
                                         <TextBox x:Name="Prompt" TextChanged="DraftChanged" PreviewKeyDown="DraftShortcut"
-                                                 Grid.ColumnSpan="4" Background="Transparent" BorderThickness="0" Margin="0,0,0,6"
+                                                 Grid.Row="1" Grid.ColumnSpan="5" Background="Transparent" BorderThickness="0" Margin="0,0,0,6"
                                                  PlaceholderText="Describe a task…" AutomationProperties.Name="Task"
                                                  AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="130"/>
-                                        <Grid x:Name="Options" Grid.Row="1" ColumnDefinitions="*,Auto" HorizontalAlignment="Left"
+                                        <Grid x:Name="Options" Grid.Row="2" ColumnDefinitions="*,Auto" HorizontalAlignment="Left"
                                               ColumnSpacing="4" VerticalAlignment="Center">
                                             <controls:ModelMenu x:Name="Generation"/>
                                             <Button x:Name="Permissions" Grid.Column="1" Visibility="Collapsed"
@@ -795,7 +816,7 @@
                                                 </Button.Flyout>
                                             </Button>
                                         </Grid>
-                                        <Button Grid.Column="1" Grid.Row="1" x:Name="ContextMeter" Visibility="Collapsed" Margin="4,0,0,0"
+                                        <Button Grid.Column="1" Grid.Row="2" x:Name="ContextMeter" Visibility="Collapsed" Margin="4,0,0,0"
                                                 VerticalAlignment="Bottom" Width="34" Height="34" Padding="6" CornerRadius="17"
                                                 ToolTipService.ToolTip="Context window" Style="{StaticResource SubtleButtonStyle}">
                                             <Grid Width="18" Height="18" VerticalAlignment="Center">
@@ -832,13 +853,24 @@
                                                 </Flyout>
                                             </Button.Flyout>
                                         </Button>
-                                        <Button Grid.Column="2" Grid.Row="1" x:Name="VoiceButton" Click="OpenCall" Visibility="Collapsed" Margin="4,0,0,0"
+                                        <Button Grid.Column="2" Grid.Row="2" x:Name="VoiceButton" Click="OpenCall" Visibility="Collapsed" Margin="4,0,0,0"
                                                 VerticalAlignment="Bottom" Width="34" Height="34" Padding="6" CornerRadius="17"
                                                 AutomationProperties.Name="Voice call and saved transcripts" ToolTipService.ToolTip="Voice call and saved transcripts"
                                                 Style="{StaticResource SubtleButtonStyle}">
                                             <FontIcon Glyph="&#xE7F6;" FontSize="18"/>
                                         </Button>
-                                        <Button Grid.Column="3" Grid.Row="1" VerticalAlignment="Bottom" x:Name="Send" IsEnabled="False" Margin="4,0,0,0"
+                                        <Button Grid.Column="3" Grid.Row="2" VerticalAlignment="Bottom" x:Name="Steer" Margin="4,0,0,0"
+                                                Visibility="Collapsed" IsEnabled="False" Click="SubmitSteer" Height="34"
+                                                CornerRadius="17" Padding="9,4" AutomationProperties.Name="Steer this task"
+                                                ToolTipService.ToolTip="Add guidance at the next model request (Ctrl+Shift+Enter)">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Path Width="14" Height="14" Data="M1,13 V8 Q1,4 5,4 H13 M9,0 L13,4 L9,8"
+                                                      Stroke="{Binding Foreground,ElementName=Steer}" StrokeThickness="1.6"
+                                                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                                <TextBlock x:Name="SteerLabel" Text="Steer"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="4" Grid.Row="2" VerticalAlignment="Bottom" x:Name="Send" IsEnabled="False" Margin="4,0,0,0"
                                                 Style="{StaticResource SendAction}" Click="Submit" AutomationProperties.Name="Send">
                                             <Grid Width="16" Height="16">
                                                 <Path x:Name="SendArrow" Data="M1,8 L8,1 L15,8 M8,1 V15" StrokeThickness="2" StrokeLineJoin="Round"

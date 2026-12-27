@@ -95,7 +95,8 @@ public partial class App
                 {
                     await workspace.VerifyFollowUpsAsync();
                     File.WriteAllText(path, "PASS WinUI prompt reuse and Markdown quotes on earlier and current messages. " +
-                        "Draft preservation, caret placement, busy, queue availability, oversize rejection and task changes.");
+                        "Draft preservation, caret placement, busy, queue availability, oversize rejection and task changes. " +
+                        "Steering with a full queue, pending receipt and undelivered guidance reuse.");
                 }
                 finally { workspace.Close(); }
             }

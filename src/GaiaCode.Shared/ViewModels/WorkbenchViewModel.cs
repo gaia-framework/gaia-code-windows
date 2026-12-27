@@ -64,6 +64,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject
         Comments = null,
         Message = null,
         History = null,
+        Steering = null,
         QueuedPrompt = null
     };
 }
@@ -96,6 +97,7 @@ public sealed class ConversationViewModel
         Run = RunActivityViewModel.FromTurn(turns.LastOrDefault(), prior?.Run);
         Title = turns.LastOrDefault()?.Prompt ?? session?.Title ?? "";
         Clarifications = turns.LastOrDefault()?.Clarifications ?? [];
+        Steering = SteeringMessage.From(session?.Steering ?? turns.LastOrDefault()?.Steering, prior?.Steering);
         Checks = new(session?.Review);
         var latest = turns.LastOrDefault()?.Summary;
         var message = session?.Message ?? "";
@@ -131,6 +133,7 @@ public sealed class ConversationViewModel
     public ConversationTurn[] History { get; }
     public RunActivityViewModel? Run { get; }
     public CodeClarification[] Clarifications { get; }
+    public SteeringMessage[] Steering { get; }
     public string Title { get; }
     public string Summary { get; }
     public string TurnSummary { get; }

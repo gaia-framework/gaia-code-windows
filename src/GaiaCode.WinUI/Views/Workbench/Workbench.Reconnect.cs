@@ -23,7 +23,7 @@ public sealed partial class Workbench
     // Prompts remain in memory. File contents are recovered separately after a fresh authorized read.
     private sealed record Resume(string Endpoint, EditorScope Scope, string? Id, string? Target,
         string Prompt, string? Model, ReasoningOption? Effort, string Comment, string? Revision, CodeFile? File, EditorDraft? Fallback,
-        string? QuestionId, string Answer, QuestionGroup? Group);
+        string? QuestionId, string Answer, QuestionGroup? Group, SteeringRequest? PendingSteer);
     private Resume? resume;
 
     private void OnWindowActivated(object sender, WindowActivatedEventArgs args) =>
@@ -138,7 +138,7 @@ public sealed partial class Workbench
             var target = detail != null ? detail.TargetId : (Target.SelectedItem as CodeTarget)?.Id;
             resume = new(pairedEndpoint, scope, detail?.Id, target, Prompt.Text,
                 ActiveModel, ViewModel.Reasoning.Current, Comment.Text, detail?.Review?.Revision, dirty ? opened : null, fallback,
-                displayedQuestion?.Id, AgentAnswer.Text, group);
+                displayedQuestion?.Id, AgentAnswer.Text, group, pendingSteer);
         }
 
         Workspace.Visibility = Visibility.Collapsed;
@@ -170,6 +170,10 @@ public sealed partial class Workbench
             Generation.EffortList.SelectedItem = ViewModel.Reasoning.Options.Single(item => item == effort);
         Prompt.Text = prior.Prompt;
         if (detail == null) return;
+
+        pendingSteer = prior.PendingSteer;
+        ReconcileSteer(detail);
+
         if (displayedQuestion is { } question && question.Id == prior.QuestionId && detail.Question is { } pending)
         {
             if (prior.Group is { } restored && restored.Merge(pending))
@@ -224,7 +228,9 @@ public sealed partial class Workbench
                 Recovered();
                 if (next.Version > current.Version ||
                     next.Version == current.Version && (pendingStop != null || current.State != next.State ||
-                        current.Attempt != next.Attempt || !SameApproval(current.Approval, next.Approval) ||
+                        current.Attempt != next.Attempt || current.Steerable != next.Steerable ||
+                        !(current.Steering ?? []).SequenceEqual(next.Steering ?? []) ||
+                        !SameApproval(current.Approval, next.Approval) ||
                         !SameVoiceDrafts(current.Question, next.Question)))
                 {
                     if (current.State == "review" && next.State != "review") ResetFiles();

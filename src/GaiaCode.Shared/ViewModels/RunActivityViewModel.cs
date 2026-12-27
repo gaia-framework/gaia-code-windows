@@ -7,6 +7,7 @@ public sealed record ConversationTurn(CodeTurn Turn, int Index = 0)
     public string Prompt => Turn.Prompt;
     public string Summary => Turn.Summary;
     public CodeClarification[]? Clarifications => Turn.Clarifications;
+    public SteeringMessage[] Steering { get; } = SteeringMessage.From(Turn.Steering);
     public RunActivityViewModel? Run { get; } = RunActivityViewModel.FromTurn(Turn);
 
     internal bool Matches(CodeTurn next)
@@ -14,6 +15,7 @@ public sealed record ConversationTurn(CodeTurn Turn, int Index = 0)
         if (ReferenceEquals(next, Turn)) return true;
         if (Turn.Prompt != next.Prompt || Turn.Summary != next.Summary || Turn.Model != next.Model ||
             Turn.ReasoningEffort != next.ReasoningEffort ||
+            !(Turn.Steering ?? []).SequenceEqual(next.Steering ?? []) ||
             !(Turn.Clarifications ?? []).SequenceEqual(next.Clarifications ?? []))
             return false;
 

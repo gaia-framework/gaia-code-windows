@@ -141,6 +141,12 @@ public sealed partial class Workbench
                         status = "503 Service Unavailable";
                         reply = new { message = "The answer was saved but the receipt was lost." };
                     }
+                    if (WithSteering && route.EndsWith("/steer", StringComparison.Ordinal) && LoseSteeringReceipt)
+                    {
+                        LoseSteeringReceipt = false;
+                        status = "503 Service Unavailable";
+                        reply = new { message = "The guidance was saved but the receipt was lost." };
+                    }
                     if (route.EndsWith("/shell", StringComparison.Ordinal) && RejectAfter != null &&
                         payload.RootElement.TryGetProperty("action", out var action) && action.GetString() == RejectAfter)
                     {
@@ -208,6 +214,7 @@ public sealed partial class Workbench
                         } : null,
                         Questions = WithQuestions || WithVoice,
                         GroupedQuestions = WithQuestions || WithVoice,
+                        Steering = WithSteering,
                         ToolApprovals = WithApprovals,
                         SessionPermissions = WithEffort,
                         RenameSessions = WithQuestions,
@@ -221,6 +228,7 @@ public sealed partial class Workbench
                     return SubmitReasoning(payload, endpoint);
                 case "sessions": return new CodeSessionList([CurrentSession]);
                 case "demo": return CurrentSession;
+                case "steer" when WithSteering: return SteeringReply(payload);
                 case "approval" when WithApprovals: return ApprovalReply(payload);
                 case "permissions" when WithEffort: return RevokeReply(payload);
                 case "projects" when WithQuestions: return ProjectsReply(payload);

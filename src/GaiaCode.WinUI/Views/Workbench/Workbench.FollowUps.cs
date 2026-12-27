@@ -10,7 +10,7 @@ public sealed partial class Workbench
     private readonly HashSet<Button> promptActions = [];
 
     private bool OffersFollowUp => access?.CanCreate == true &&
-        detail is { CanContinue: true } or { CanQueue: true };
+        (detail is { CanContinue: true } or { CanQueue: true } || CanSteer);
 
     private bool CanInsertFollowUp => !closed && connection != null && OffersFollowUp &&
         !busy && !dirty && !requiresRefresh && pendingStop == null &&
@@ -47,6 +47,9 @@ public sealed partial class Workbench
 
         foreach (var bar in actionBars)
             UpdateQuoteAction(bar);
+
+        foreach (var button in steeringActions)
+            UpdateSteeringAction(button);
     }
 
     private void ReusePrompt(object sender, RoutedEventArgs args)

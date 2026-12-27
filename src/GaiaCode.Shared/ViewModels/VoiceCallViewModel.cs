@@ -522,7 +522,7 @@ public sealed partial class VoiceCallViewModel(
                             break;
                         case "error":
                             providerFailed = true;
-                            Notice = "The voice provider could not continue this call. Try again or select another model.";
+                            Notice = ProviderNotice(item.Message);
                             break;
                     }
                 }
@@ -612,6 +612,15 @@ public sealed partial class VoiceCallViewModel(
     }
 
     private sealed class CaptureInterruptedException : Exception { }
+
+    public static string ProviderNotice(string? message)
+    {
+        // Keep raw provider diagnostics out of the conversation.
+        const string outOfCredit = "The voice provider is out of prepaid credits. Choose another provider in Speech settings.";
+        return message == outOfCredit
+            ? outOfCredit
+            : "The voice provider could not continue this call. Try again or select another model.";
+    }
 
     private static bool Recoverable(Exception error)
     {
