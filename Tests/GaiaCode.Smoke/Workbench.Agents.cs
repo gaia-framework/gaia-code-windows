@@ -42,6 +42,37 @@ public sealed partial class Workbench
         Ensure(RequestedDelegation == null && DelegationPicker.Items.Count == 3);
     }
 
+    private async Task ConnectAgentFixtureAsync(Uri endpoint, string code)
+    {
+        // GuardedAsync converts transport errors into UI messages. Preserve the stage
+        // and status for test failures without recording credentials or response data.
+        var stage = "Not started";
+        await GuardedAsync(async () =>
+        {
+            try
+            {
+                await ConnectAsync(endpoint, code);
+                stage = "Connected";
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                var status = error switch
+                {
+                    Gaia.Sdk.Core.GaiaApiException api => api.StatusCode,
+                    HttpRequestException http => http.StatusCode,
+                    _ => null
+                };
+                stage = $"{error.GetType().Name} {status} at {error.TargetSite?.DeclaringType?.Name}";
+                throw;
+            }
+        });
+
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "agents-startup.txt"),
+            $"{stage}. Paired: {connection != null}. Can create: {access?.CanCreate}. " +
+            $"Modes: {access?.DelegationModes?.Length}. Busy: {busy}. Closed: {closed}.");
+        Ensure(connection != null && access?.CanCreate == true);
+    }
+
     private async Task ChooseDelegationAsync(string mode, string? workspace = null, bool local = false)
     {
         await AwaitVoiceAsync(() => Permissions.IsLoaded && Permissions.IsEnabled &&
@@ -239,7 +270,7 @@ public sealed partial class Workbench
         try
         {
             var code = await ReadFixturePairAsync(pipe);
-            await GuardedAsync(() => ConnectAsync(endpoint, code));
+            await ConnectAgentFixtureAsync(endpoint, code);
             var parallel = Environment.GetEnvironmentVariable("GAIA_SMOKE_AGENT_EDITS") == "1";
             var workspace = parallel ? Environment.GetEnvironmentVariable("GAIA_SMOKE_AGENT_WORKSPACE") ?? "isolated" : null;
             if (Environment.GetEnvironmentVariable("GAIA_SMOKE_AGENT_OPEN") is { Length: > 0 } existing)
@@ -252,6 +283,9 @@ public sealed partial class Workbench
             Target.SelectedItem = access!.Targets!.Single(item => item.Id == "interactive" && !item.Local);
             ModelPicker.SelectedItem = Environment.GetEnvironmentVariable("GAIA_SMOKE_AGENT_MODEL") ?? "openai/gpt-5.4-mini";
             await ChooseDelegationAsync(mode, workspace);
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_AGENT_OPTIONS_ONLY") == "1")
+                return $"Task options only. {AgentWorkspaceChoice.From(workspace).Name}.";
+
             AutoApprove.IsChecked = true;
             string start = mode == "team"
                 ? "Use team_plan and team_assign to assign two ready tasks in the agent team. Use team_read and accept results via team_decide. "

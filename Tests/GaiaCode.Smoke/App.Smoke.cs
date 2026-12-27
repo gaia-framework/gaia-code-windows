@@ -98,7 +98,7 @@ public partial class App
                     if (Environment.GetEnvironmentVariable("GAIA_SMOKE_PIPE") is { Length: > 0 } pipe)
                     {
                         var result = await workspace.VerifyLiveAgentsAsync(pipe, mode).WaitAsync(TimeSpan.FromSeconds(170));
-                        File.WriteAllText(path, $"PASS WinUI live {mode} delegation, report and restored agent activity. {result}");
+                        File.WriteAllText(path, $"PASS WinUI live {mode} delegation. {result}");
                     }
                     else
                     {
