@@ -131,16 +131,22 @@ public sealed partial class Workbench
         Ensure(SubmitAnswers.IsEnabled && !SendAnswer.IsEnabled && AgentAnswer.IsReadOnly);
         InvokeButton(Descendants<Button>(GroupReview).First());
         Ensure(QuestionPosition.Text == "1 of 3" && AgentAnswer.Text == "Use 8 pixels" && !SubmitAnswers.IsEnabled);
+        Ensure(AgentAnswer.SelectionStart == AgentAnswer.Text.Length);
+        Ensure(AgentAnswer.FocusState != FocusState.Unfocused && Prompt.FocusState == FocusState.Unfocused);
         AgentAnswer.Text = "Use 12 pixels";
         await AwaitVoiceAsync(() => group?.Text == "Use 12 pixels", "Edit answer");
         InvokeButton(ReviewAnswers);
         Ensure(GroupReview.Items[0] is QuestionReviewRow { Answer: "Use 12 pixels" });
         Ensure(GroupReview.Items[1] is QuestionReviewRow { Answer: null });
         Ensure(GroupReview.Items[2] is QuestionReviewRow { Answer: "Weekdays only" });
+        Ensure(ReviewVoiceHint.Visibility == Visibility.Visible && ReviewVoiceHint.Text.Contains("question 1"));
         if (active)
             await VerifyReviewScrollAsync();
         await CaptureAsync(prefix + "-review", ElementTheme.Dark);
         Ensure(ComposerViewport.ScrollableWidth < 1 && SubmitAnswers.IsEnabled);
+        Ensure(ComposerViewport.ScrollableHeight < 1);
+        var top = SubmitAnswers.TransformToVisual(ComposerViewport).TransformPoint(default).Y;
+        Ensure(top >= -1 && top + SubmitAnswers.ActualHeight <= ComposerViewport.ViewportHeight + 1);
         Ensure(fixture.GroupReplies == 0 && fixture.Decisions.Count == decisions);
         InvokeButton(SubmitAnswers);
         await AwaitVoiceAsync(() => !busy && fixture.GroupReplies == 1 && detail?.Question == null, "Submit all");
@@ -169,13 +175,53 @@ public sealed partial class Workbench
             rows.Add(new(new("review", "assistant", "Code · Voice drafts. 1. Use 8 pixels. 2. Skipped. " +
                 "3. Weekdays only. Say Code submit answers to send voice drafts.", DateTimeOffset.UtcNow, Kind: "status")));
             await Task.Delay(650);
-            var latest = (FrameworkElement)list.ContainerFromItem(rows[^1]);
-            Ensure(latest.TransformToVisual(list).TransformPoint(default).Y + latest.ActualHeight <= list.ActualHeight + 2);
+            Ensure(LatestSpeechVisible(list));
+
+            // A task can append a turn above a full live transcript without changing
+            // the transcript's own height. Its latest receipt must remain visible.
+            ScrollToVoice();
+            await Task.Delay(200);
+            ConversationBody.MinHeight = ConversationBody.ActualHeight + 220;
+            await Task.Delay(450);
+            Ensure(LiveCallInView());
+
+            // Scrolling back deliberately must take precedence over automatic follow.
+            Conversation.ChangeView(null, Conversation.VerticalOffset - 120, null, true);
+            await Task.Delay(200);
+            Ensure(!LiveCallInView());
+            ConversationBody.MinHeight += 120;
+            await Task.Delay(450);
+            Ensure(!LiveCallInView());
         }
         finally
         {
+            ConversationBody.MinHeight = 0;
             while (rows.Count > prior) rows.RemoveAt(rows.Count - 1);
+            ScrollToVoice();
         }
+    }
+
+    private bool LiveCallInView()
+    {
+        var bottom = VoiceHost.TransformToVisual(Conversation).TransformPoint(default).Y + VoiceHost.ActualHeight;
+        File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "live-voice-layout.txt"),
+            $"{DateTimeOffset.UtcNow:O} · call bottom {bottom:F0}/{Conversation.ViewportHeight:F0} · " +
+            $"scroll {Conversation.VerticalOffset:F0}/{Conversation.ScrollableHeight:F0} · " +
+            $"reading earlier {readingEarlierCall}, later turns {turns.HasLater}{Environment.NewLine}");
+        return bottom > 0 && bottom <= Conversation.ViewportHeight + 12;
+    }
+
+    private static bool LatestSpeechVisible(ListView list)
+    {
+        if (list.Items.Count == 0 || list.ContainerFromItem(list.Items[^1]) is not FrameworkElement latest)
+            return false;
+
+        var bottom = latest.TransformToVisual(list).TransformPoint(default).Y + latest.ActualHeight;
+        var scroller = Descendants<ScrollViewer>(list).First();
+        File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "live-voice-layout.txt"),
+            $"{DateTimeOffset.UtcNow:O} · {list.Items.Count} rows · last bubble {bottom:F0}/{list.ActualHeight:F0} · " +
+            $"list scroll {scroller.VerticalOffset:F0}/{scroller.ScrollableHeight:F0}{Environment.NewLine}");
+        return bottom > 0 && bottom <= list.ActualHeight + 2;
     }
 }
 #endif

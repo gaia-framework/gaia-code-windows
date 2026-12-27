@@ -224,8 +224,31 @@ public sealed partial class VoicePanel : UserControl, IDisposable
             if (disposed || !call.Active || !transcriptOpen || call.Messages.Count == 0 ||
                 !ReferenceEquals(call.Messages[^1], last)) return;
 
-            Transcript.ScrollIntoView(last, ScrollIntoViewAlignment.Leading);
+            Transcript.UpdateLayout();
+            if (Transcript.ItemsPanelRoot is ItemsStackPanel rows)
+                rows.ItemsUpdatingScrollMode = ItemsUpdatingScrollMode.KeepLastItemInView;
+            if (Transcript.ContainerFromItem(last) == null)
+            {
+                Transcript.ScrollIntoView(last, ScrollIntoViewAlignment.Leading);
+                Transcript.UpdateLayout();
+            }
+
+            AlignLastReceipt();
         });
+    }
+
+    private void AlignLastReceipt()
+    {
+        // A wrapped receipt may be taller than the virtualized row estimate.
+        // Align this list only so someone reading older task messages stays put.
+        for (DependencyObject? parent = Transcript.ItemsPanelRoot; parent != null && parent != Transcript;
+            parent = VisualTreeHelper.GetParent(parent))
+        {
+            if (parent is not ScrollViewer scroller) continue;
+
+            scroller.ChangeView(null, scroller.ScrollableHeight, null, true);
+            return;
+        }
     }
 
     private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
@@ -276,6 +299,9 @@ public sealed partial class VoicePanel : UserControl, IDisposable
             return;
 
         // The recording joins the archive. Leave the conversation and its work visible after hangup.
+        if (Transcript.ItemsPanelRoot is ItemsStackPanel rows)
+            rows.ItemsUpdatingScrollMode = ItemsUpdatingScrollMode.KeepItemsInView;
+
         preview = call.SessionId == null;
         typing = false;
         SetTranscriptOpen(false);

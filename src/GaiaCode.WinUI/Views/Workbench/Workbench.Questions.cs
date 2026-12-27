@@ -69,6 +69,7 @@ public sealed partial class Workbench
         {
             var index = group.Index;
             var answer = group.Text;
+            var options = group.Current.Options;
             if (!group.Merge(question))
             {
                 group = QuestionGroup.Open(question);
@@ -83,9 +84,12 @@ public sealed partial class Workbench
                 ShowGroupPage();
                 opening = true;
             }
-            else if (answer != group.Text)
+            else
             {
-                AgentAnswer.Text = group.Text;
+                if (answer != group.Text)
+                    AgentAnswer.Text = group.Text;
+                if (!SameOptions(options, group.Current.Options))
+                    DisplayOptions(group.Current.Options);
             }
         }
 
@@ -112,6 +116,11 @@ public sealed partial class Workbench
     {
         AgentAnswer.Text = answer;
         AgentQuestion.Text = text ?? "";
+        DisplayOptions(suggestions);
+    }
+
+    private void DisplayOptions(string[]? suggestions)
+    {
         var options = (suggestions ?? [])
             .Where(option => !string.IsNullOrWhiteSpace(option))
             .Distinct(StringComparer.Ordinal)
@@ -140,6 +149,7 @@ public sealed partial class Workbench
     {
         if (JumpToReply == null || ComposerViewport == null || QuestionCard == null) return;
 
+        QuestionPrefix.Visibility = Show(QuestionCard.ActualWidth >= 420);
         JumpToReply.Visibility = Show(ComposerViewport.ActualHeight > 0 &&
             QuestionCard.ActualHeight > ComposerViewport.ActualHeight + 1);
     }
@@ -180,7 +190,7 @@ public sealed partial class Workbench
         else if (JumpToReply.Visibility == Visibility.Visible)
             JumpToReply.Focus(FocusState.Programmatic);
         else if (ReviewingAnswers)
-            SubmitAnswers.Focus(FocusState.Programmatic);
+            FocusReview();
         else
             AgentAnswer.Focus(FocusState.Programmatic);
     }

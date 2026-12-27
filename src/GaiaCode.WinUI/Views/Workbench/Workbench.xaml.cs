@@ -725,8 +725,11 @@ public sealed partial class Workbench : Window
     {
         if (snapshot.Id != detail?.Id && snapshot.Id != callPanel?.SessionId)
             StopSpeech();
+        // During a call the live transcript, above the review controls, is the
+        // conversation's tail. A delegated follow-up must keep that tail loaded.
         var followLatest = detail?.Id != snapshot.Id ||
-            !turns.HasLater && Conversation.ScrollableHeight - Conversation.VerticalOffset <= 12;
+            !turns.HasLater && (callPanel?.Active == true && !readingEarlierCall ||
+                Conversation.ScrollableHeight - Conversation.VerticalOffset <= 12);
         bool switched = detail?.Id != snapshot.Id;
         if (switched)
             CancelPage();

@@ -370,7 +370,7 @@
                                       HorizontalContentAlignment="Stretch" HorizontalScrollMode="Disabled"
                                       HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Padding="16,12">
-                              <StackPanel x:Name="ConversationBody" Spacing="12">
+                              <StackPanel x:Name="ConversationBody" Spacing="12" SizeChanged="PreserveVisibleCall">
                                 <ItemsRepeater x:Name="History" VerticalCacheLength="1"
                                                AutomationProperties.Name="Earlier messages">
                                     <ItemsRepeater.ItemTemplate>
@@ -533,7 +533,8 @@
                                     </Expander>
                                 </StackPanel>
                             </Border>
-                            <Border x:Name="QuestionCard" Visibility="Collapsed" CornerRadius="14" Padding="12" SizeChanged="FitQuestionActions"
+                            <Border x:Name="QuestionCard" Visibility="Collapsed" CornerRadius="14" Padding="12"
+                                    SizeChanged="FitQuestionActions" PreviewKeyDown="QuestionKeyDown"
                                     BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                                 <StackPanel Spacing="8">
@@ -544,13 +545,17 @@
                                         <StackPanel Grid.ColumnSpan="2" x:Name="QuestionNavigation" Orientation="Horizontal"
                                                     Visibility="Collapsed" Spacing="4">
                                             <Button x:Name="PreviousQuestion" Style="{StaticResource SubtleButtonStyle}" Padding="6" MinWidth="30"
-                                                    Click="NavigateQuestion" AutomationProperties.Name="Previous question" ToolTipService.ToolTip="Previous question">
+                                                    Click="NavigateQuestion" AutomationProperties.Name="Previous question"
+                                                    AutomationProperties.AcceleratorKey="Ctrl+Page Up" ToolTipService.ToolTip="Previous question (Ctrl+Page Up)">
                                                 <FontIcon Glyph="&#xE76B;" FontSize="12"/>
                                             </Button>
+                                            <TextBlock x:Name="QuestionPrefix" Text="Question" VerticalAlignment="Center"
+                                                       Style="{StaticResource BodyStrongTextBlockStyle}" Visibility="Collapsed"/>
                                             <TextBlock x:Name="QuestionPosition" Style="{StaticResource BodyStrongTextBlockStyle}"
                                                        VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
                                             <Button x:Name="NextQuestion" Style="{StaticResource SubtleButtonStyle}" Padding="6" MinWidth="30"
-                                                    Click="NavigateQuestion" AutomationProperties.Name="Next question" ToolTipService.ToolTip="Next question">
+                                                    Click="NavigateQuestion" AutomationProperties.Name="Next question"
+                                                    AutomationProperties.AcceleratorKey="Ctrl+Page Down" ToolTipService.ToolTip="Next question (Ctrl+Page Down)">
                                                 <FontIcon Glyph="&#xE76C;" FontSize="12"/>
                                             </Button>
                                         </StackPanel>
@@ -566,13 +571,13 @@
                                     <ItemsControl x:Name="GroupReview" Visibility="Collapsed" AutomationProperties.Name="Review and edit answers">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Button Style="{StaticResource SubtleButtonStyle}" Padding="6,7"
+                                                <Button Style="{StaticResource SubtleButtonStyle}" Padding="6,3" MinHeight="44"
                                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                                         AutomationProperties.Name="{Binding AccessibleLabel}"
                                                         Click="EditGroupReply" ToolTipService.ToolTip="Edit answer">
                                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                                        <StackPanel Spacing="3">
-                                                            <TextBlock Text="{Binding Question}" TextWrapping="Wrap"
+                                                        <StackPanel Spacing="2">
+                                                            <TextBlock Text="{Binding Title}" TextWrapping="Wrap"
                                                                        Style="{ThemeResource BodyStrongTextBlockStyle}"/>
                                                             <TextBlock Text="{Binding Answer, TargetNullValue=Skipped}" TextWrapping="Wrap"
                                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
@@ -584,6 +589,9 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <TextBlock x:Name="ReviewVoiceHint" Visibility="Collapsed" TextWrapping="Wrap"
+                                               AutomationProperties.LiveSetting="Polite" Style="{ThemeResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                                     <TextBlock x:Name="AgentQuestion" TextWrapping="Wrap" TextTrimming="None" IsTextSelectionEnabled="True"
                                                AutomationProperties.LiveSetting="Polite"/>
                                     <ItemsControl x:Name="AnswerOptions" Visibility="Collapsed" AutomationProperties.Name="Suggested replies">
@@ -606,8 +614,8 @@
                                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8,6">
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                             <FontIcon Glyph="&#xE720;" FontSize="14"/>
-                                            <TextBlock x:Name="VoiceSuggestion" Grid.Column="1" TextWrapping="Wrap" MaxLines="2"
-                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="VoiceSuggestion" Grid.Column="1" TextWrapping="Wrap"
+                                                       TextTrimming="None" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="2" Text="Use" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                                        VerticalAlignment="Center"/>
                                         </Grid>
@@ -638,10 +646,10 @@
                                         <Button Grid.Column="1" x:Name="SkipItem" Content="Skip" Click="ToggleItemSkip"
                                                 Style="{StaticResource SubtleButtonStyle}" Padding="8,4"/>
                                         <Button Grid.Column="2" x:Name="NextPending" Content="Next" Click="NavigateQuestion"
-                                                ToolTipService.ToolTip="Move to an unanswered question" Visibility="Collapsed"/>
+                                                ToolTipService.ToolTip="Next unanswered question (Ctrl+Enter)" Visibility="Collapsed"/>
                                         <Button Grid.Column="2" x:Name="ReviewAnswers" Content="Review" Click="ReviewGroup"
                                                 Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed"
-                                                AutomationProperties.Name="Review answers" ToolTipService.ToolTip="Review and edit before submitting"/>
+                                                AutomationProperties.Name="Review answers" ToolTipService.ToolTip="Review and edit answers (Ctrl+Enter)"/>
                                         <Button Grid.Column="2" x:Name="SubmitAnswers" Content="Submit all" Click="RespondToQuestion"
                                                 Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed"
                                                 AutomationProperties.Name="Submit all answers" ToolTipService.ToolTip="Send all answers and skips together"/>

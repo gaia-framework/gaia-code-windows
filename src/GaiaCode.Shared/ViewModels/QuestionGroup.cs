@@ -4,9 +4,12 @@ using System.Text.Json;
 
 namespace GaiaCode.ViewModels;
 
-public sealed record QuestionReviewRow(int Index, string Question, string? Answer)
+public sealed record QuestionReviewRow(int Index, string Question, string? Answer, bool VoiceConflict = false)
 {
-    public string AccessibleLabel => $"Edit question {Index + 1}. {Question} {Answer ?? "Skipped"}";
+    public string Title => $"{Index + 1}. {Question}";
+
+    public string AccessibleLabel => $"Edit question {Index + 1}. {Question} {Answer ?? "Skipped"}" +
+        (VoiceConflict ? ". A different voice draft is available." : "");
 }
 
 /// <summary>One task's pending group. Local edits take precedence over incoming voice drafts.</summary>
@@ -27,6 +30,11 @@ public sealed class QuestionGroup
         public bool Edited { get; set; }
 
         public bool Resolved => Skipped || !string.IsNullOrWhiteSpace(Text);
+
+        public bool HasVoiceChoice => Item.Skipped || !string.IsNullOrWhiteSpace(Item.Draft);
+
+        public bool VoiceConflict => Edited && HasVoiceChoice &&
+            (Skipped != Item.Skipped || !Skipped && Text != Item.Draft);
 
         public void UseVoice()
         {
@@ -64,10 +72,9 @@ public sealed class QuestionGroup
 
     public bool HasUserInput => HasLocalChanges || navigated;
 
-    public bool HasVoiceChoice => Current.Skipped || !string.IsNullOrWhiteSpace(Current.Draft);
+    public bool HasVoiceChoice => Selected.HasVoiceChoice;
 
-    public bool CanUseVoice => Selected.Edited && HasVoiceChoice &&
-        (Skipped != Current.Skipped || !Skipped && Text != Current.Draft);
+    public bool CanUseVoice => Selected.VoiceConflict;
 
     public bool CanSubmit => drafts.All(draft => draft.Resolved);
 
@@ -135,7 +142,8 @@ public sealed class QuestionGroup
     public void UseVoice() => Selected.UseVoice();
 
     public QuestionReviewRow[] Review() => drafts.Select((draft, index) =>
-        new QuestionReviewRow(index, draft.Item.Text, draft.Skipped ? null : draft.Text.Trim())).ToArray();
+        new QuestionReviewRow(index, draft.Item.Text, draft.Skipped ? null : draft.Text.Trim(), draft.VoiceConflict))
+        .ToArray();
 
     public void Move(int offset)
     {

@@ -3,6 +3,8 @@ using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
 
 namespace GaiaCode.Views;
 
@@ -22,12 +24,17 @@ public sealed partial class Workbench
         {
             var before = items[index];
             var after = next!.Items![index];
-            if (before?.Id != after?.Id || before?.Draft != after?.Draft || before?.Skipped != after?.Skipped)
+            if (before == null || after == null || before.Id != after.Id || before.Text != after.Text ||
+                before.Draft != after.Draft || before.Skipped != after.Skipped ||
+                !SameOptions(before.Options, after.Options))
                 return false;
         }
 
         return true;
     }
+
+    private static bool SameOptions(string[]? left, string[]? right) =>
+        ReferenceEquals(left, right) || (left ?? []).SequenceEqual(right ?? [], StringComparer.Ordinal);
 
     private void ShowGroupPage()
     {
@@ -43,12 +50,13 @@ public sealed partial class Workbench
     private void UpdateGroupActions(bool ready)
     {
         var review = ReviewingAnswers;
-        if (!review)
-            GroupReview.ItemsSource = null;
-        else if (GroupReview.ItemsSource is QuestionReviewRow[] current && !current.SequenceEqual(group!.Review()))
-            GroupReview.ItemsSource = group.Review();
+        UpdateReviewRows(review);
+        if (GroupReview.Visibility != Show(review))
+        {
+            GroupReview.Visibility = Show(review);
+            UpdateComposerLimit();
+        }
 
-        GroupReview.Visibility = Show(review);
         GroupReview.IsEnabled = ready;
         AgentQuestion.Visibility = ReplyInput.Visibility = Show(!review);
         AnswerOptions.Visibility = Show(!review && AnswerOptions.Items.Count > 0);
@@ -83,11 +91,45 @@ public sealed partial class Workbench
         if (group.CanUseVoice)
         {
             VoiceSuggestion.Text = group.Current.Skipped ? "Skip requested by voice" : group.Current.Draft;
-            AutomationProperties.SetName(UseVoiceDraft, group.Current.Skipped ? "Use voice skip" : "Use voice reply");
+            AutomationProperties.SetName(UseVoiceDraft, group.Current.Skipped
+                ? "Skip as requested during the call" : $"Use voice reply. {group.Current.Draft}");
             ToolTipService.SetToolTip(UseVoiceDraft, group.Current.Skipped
                 ? "Skip this question as requested during the call."
                 : group.Current.Draft);
         }
+    }
+
+    private void UpdateReviewRows(bool review)
+    {
+        if (!review || group == null)
+        {
+            GroupReview.ItemsSource = null;
+            ReviewVoiceHint.Visibility = Visibility.Collapsed;
+            ReviewVoiceHint.Text = "";
+            return;
+        }
+
+        var rows = group.Review();
+        if (GroupReview.ItemsSource is not QuestionReviewRow[] current || !current.SequenceEqual(rows))
+            GroupReview.ItemsSource = rows;
+
+        var conflicts = rows.Where(row => row.VoiceConflict).Select(row => row.Index + 1).ToArray();
+        ReviewVoiceHint.Text = conflicts.Length switch
+        {
+            1 => $"Edit question {conflicts[0]} to compare its voice draft.",
+            > 1 => $"Edit questions {string.Join(", ", conflicts)} to compare voice drafts.",
+            _ when group.HasLocalChanges && callPanel?.Active == true =>
+                "Choose Submit all here to include typed edits.",
+            _ => ""
+        };
+        ReviewVoiceHint.Visibility = Show(ReviewVoiceHint.Text.Length > 0);
+    }
+
+    private void FocusReview()
+    {
+        GroupReview.UpdateLayout();
+        if (FocusManager.FindFirstFocusableElement(GroupReview) is Control first)
+            first.Focus(FocusState.Programmatic);
     }
 
     private void ReviewGroup(object sender, RoutedEventArgs args)
@@ -96,10 +138,61 @@ public sealed partial class Workbench
 
         GroupReview.ItemsSource = group.Review();
         UpdateAnswerControls();
-        GroupReview.UpdateLayout();
-        if (Microsoft.UI.Xaml.Input.FocusManager.FindFirstFocusableElement(GroupReview) is Control first)
-            first.Focus(FocusState.Programmatic);
+        FocusReview();
         ScrollToQuestion();
+    }
+
+    private void QuestionKeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        if (group == null || args.KeyStatus.WasKeyDown ||
+            args.Key is not (VirtualKey.Escape or VirtualKey.PageUp or VirtualKey.PageDown)) return;
+
+        static bool Down(VirtualKey key) => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+        if (Down(VirtualKey.Menu) || Down(VirtualKey.Shift)) return;
+        args.Handled = HandleGroupNavigation(args.Key, Down(VirtualKey.Control));
+    }
+
+    private bool HandleGroupNavigation(VirtualKey key, bool control)
+    {
+        if (group == null || QuestionCard.Visibility != Visibility.Visible) return false;
+        if (!control && key == VirtualKey.Escape && ReviewingAnswers && GroupReview.IsEnabled)
+        {
+            ReturnToEditor(edit: true);
+            return true;
+        }
+
+        if (!control || ReviewingAnswers || key is not (VirtualKey.PageUp or VirtualKey.PageDown)) return false;
+
+        var button = key == VirtualKey.PageUp ? PreviousQuestion : NextQuestion;
+        if (button.IsEnabled)
+            NavigateQuestion(button, new RoutedEventArgs());
+        return true;
+    }
+
+    private void ReturnToEditor(bool edit)
+    {
+        ShowGroupPage();
+        if (group?.HasLocalChanges == true) GroupEdited();
+        ComposerViewport.UpdateLayout();
+
+        // A collapsed Review or Next button otherwise moves focus to the unrelated
+        // follow-up composer. A new long question should start at its first line.
+        if (!edit && JumpToReply.Visibility == Visibility.Visible)
+        {
+            JumpToReply.Focus(FocusState.Programmatic);
+            ScrollToQuestion();
+            return;
+        }
+
+        AgentAnswer.SelectionStart = AgentAnswer.Text.Length;
+        AgentAnswer.SelectionLength = 0;
+        AgentAnswer.Focus(FocusState.Programmatic);
+        if (edit && JumpToReply.Visibility == Visibility.Visible)
+            AgentAnswer.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0.5 });
+        else
+            ScrollToQuestion();
     }
 
     private void EditGroupReply(object sender, RoutedEventArgs args)
@@ -108,9 +201,7 @@ public sealed partial class Workbench
             sender is not Button { DataContext: QuestionReviewRow item }) return;
 
         group.Move(item.Index - group.Index);
-        ShowGroupPage();
-        if (group.HasLocalChanges) GroupEdited();
-        ScrollToQuestion();
+        ReturnToEditor(edit: true);
     }
 
     private void NavigateQuestion(object sender, RoutedEventArgs args)
@@ -123,19 +214,16 @@ public sealed partial class Workbench
         else
             group.Move(ReferenceEquals(sender, NextQuestion) ? 1 : -1);
 
-        ShowGroupPage();
-        if (group.HasLocalChanges) GroupEdited();
-        ScrollToQuestion();
+        ReturnToEditor(edit: false);
     }
 
     private void ToggleItemSkip(object sender, RoutedEventArgs args)
     {
         if (group == null || !SkipItem.IsEnabled || AgentAnswer.IsReadOnly) return;
 
+        var index = group.Index;
         group.ToggleSkip();
-        GroupEdited();
-        ShowGroupPage();
-        ScrollToQuestion();
+        ReturnToEditor(edit: group.Index == index);
     }
 
     private void UseVoiceReply(object sender, RoutedEventArgs args)

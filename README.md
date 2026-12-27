@@ -84,6 +84,8 @@ Long questions and suggested replies wrap within the conversation. Scroll to rea
 
 When the agent asks several questions together, use the arrows beside **1 of 3** to review each one. Every question keeps its own draft. **Next** finds the next unanswered question. **Skip** applies to just that question and **Undo skip** restores its text. Once each item has an answer or an explicit skip, choose **Review**. Select any row to revise the reply or undo a skip. **Submit all** sends the group together.
 
+With the question focused, use **Ctrl+Page Up** or **Ctrl+Page Down** to move between questions. In a reply, **Ctrl+Enter** advances to the next unanswered question or opens the review. **Escape** returns from review to the editor. None of these shortcuts submits a group.
+
 During a call, open **Voice commands** in the call bar. Say “Code answer” followed by a reply, or “Code skip question” to move on. Say “Code previous question” or “Code next question” to navigate. Use “Code review answers” before “Code submit answers”. When you have also edited a reply on this PC, the microphone row lets you choose the voice draft instead. Review on screen and use **Submit all** to include your local edits. A spoken submission only sends drafts held by the server.
 
 On servers with an account scope, Windows encrypts unsent group replies on this PC and restores them when you reopen the same pending group. Submission and disconnection clear these drafts. They expire after seven days. Servers without an account scope keep local edits only in the paired window.

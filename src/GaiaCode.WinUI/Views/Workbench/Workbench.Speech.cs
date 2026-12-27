@@ -26,6 +26,7 @@ public sealed partial class Workbench
     private bool applyNewTaskDefault = true;
     private VoicePanel? callPanel;
     private bool readingEarlierCall;
+    private bool voiceAnchorPending;
     private ContentDialog? settingsDialog;
     private readonly HashSet<ReplyActions> actionBars = [];
 
@@ -390,15 +391,21 @@ public sealed partial class Workbench
 
     private void PreserveVisibleCall(object sender, SizeChangedEventArgs args)
     {
-        // Shrinking the window can reflow both messages and controls. Keep the latest
-        // speech visible unless the user deliberately scrolled back through the thread.
-        if (closed || readingEarlierCall || callPanel?.Active != true || turns.HasLater ||
-            args.NewSize.Height <= 0 || args.NewSize.Height >= args.PreviousSize.Height)
+        // The code task can add messages above a full transcript. Its own size
+        // does not change, but the last spoken reply moves below the viewport.
+        if (args.NewSize.Height != args.PreviousSize.Height && args.NewSize.Height > 0)
+            QueueVoiceAnchor();
+    }
+
+    private void QueueVoiceAnchor()
+    {
+        if (voiceAnchorPending || closed || readingEarlierCall || turns.HasLater ||
+            callPanel is not { Active: true } panel || Thread.Visibility != Visibility.Visible)
             return;
 
-        var panel = callPanel;
-        DispatcherQueue.TryEnqueue(() =>
+        voiceAnchorPending = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
+            voiceAnchorPending = false;
             if (callPanel == panel && panel.Active && !readingEarlierCall) ScrollToVoice();
         });
     }
@@ -427,10 +434,7 @@ public sealed partial class Workbench
             return;
         }
 
-        var top = VoiceHost.TransformToVisual(Conversation).TransformPoint(default).Y;
-        var priorBottom = top + args.PreviousSize.Height;
-        if (priorBottom > 0 && priorBottom <= Conversation.ViewportHeight + 12)
-            DispatcherQueue.TryEnqueue(ScrollToVoice);
+        QueueVoiceAnchor();
     }
 
     private void ShowInlineVoice(object sender, RoutedEventArgs args) => FocusVoice();

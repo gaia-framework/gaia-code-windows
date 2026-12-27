@@ -77,12 +77,14 @@ public sealed partial class Workbench
             await ExpectAsync("Voice drafts", "Code review answers.");
             Ensure(detail?.Question != null && group!.Answered == 2 && group.SkippedCount == 1);
             await CaptureAsync("live-voice-review", ElementTheme.Light);
+            Ensure(LiveCallInView() && LatestSpeechVisible(list));
             await ExpectAsync("Submitted all 3", "Code submit answers.");
             await AwaitVoiceAsync(() => detail?.Question == null && group == null && !busy, "Voice submission");
             var rows = detail!.History!.SelectMany(turn => turn.Clarifications ?? []).ToArray();
             Ensure(rows.Length == 3 && rows[0].Answer?.Contains("local", StringComparison.OrdinalIgnoreCase) == true &&
                 rows[1].Answer == null && rows[2].Answer?.Contains("brief", StringComparison.OrdinalIgnoreCase) == true);
             await CaptureAsync("live-voice-submitted", ElementTheme.Dark);
+            Ensure(LiveCallInView() && LatestSpeechVisible(list));
         }
         finally
         {

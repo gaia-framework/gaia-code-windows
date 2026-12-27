@@ -91,7 +91,8 @@ public partial class App
                 {
                     await workspace.VerifyQuestionLayoutAsync();
                     File.WriteAllText(path, "PASS WinUI long questions, unbroken suggestions, scrolling, reply access, " +
-                        "approval switching, draft retention, new prompt position, resize, grouped navigation, " +
+                        "approval switching, draft retention, new prompt position, resize, grouped keyboard navigation, " +
+                        "editable review, dynamic options, five questions and 4,000-character draft, " +
                         "skip and undo, encrypted draft recovery, merged voice drafts and one submission");
                 }
                 finally { workspace.Close(); }

@@ -46,17 +46,27 @@ public sealed partial class Workbench
     private bool WaitingForReview => detail is { Review: null } && !Interactive && !SupportsShell;
     private bool WorkspaceAvailable => detail != null && (!WaitingForReview || access?.SideChat == true);
 
+    private void UpdateComposerLimit()
+    {
+        if (ComposerViewport == null || QuestionCard == null) return;
+        var height = CanvasGrid.ActualHeight;
+        // Reviewing several answers takes more room than editing one. Preserve the
+        // conversation above it and let oversized content scroll in one viewport.
+        var review = QuestionCard.Visibility == Visibility.Visible && ReviewingAnswers;
+        var max = review
+            ? Math.Min(height - 128, height * 0.77)
+            : Math.Min(height - 200, height * 0.68);
+        ComposerViewport.MaxHeight = QuestionCard.Visibility == Visibility.Visible ||
+            ApprovalCard.Visibility == Visibility.Visible || Queued.Visibility == Visibility.Visible
+            ? Math.Max(160, max)
+            : double.PositiveInfinity;
+    }
+
     private void LayoutPanes()
     {
         if (CanvasGrid == null || Body == null || Thread == null) return;
         UpdateComposerLayout();
-        // Keep the reply and follow-up controls reachable in short windows while
-        // leaving space for the conversation. Longer questions can scroll.
-        if (ComposerViewport != null && QuestionCard != null)
-            ComposerViewport.MaxHeight = QuestionCard.Visibility == Visibility.Visible ||
-                ApprovalCard.Visibility == Visibility.Visible || Queued.Visibility == Visibility.Visible
-                ? Math.Max(160, Math.Min(CanvasGrid.ActualHeight - 200, CanvasGrid.ActualHeight * 0.68))
-                : double.PositiveInfinity;
+        UpdateComposerLimit();
 
         // A stopped run may have no review at all. Never replace the thread with an empty pane.
         bool visible = WorkspaceAvailable && paneOpen && (WaitingForReview

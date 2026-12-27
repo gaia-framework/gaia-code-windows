@@ -78,10 +78,15 @@ public sealed partial class Workbench
             Thread.Visibility != Visibility.Visible || Conversation.ScrollableHeight < 1)
             return;
 
-        if (callPanel?.Active == true && movement != 0)
+        // The viewport can move down while virtual rows above the call are
+        // measured. Only an upward move away from the call suspends following.
+        if (callPanel?.Active == true && movement != 0 && !voiceAnchorPending)
         {
             var bottom = VoiceHost.TransformToVisual(Conversation).TransformPoint(default).Y + VoiceHost.ActualHeight;
-            readingEarlierCall = bottom > Conversation.ViewportHeight + 12;
+            if (bottom <= Conversation.ViewportHeight + 12)
+                readingEarlierCall = false;
+            else if (movement < 0)
+                readingEarlierCall = true;
         }
 
         var margin = Conversation.ViewportHeight * 1.25;

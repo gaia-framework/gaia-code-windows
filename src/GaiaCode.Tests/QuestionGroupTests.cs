@@ -50,6 +50,38 @@ public sealed class QuestionGroupTests
     }
 
     [Fact]
+    public void ReviewIdentifiesOnlyRepliesThatDifferFromTheVoiceCall()
+    {
+        var group = QuestionGroup.Open(Request)!;
+        group.Edit("Weekdays");
+        group.Advance();
+        group.Edit("UTC");
+        group.Advance();
+        group.ToggleSkip();
+        var items = Request.Items!;
+        Assert.True(group.Merge(Request with
+        {
+            Items =
+            [
+                items[0] with { Draft = "All" },
+                items[1] with { Draft = "UTC" },
+                items[2] with { Draft = "Brief" }
+            ]
+        }));
+
+        var rows = group.Review();
+        Assert.Equal("1. Which days?", rows[0].Title);
+        Assert.True(rows[0].VoiceConflict);
+        Assert.Equal("Weekdays", rows[0].Answer);
+        Assert.False(rows[1].VoiceConflict);
+        Assert.True(rows[2].VoiceConflict);
+        Assert.Null(rows[2].Answer);
+        group.UseVoice();
+        Assert.False(group.Review()[2].VoiceConflict);
+        Assert.Equal("Brief", group.Review()[2].Answer);
+    }
+
+    [Fact]
     public void DismissedItemsRetainTheirDraftUntilTheGroupIsSent()
     {
         var group = QuestionGroup.Open(Request)!;

@@ -3,6 +3,7 @@ using Gaia.Sdk.Code;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Foundation;
+using Windows.System;
 
 namespace GaiaCode.Views;
 
@@ -103,6 +104,62 @@ public sealed partial class Workbench
             CheckText(replacement.Text);
             Ensure(JumpToReply.Visibility == Visibility.Collapsed && VisibleInComposer(AgentAnswer));
             Ensure(fixture.Replies == 0 && fixture.Decisions.Count == 0);
+
+            CodeQuestionItem[] choices =
+            [
+                new("location", prompt, [path, suggestion]),
+                new("zone", "Which time zone should I use?", ["Local", "UTC"]),
+                new("theme", "Which theme should I test?", ["Light", "Dark"]),
+                new("wrap", "Should long labels wrap to a new line?", ["Yes", "No"]),
+                new("summary", "How much detail belongs in the test report?", ["Brief", "Detailed"])
+            ];
+            var groupPrompt = new CodePendingQuestion("review-layout", "Calendar layout", []) { Items = choices };
+            var groupTask = fixture.Update = pending with { Question = groupPrompt, Approval = null, Version = request.Version + 2 };
+            await ResizeAsync(360, 480);
+            Accept(groupTask);
+            await CaptureAsync("group-long-top", ElementTheme.Dark);
+            CheckText(prompt);
+            InvokeButton(JumpToReply);
+            await AwaitVoiceAsync(() => VisibleInComposer(AgentAnswer), "Long group keyboard entry");
+            var draft = new string('m', 4000);
+            AgentAnswer.Text = draft;
+            await AwaitVoiceAsync(() => group?.Text == draft, "Maximum length draft");
+            Ensure(HandleGroupNavigation(VirtualKey.PageDown, control: true));
+            Ensure(AgentAnswer.Text == "" && QuestionPosition.Text == "2 of 5");
+            AgentAnswer.Text = "Use the viewer’s local time zone.";
+            await AwaitVoiceAsync(() => NextPending.IsEnabled, "Local preference");
+            var updated = choices.ToArray();
+            updated[1] = choices[1] with { Options = ["Local time", "UTC", "Pacific time"] };
+            fixture.Update = groupTask with { Question = groupPrompt with { Items = updated } };
+            await ReadStatusAsync(connection!, detail!);
+            await AwaitVoiceAsync(() => Descendants<Button>(AnswerOptions).Count() == 3, "Updated suggestions");
+            Ensure(AgentAnswer.Text == "Use the viewer’s local time zone.");
+            Ensure(HandleGroupNavigation(VirtualKey.PageUp, control: true));
+            await Task.Delay(250);
+            Ensure(AgentAnswer.Text == draft && ComposerViewport.VerticalOffset < 2);
+            Ensure(HandleGroupNavigation(VirtualKey.PageDown, control: true));
+            InvokeButton(NextPending);
+            Ensure(QuestionPosition.Text == "3 of 5");
+            InvokeButton(SkipItem);
+            Ensure(QuestionPosition.Text == "4 of 5");
+            AgentAnswer.Text = "Yes";
+            await AwaitVoiceAsync(() => NextPending.IsEnabled, "Fourth answer");
+            InvokeButton(NextPending);
+            AgentAnswer.Text = "Brief";
+            await AwaitVoiceAsync(() => ReviewAnswers.IsEnabled, "Fifth answer");
+            await ResizeAsync(420, 365);
+            InvokeButton(ReviewAnswers);
+            await CaptureAsync("group-long-review", ElementTheme.Light);
+            Ensure(ComposerViewport.VerticalOffset < 2 && ComposerViewport.ScrollableWidth < 1);
+            Ensure(GroupReview.Items.Count == 5 && JumpToReply.Visibility == Visibility.Visible);
+            InvokeButton(JumpToReply);
+            await AwaitVoiceAsync(() => VisibleInComposer(SubmitAnswers), "Jump to submit");
+            await CaptureAsync("group-long-submit", ElementTheme.Light);
+            Ensure(!HandleGroupNavigation(VirtualKey.PageDown, control: true));
+            Ensure(HandleGroupNavigation(VirtualKey.Escape, control: false));
+            Ensure(AgentAnswer.Text == "Brief" && AgentAnswer.SelectionStart == AgentAnswer.Text.Length);
+            Ensure(!ReviewingAnswers && fixture.GroupReplies == 0);
+            await ResizeAsync(1280, 860);
 
             await VerifyQuestionGroupAsync(fixture, active: false);
 
