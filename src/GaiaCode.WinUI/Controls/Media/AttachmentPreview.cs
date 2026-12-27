@@ -95,23 +95,38 @@ internal static class AttachmentPreview
     internal static async Task ShowAsync(PromptAttachment item, XamlRoot root, CancellationToken owner)
     {
         using var showing = CancellationTokenSource.CreateLinkedTokenSource(owner);
+        var title = new TextBlock { Text = item.File.Name, TextTrimming = TextTrimming.CharacterEllipsis };
+        ToolTipService.SetToolTip(title, item.File.Name);
         var viewport = new Grid
         {
-            Width = Math.Clamp(root.Size.Width - 96, 160, 470),
-            Height = Math.Clamp(root.Size.Height - 230, 124, item.File.Kind == "audio" ? 140 : 440),
             Children = { new ProgressRing { IsActive = true, Width = 28, Height = 28 } }
         };
+
+        void Fit(XamlRoot host, XamlRootChangedEventArgs? _)
+        {
+            title.MaxWidth = viewport.Width = Math.Clamp(host.Size.Width - 96, 160, 470);
+            viewport.Height = Math.Clamp(host.Size.Height - 230, 124, item.File.Kind == "audio" ? 140 : 440);
+            if (viewport.Children.FirstOrDefault() is ScrollViewer { Content: Image image })
+            {
+                // Keep the unzoomed image fitted without re-reading the attachment.
+                image.Width = viewport.Width;
+                image.Height = viewport.Height;
+            }
+        }
+
+        Fit(root, null);
         var dialog = new ContentDialog
         {
             XamlRoot = root,
             RequestedTheme = (root.Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
-            Title = new TextBlock { Text = item.File.Name, TextTrimming = TextTrimming.CharacterEllipsis },
+            Title = title,
             Content = viewport,
             CloseButtonText = "Close"
         };
 
         try
         {
+            root.Changed += Fit;
             var close = dialog.ShowAsync().AsTask();
             using var dismissed = owner.Register(() => viewport.DispatcherQueue.TryEnqueue(dialog.Hide));
             var loading = LoadPreviewAsync(item, viewport, close, showing.Token);
@@ -122,6 +137,10 @@ internal static class AttachmentPreview
         catch (Exception error) when (Unavailable(error))
         {
             // The owner window may close or another system dialog may already be open.
+        }
+        finally
+        {
+            root.Changed -= Fit;
         }
     }
 
@@ -158,7 +177,13 @@ internal static class AttachmentPreview
             using var input = stream.AsRandomAccessStream();
             using var source = MediaSource.CreateFromStream(input, item.File.MimeType);
             using var playback = new MediaPlayer { AutoPlay = false };
-            var player = new MediaPlayerElement { AreTransportControlsEnabled = true };
+            var player = new MediaPlayerElement
+            {
+                AreTransportControlsEnabled = true,
+                // WinUI's default 296-DIP minimum plus margins clips the time and
+                // rightmost playback controls when the window is snapped narrow.
+                TransportControls = new MediaTransportControls { MinWidth = 0, Margin = new Thickness(0) }
+            };
             playback.MediaFailed += (_, _) => viewport.DispatcherQueue.TryEnqueue(() => ShowFailure(viewport, token));
             playback.Source = source;
             player.SetMediaPlayer(playback);

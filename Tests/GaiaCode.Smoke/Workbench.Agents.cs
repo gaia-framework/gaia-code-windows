@@ -79,8 +79,8 @@ public sealed partial class Workbench
             Permissions.Visibility == Visibility.Visible && Permissions.ActualWidth > 0, "Task options");
         await Task.Delay(120);
         InvokeButton(Permissions);
-        await Task.Delay(340);
-        Ensure(DelegationPicker.IsLoaded);
+        await AwaitVoiceAsync(() => DelegationPicker.IsLoaded && PermissionSheet.ActualWidth > 0,
+            "Open task options");
         DelegationPicker.SelectedItem = DelegationPicker.Items.Cast<DelegationMode>().Single(choice => choice.Id == mode);
         await Task.Delay(140);
         Ensure(RequestedDelegation == mode);
@@ -95,9 +95,11 @@ public sealed partial class Workbench
         Ensure(RequestedAgentWorkspace == workspace);
         if (local) Ensure(EditScope.Text == AgentWorkspaceChoice.From(workspace).Explain(true));
         var capture = local ? "local" : workspace == "shared" ? "shared" : mode;
+        if (Frame.ActualWidth < 350) capture += "-narrow";
+        Ensure(PermissionViewport.ScrollableWidth == 0 && PermissionSheet.ActualWidth <= Frame.ActualWidth);
         await RenderProofAsync("agents-options-" + capture, PermissionSheet, true);
         PermissionFlyout.Hide();
-        await Task.Delay(220);
+        await AwaitVoiceAsync(() => !PermissionSheet.IsLoaded, "Close task options");
     }
 
     private async Task<AgentPage> OpenAgentPageAsync(ContentDialog dialog, string name)
@@ -175,6 +177,8 @@ public sealed partial class Workbench
                 var messages = (ListView)page.FindName("Transcript");
                 Ensure(messages.Items.Count == 2);
                 await RenderProofAsync("agents-detail", dialog);
+                await VerifyContextAsync((ContextButton)page.FindName("Usage"), "agents-context",
+                    "Agent context", "35%", 14000, 40000);
                 InvokeButton((Button)page.FindName("EarlierMessages"));
                 await AwaitVoiceAsync(() => messages.Items.Count == 4, "Earlier messages");
                 var order = messages.Items.Cast<AgentLine>().Select(item => item.Message.Id);
@@ -209,6 +213,7 @@ public sealed partial class Workbench
                 await Task.Delay(260);
                 await RenderProofAsync("agents-finished", dialog);
                 var old = await OpenAgentPageAsync(dialog, finished.Name);
+                Ensure(((ContextButton)old.FindName("Usage")).Visibility == Visibility.Collapsed);
                 Ensure(Descendants<ReplyText>(old).Any(report => report.Text.Contains("**360 pixels**")));
                 await RenderProofAsync("agents-legacy", dialog);
             });
@@ -218,8 +223,10 @@ public sealed partial class Workbench
             await Task.Delay(300);
             await InspectAgentsAsync("agents-compact", async dialog =>
             {
-                await OpenAgentPageAsync(dialog, running.Name);
+                var page = await OpenAgentPageAsync(dialog, running.Name);
                 await RenderProofAsync("agents-detail-compact", dialog);
+                await VerifyContextAsync((ContextButton)page.FindName("Usage"), "agents-context-compact",
+                    "Agent context", "35%", 14000, 40000);
             });
             SetUpAgentTask();
             var managed = (CodeTarget)Target.SelectedItem;
@@ -248,6 +255,13 @@ public sealed partial class Workbench
             access = access with { LocalAgentEdits = true };
             UpdatePermissions();
             Ensure(RequestedAgentWorkspace == null && WorkspacePicker.Visibility == Visibility.Visible);
+            AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 345, 530));
+            var delegationOnly = managed with { AgentDebug = false, AutoApproveTools = [] };
+            access = access with { Targets = [delegationOnly] };
+            UpdatePermissions();
+            await Task.Delay(260);
+            await ChooseDelegationAsync("team", "isolated");
+            Ensure(PermissionsHint.Text.Contains("Follow-ups keep the same settings"));
             access = access! with { DelegationModes = null };
             UpdatePermissions();
             Ensure(AgentOptions.Visibility == Visibility.Collapsed && RequestedDelegation == null);

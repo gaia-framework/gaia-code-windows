@@ -40,6 +40,20 @@ public sealed class PromptAttachmentTests
     }
 
     [Fact]
+    public void UnsupportedFilesAreCountedWithoutPuttingLongPathsInTheComposer()
+    {
+        var audio = Media("audio/wav");
+        var image = Media();
+        var draft = new PromptAttachments();
+        draft.Add([audio with { File = audio.File with { Name = new string('x', 175) + ".wav" } }, image]);
+
+        Assert.Equal("Switch models or remove the 2 marked files.", draft.Unsupported([]));
+        Assert.Equal("Switch models or remove the unsupported audio file.", draft.Unsupported(["image"]));
+        draft.Remove(audio.File.Id);
+        Assert.Null(draft.Unsupported(["image"]));
+    }
+
+    [Fact]
     public void RejectedBatchesLeaveTheExistingDraftIntact()
     {
         var draft = new PromptAttachments();

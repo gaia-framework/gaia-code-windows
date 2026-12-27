@@ -10,6 +10,36 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private async Task VerifyContextAsync(ContextButton control, string name, string label,
+        string percentLabel, int used, int limit)
+    {
+        var trigger = (Button)control.FindName("Trigger");
+        var ring = (ProgressRing)control.FindName("ContextRing");
+        Ensure(trigger.ActualWidth == 34 && ring.ActualWidth == 18);
+        Ensure(!Descendants<TextBlock>(trigger).Any(block => block.Text.Contains('%')));
+        Ensure(AutomationProperties.GetName(trigger).Contains(percentLabel));
+        Ensure(ToolTipService.GetToolTip(trigger)?.ToString() == label);
+
+        InvokeButton(trigger);
+        var flyout = (Flyout)trigger.Flyout;
+        var viewport = (ScrollViewer)flyout.Content;
+        var sheet = (StackPanel)viewport.Content;
+        await AwaitVoiceAsync(() => sheet.IsLoaded && sheet.ActualWidth > 0, "Display context");
+        var meter = (ProgressBar)sheet.FindName("InputMeter");
+        var heading = (TextBlock)sheet.FindName("ContextHeading");
+        var percent = (TextBlock)sheet.FindName("ContextPercent");
+        var detail = (TextBlock)sheet.FindName("ContextMeasured");
+        Ensure(heading.Text == label && percent.Text == percentLabel && meter.Value == used && meter.Maximum == limit);
+        Ensure(detail.Text.StartsWith(percentLabel.StartsWith('≈') ? "Estimated" : "Measured"));
+        Ensure(sheet.ActualWidth <= Frame.ActualWidth && viewport.ScrollableWidth == 0);
+        var titleStart = heading.TransformToVisual(sheet).TransformPoint(default).X;
+        var percentStart = percent.TransformToVisual(sheet).TransformPoint(default).X;
+        Ensure(titleStart + heading.ActualWidth < percentStart && percentStart + percent.ActualWidth <= sheet.ActualWidth);
+        await RenderProofAsync(name, sheet, true);
+        flyout.Hide();
+        await Task.Delay(180);
+    }
+
     private const string EditId = "5af35358-3e18-405f-b970-0120a1d00b78";
     private const string CheckId = "f24dd860-34bd-4290-93d4-5f8e8e2a858b";
     private const string CapturedOutput = "✓ 12 layout tests passed\n✓ 3 phone sizes · 390px, 412px and 430px";
@@ -92,7 +122,7 @@ public sealed partial class Workbench
             Accept(session with { Version = 4, State = "running", History = [turn with { Activity = running, Summary = "" }], Review = null,
                 Attempt = "tool-run", Message = null });
             UpdateControls();
-            Ensure(ContextPercent.Text == "33%");
+            Ensure(ContextMeter.Visibility == Visibility.Visible);
             await Task.Delay(200);
             InvokeButton(Descendants<Button>(CurrentRun).Single(button => button.Name == "ToolGroupButton" &&
                 button.Visibility == Visibility.Visible));
@@ -105,7 +135,7 @@ public sealed partial class Workbench
             await Task.Delay(150);
             Accept(session);
             UpdateControls();
-            Ensure(ContextPercent.Text == "≈33%" && ContextMeter.Visibility == Visibility.Visible);
+            Ensure(ContextMeter.Visibility == Visibility.Visible);
             await CaptureAsync("activity-group", ElementTheme.Dark);
             await CaptureContextAsync("activity-context");
             var group = Descendants<Button>(CurrentRun).Single(button => button.Name == "ToolGroupButton"
@@ -145,28 +175,13 @@ public sealed partial class Workbench
             await WaitForAsync(() => !busy && opened?.Path == "src/main.js" && Editor.Visibility == Visibility.Visible);
             await CaptureAsync("activity-file", ElementTheme.Dark);
             Accept(session with { Version = 7, History = [turn, new("Next", "")] });
-            Ensure(ContextMeter.Visibility == Visibility.Collapsed && ContextPercent.Text.Length == 0);
+            Ensure(ContextMeter.Visibility == Visibility.Collapsed);
+            Ensure(AutomationProperties.GetName((Button)ContextMeter.FindName("Trigger")).Length == 0);
         }
         finally { await DisconnectAsync(); }
 
-        async Task CaptureContextAsync(string name, string percentLabel = "≈33%")
-        {
-            Ensure(ContextMeter.ActualWidth == 34 && ContextRing.ActualWidth == 18);
-            Ensure(!Descendants<TextBlock>(ContextMeter).Any(block => block.Text.Contains('%')));
-            Ensure(AutomationProperties.GetName(ContextMeter).Contains(percentLabel));
-            Ensure(ToolTipService.GetToolTip(ContextMeter)?.ToString() == "Context window");
-            InvokeButton(ContextMeter);
-            await WaitForAsync(() => ContextSheet.IsLoaded && ContextSheet.ActualWidth > 0);
-            Ensure(ContextPercent.Text == percentLabel && InputMeter.Value == 39000 && InputMeter.Maximum == 120000);
-            Ensure(ContextMeasured.Text.StartsWith(percentLabel.StartsWith('≈') ? "Estimated" : "Measured"));
-            Ensure(ContextSheet.ActualWidth <= Frame.ActualWidth && ContextViewport.ScrollableWidth == 0);
-            var title = ContextHeading.TransformToVisual(ContextSheet).TransformPoint(default).X;
-            var percent = ContextPercent.TransformToVisual(ContextSheet).TransformPoint(default).X;
-            Ensure(title + ContextHeading.ActualWidth < percent && percent + ContextPercent.ActualWidth <= ContextSheet.ActualWidth);
-            await RenderProofAsync(name, ContextSheet, true);
-            ContextFlyout.Hide();
-            await Task.Delay(170);
-        }
+        Task CaptureContextAsync(string name, string percentLabel = "≈33%") =>
+            VerifyContextAsync(ContextMeter, name, "Context window", percentLabel, 39000, 120000);
 
         Button Find(string id, string name) => Descendants<Button>(CurrentRun).Single(button =>
             button.Name == name && button.DataContext is ToolActivity row && row.Entry.Id == id);

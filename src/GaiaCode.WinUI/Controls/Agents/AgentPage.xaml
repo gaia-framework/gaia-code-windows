@@ -34,12 +34,15 @@
                             <TextBlock Text="Assignment" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
                             <TextBlock x:Name="Assignment" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                         </StackPanel>
-                        <TextBlock x:Name="Model" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                        <TextBlock x:Name="Usage" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-                        <TextBlock x:Name="Updated" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Spacing="3" VerticalAlignment="Center">
+                                <TextBlock x:Name="Model" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <TextBlock x:Name="Updated" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </StackPanel>
+                            <controls:ContextButton x:Name="Usage" Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                        </Grid>
                     </StackPanel>
                     <TextBlock x:Name="Workspace" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     <StackPanel x:Name="Files" Spacing="5">

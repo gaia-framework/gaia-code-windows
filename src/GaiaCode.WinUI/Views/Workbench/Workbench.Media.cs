@@ -34,7 +34,7 @@ public sealed partial class Workbench
     }
 
     private void ConnectDraftMedia(object sender, RoutedEventArgs args)
-        => SelectedMedia.Draft(ViewModel.Attachments.Items);
+        => SelectedMedia.Draft(ViewModel.Attachments.Items, kinds);
 
     private bool UpdateAttachments()
     {
@@ -57,7 +57,7 @@ public sealed partial class Workbench
         Attach.Visibility = Show(offered);
         Attach.IsEnabled = offered && Prompt.IsEnabled && !choosingMedia && kinds.Length != 0;
         var wasEmpty = SelectedMedia.Visibility == Visibility.Collapsed;
-        SelectedMedia.Draft(media.Items);
+        SelectedMedia.Draft(media.Items, kinds);
         if (wasEmpty == media.HasItems) UpdateComposerLimit();
         SelectedMedia.IsEnabled = !busy && !choosingMedia;
         var reason = media.Unsupported(kinds);

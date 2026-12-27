@@ -1,0 +1,41 @@
+<UserControl x:Class="GaiaCode.Controls.ContextButton"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Visibility="Collapsed" IsTabStop="False">
+    <Button x:Name="Trigger" Width="34" Height="34" Padding="6" CornerRadius="17"
+            ToolTipService.ToolTip="Context window" Style="{StaticResource SubtleButtonStyle}">
+        <Grid Width="18" Height="18" VerticalAlignment="Center">
+            <Ellipse Stroke="{ThemeResource TextFillColorTertiaryBrush}" StrokeThickness="2" Opacity=".65"/>
+            <ProgressRing x:Name="ContextRing" IsIndeterminate="False" Minimum="0" Maximum="100"
+                          Width="18" Height="18" AutomationProperties.AccessibilityView="Raw"/>
+        </Grid>
+        <Button.Flyout>
+            <Flyout x:Name="BudgetFlyout" Placement="TopEdgeAlignedRight" Opening="FitContext">
+                <Flyout.FlyoutPresenterStyle>
+                    <Style TargetType="FlyoutPresenter">
+                        <Setter Property="Padding" Value="0"/>
+                    </Style>
+                </Flyout.FlyoutPresenterStyle>
+                <ScrollViewer x:Name="ContextViewport" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="ContextSheet" Width="320" Padding="16" Spacing="10"
+                                Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <TextBlock x:Name="ContextHeading" Text="Context window" Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                       TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="ContextPercent" Grid.Column="1" Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                        </Grid>
+                        <ProgressBar x:Name="InputMeter" Minimum="0" AutomationProperties.Name="Input tokens used"/>
+                        <TextBlock x:Name="InputBudget" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="OutputReserve" TextWrapping="Wrap"
+                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock x:Name="ContextMeasured" TextWrapping="Wrap"
+                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Flyout>
+        </Button.Flyout>
+    </Button>
+</UserControl>

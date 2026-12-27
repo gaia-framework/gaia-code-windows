@@ -49,16 +49,24 @@ public sealed partial class Workbench
     private void UpdateComposerLimit()
     {
         if (ComposerViewport == null || QuestionCard == null) return;
+
+        // The repository chooser and composer share the entire new-task page.
+        // Reserving room for a missing conversation hides Send behind an unnecessary scroll.
+        if (detail == null)
+        {
+            ComposerViewport.MaxHeight = double.PositiveInfinity;
+            return;
+        }
+
         var height = CanvasGrid.ActualHeight;
         // Reviewing several answers takes more room than editing one. Preserve the
         // conversation above it and let oversized content scroll in one viewport.
-        var review = QuestionCard.Visibility == Visibility.Visible && ReviewingAnswers;
-        var max = review
-            ? Math.Min(height - 128, height * 0.77)
+        var question = QuestionCard.Visibility == Visibility.Visible;
+        var max = question
+            ? Math.Min(height - 128, height * (ReviewingAnswers ? 0.77 : 0.68))
             : Math.Min(height - 200, height * 0.68);
-        ComposerViewport.MaxHeight = QuestionCard.Visibility == Visibility.Visible ||
-            ApprovalCard.Visibility == Visibility.Visible || Queued.Visibility == Visibility.Visible ||
-            ViewModel.Attachments.HasItems
+        ComposerViewport.MaxHeight = question || ApprovalCard.Visibility == Visibility.Visible ||
+            Queued.Visibility == Visibility.Visible || ViewModel.Attachments.HasItems
             ? Math.Max(160, max)
             : double.PositiveInfinity;
     }

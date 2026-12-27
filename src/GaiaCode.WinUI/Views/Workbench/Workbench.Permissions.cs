@@ -132,6 +132,14 @@ public sealed partial class Workbench
 
     private void PermissionChanged(object sender, RoutedEventArgs args) => DescribePermission();
 
+    private void FitPermissions(object sender, object args)
+    {
+        PermissionSheet.Width = Math.Clamp(Frame.ActualWidth - 42, 200, 330);
+        PermissionViewport.MaxHeight = Math.Clamp(Frame.ActualHeight - 92, 120, 660);
+        DebugChoices.Orientation = PermissionSheet.Width < 305 ? Orientation.Vertical : Orientation.Horizontal;
+        DebugChoices.Spacing = DebugChoices.Orientation == Orientation.Horizontal ? 10 : 4;
+    }
+
     private void DescribePermission()
     {
         if (PermissionDot == null || DelegationPicker == null || WorkspacePicker == null || EditScope == null) return;
@@ -162,7 +170,9 @@ public sealed partial class Workbench
             PermissionText.Text = delegation.Id == null ? "Task options" : delegation.Name;
 
         PermissionDot.Visibility = Show(granted || HasSavedPermissions || delegation?.Id != null);
-        var label = $"Permissions · {mode} · Debugging: {debugging}";
+        var permissionsOffered = ApprovalModes.Visibility == Visibility.Visible ||
+            DebugScopes.Visibility == Visibility.Visible || HasSavedPermissions;
+        var label = permissionsOffered ? $"Permissions · {mode} · Debugging: {debugging}" : "Task options";
         if (delegation != null)
             label += $" · Delegation: {delegation.Name}";
         if (delegation?.Id != null) label += $" · {workspace.Name}";
@@ -174,7 +184,11 @@ public sealed partial class Workbench
                 ? "Changes apply when you send. Queued messages use saved session permissions."
                 : "This turns off after you send."
             : "Queued messages use saved permissions. Revoking permissions does not resolve a pending request.";
-        if (HasSavedPermissions)
+        if (!permissionsOffered)
+            hint = detail == null
+                ? "Choose how agents work before starting this task. Follow-ups keep the same settings."
+                : "This task keeps the settings chosen when it started.";
+        else if (HasSavedPermissions)
         {
             var current = saved?.AutoApprove == true ? "Auto" : "Ask";
             var scope = saved?.Debug == true ? "on" : "off";

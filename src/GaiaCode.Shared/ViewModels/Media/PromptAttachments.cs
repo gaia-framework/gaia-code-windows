@@ -24,9 +24,21 @@ public sealed partial class PromptAttachments : ObservableObject
     {
         if (!HasItems) return null;
 
-        var incompatible = Items.FirstOrDefault(item => !allowed.Contains(item.File.Kind, StringComparer.Ordinal));
-        return incompatible == null ? null :
-            $"Choose a model that accepts {incompatible.File.Kind} files or remove {incompatible.File.Name}.";
+        int count = 0;
+        string? kind = null;
+        foreach (var item in Items)
+        {
+            if (allowed.Contains(item.File.Kind, StringComparer.Ordinal)) continue;
+            count++;
+            kind = item.File.Kind;
+        }
+
+        return count switch
+        {
+            0 => null,
+            1 => $"Switch models or remove the unsupported {kind} file.",
+            _ => $"Switch models or remove the {count} marked files."
+        };
     }
 
     public void Add(IReadOnlyList<PromptAttachment> selected)

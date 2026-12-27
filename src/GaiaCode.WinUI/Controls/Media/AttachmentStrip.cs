@@ -14,6 +14,8 @@ public sealed class AttachmentStrip : UserControl
     private CodeConnection? peer;
     private string? session;
     private PromptAttachment[]? local;
+    private string[]? acceptedKinds;
+    private readonly List<(string? Kind, Button Preview, Border Warning)> draftBadges = [];
     private CodeAttachment[] visible = [];
     private CancellationTokenSource? viewing;
     private ScrollViewer? list;
@@ -41,13 +43,27 @@ public sealed class AttachmentStrip : UserControl
         Refresh();
     }
 
-    internal void Draft(PromptAttachment[] selected)
+    internal void Draft(PromptAttachment[] selected, string[] allowed)
     {
-        if (ReferenceEquals(local, selected)) return;
-        local = selected;
-        Refresh();
-        if (list != null)
-            DispatcherQueue.TryEnqueue(() => list?.ChangeView(list.ScrollableWidth, null, null, true));
+        var newDraft = !ReferenceEquals(local, selected);
+        if (!newDraft && ReferenceEquals(acceptedKinds, allowed)) return;
+
+        if (newDraft)
+        {
+            local = selected;
+            Refresh();
+            if (list != null)
+                DispatcherQueue.TryEnqueue(() => list?.ChangeView(list.ScrollableWidth, null, null, true));
+        }
+
+        // A model change must not reload thumbnails or interrupt a preview.
+        acceptedKinds = allowed;
+        foreach (var (kind, preview, warning) in draftBadges)
+        {
+            var supported = allowed.Contains(kind, StringComparer.Ordinal);
+            warning.Visibility = supported ? Visibility.Collapsed : Visibility.Visible;
+            AutomationProperties.SetHelpText(preview, supported ? "" : "This model does not support this attachment.");
+        }
     }
 
     private void Release()
@@ -60,6 +76,8 @@ public sealed class AttachmentStrip : UserControl
         Files = null;
         session = null;
         local = null;
+        acceptedKinds = null;
+        draftBadges.Clear();
         list = null;
         Content = null;
         Visibility = Visibility.Collapsed;
@@ -78,6 +96,7 @@ public sealed class AttachmentStrip : UserControl
         viewing?.Dispose();
         viewing = null;
         visible = available.Select(item => item.File).ToArray();
+        draftBadges.Clear();
         Content = null;
         list = null;
         Visibility = Visibility.Collapsed;
@@ -152,7 +171,7 @@ public sealed class AttachmentStrip : UserControl
                     new StackPanel
                     {
                         VerticalAlignment = VerticalAlignment.Center,
-                        Margin = new Thickness(0, 0, editable ? 27 : 8, 0),
+                        Margin = new Thickness(0, 0, editable ? 34 : 8, 0),
                         Children =
                         {
                             new TextBlock { Text = file.Name, MaxWidth = 116, TextTrimming = TextTrimming.CharacterEllipsis },
@@ -165,6 +184,20 @@ public sealed class AttachmentStrip : UserControl
 
         var card = new Grid { Children = { trigger } };
         if (!editable) return card;
+
+        var warning = new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = image ? VerticalAlignment.Bottom : VerticalAlignment.Center,
+            Margin = new Thickness(image ? 4 : 9, 4, 4, 4),
+            Style = (Style)Application.Current.Resources["UnsupportedMedia"],
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
+            Child = new FontIcon { Style = (Style)Application.Current.Resources["UnsupportedMediaIcon"] }
+        };
+        AutomationProperties.SetAccessibilityView(warning, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        card.Children.Add(warning);
+        draftBadges.Add((file.Kind, trigger, warning));
 
         var remove = new Button
         {

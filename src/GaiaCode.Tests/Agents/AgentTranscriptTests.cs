@@ -50,6 +50,17 @@ public sealed class AgentTranscriptTests
     }
 
     [Fact]
+    public async Task NoMessagesLabelFollowsWorkerCompletionWhileThePageStaysOpen()
+    {
+        using var view = new AgentTranscript("run", Member, (_, _, _, _) => Task.FromResult(new CodeAgentPage([])));
+        await view.LoadAsync();
+        Assert.Contains("available yet", view.Notice);
+
+        await view.LoadAsync(active: false);
+        Assert.Contains("No saved conversation", view.Notice);
+    }
+
+    [Fact]
     public async Task FullMessagesReplaceSavedPreviewsAsEachPageArrives()
     {
         using var view = new AgentTranscript("run", Member, (_, _, cursor, _) =>
@@ -179,6 +190,20 @@ public sealed class AgentTranscriptTests
         Assert.Empty(AgentWorkspaceChoice.Choices(access with { AgentEdits = false }, target, "standard"));
         Assert.Empty(AgentWorkspaceChoice.Choices(access with { LocalAgentEdits = false },
             target with { Local = true }, "standard"));
+    }
+
+    [Fact]
+    public void OverviewSummarizesOnlyFilesThatCanBeInspected()
+    {
+        var agent = Member.Agent with
+        {
+            Team = "Calendar",
+            Changes = [new("src/a.js", 12, 3), new("src/b.js", 9, 1), new(" ", 18, 13), new("bad", -1, 2)]
+        };
+        var detail = new Specialist(agent);
+        Assert.Equal("Calendar · Code · 2 files +21 −4", detail.AgentMetadata);
+        Assert.Contains(detail.AgentMetadata, detail.AccessibleName);
+        Assert.Equal("Code", Member.AgentMetadata);
     }
 
     [Fact]

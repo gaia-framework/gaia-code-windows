@@ -797,13 +797,13 @@
                                                              Fill="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                                                 </StackPanel>
                                                 <Button.Flyout>
-                                                    <Flyout x:Name="PermissionFlyout" Placement="TopEdgeAlignedLeft">
+                                                    <Flyout x:Name="PermissionFlyout" Placement="TopEdgeAlignedLeft" Opening="FitPermissions">
                                                         <Flyout.FlyoutPresenterStyle>
                                                             <Style TargetType="FlyoutPresenter">
                                                                 <Setter Property="Padding" Value="0"/>
                                                             </Style>
                                                         </Flyout.FlyoutPresenterStyle>
-                                                        <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled">
+                                                        <ScrollViewer x:Name="PermissionViewport" MaxHeight="540" HorizontalScrollBarVisibility="Disabled">
                                                             <StackPanel x:Name="PermissionSheet" Width="330" Padding="16" Spacing="10"
                                                                         Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
                                                                 <TextBlock x:Name="OptionsHeading" Text="Permissions" Style="{ThemeResource SubtitleTextBlockStyle}"/>
@@ -831,7 +831,8 @@
                                                                                  Checked="PermissionChanged"/>
                                                                 </StackPanel>
                                                                 <StackPanel x:Name="AutoDetails" Spacing="4">
-                                                                    <TextBlock x:Name="AutoScope" TextWrapping="Wrap"/>
+                                                                    <TextBlock x:Name="AutoScope" TextWrapping="Wrap"
+                                                                               Style="{ThemeResource CaptionTextBlockStyle}"/>
                                                                     <TextBlock x:Name="EligibleTools" TextWrapping="Wrap"
                                                                                Style="{ThemeResource CaptionTextBlockStyle}"
                                                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
@@ -840,7 +841,7 @@
                                                                 </StackPanel>
                                                                 <StackPanel x:Name="DebugScopes" Spacing="4">
                                                                     <TextBlock Text="Isolated debugging" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
-                                                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                                                    <StackPanel x:Name="DebugChoices" Orientation="Horizontal" Spacing="10">
                                                                         <RadioButton x:Name="DebugOff" Content="Off" GroupName="DebugScope"
                                                                                      MinWidth="0" Checked="PermissionChanged"/>
                                                                         <RadioButton x:Name="AgentDebug" Content="This turn" GroupName="DebugScope"
@@ -849,7 +850,8 @@
                                                                                      MinWidth="0" Checked="PermissionChanged"/>
                                                                     </StackPanel>
                                                                     <TextBlock Text="The model can run code in an isolated copy and see variables, output and page text. These may contain private data."
-                                                                               TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                                               TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"
+                                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                                                 </StackPanel>
                                                                 <TextBlock x:Name="PermissionsHint" TextWrapping="Wrap"
                                                                            Style="{ThemeResource CaptionTextBlockStyle}"/>
@@ -861,43 +863,8 @@
                                                 </Button.Flyout>
                                             </Button>
                                         </Grid>
-                                        <Button Grid.Column="1" Grid.Row="2" x:Name="ContextMeter" Visibility="Collapsed" Margin="4,0,0,0"
-                                                VerticalAlignment="Bottom" Width="34" Height="34" Padding="6" CornerRadius="17"
-                                                ToolTipService.ToolTip="Context window" Style="{StaticResource SubtleButtonStyle}">
-                                            <Grid Width="18" Height="18" VerticalAlignment="Center">
-                                                <Ellipse Stroke="{ThemeResource TextFillColorTertiaryBrush}" StrokeThickness="2" Opacity=".65"/>
-                                                <ProgressRing x:Name="ContextRing" IsIndeterminate="False" Minimum="0" Maximum="100"
-                                                              Width="18" Height="18" AutomationProperties.AccessibilityView="Raw"/>
-                                            </Grid>
-                                            <Button.Flyout>
-                                                <Flyout x:Name="ContextFlyout" Placement="TopEdgeAlignedRight" Opening="FitContext">
-                                                    <Flyout.FlyoutPresenterStyle>
-                                                        <Style TargetType="FlyoutPresenter">
-                                                            <Setter Property="Padding" Value="0"/>
-                                                        </Style>
-                                                    </Flyout.FlyoutPresenterStyle>
-                                                    <ScrollViewer x:Name="ContextViewport" HorizontalScrollBarVisibility="Disabled">
-                                                        <StackPanel x:Name="ContextSheet" Width="320" Padding="16" Spacing="10"
-                                                                    Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
-                                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                                                <TextBlock x:Name="ContextHeading" Text="Context window" Style="{ThemeResource BodyStrongTextBlockStyle}"
-                                                                           TextWrapping="Wrap" VerticalAlignment="Center"/>
-                                                                <TextBlock x:Name="ContextPercent" Grid.Column="1" Style="{ThemeResource BodyStrongTextBlockStyle}"
-                                                                           Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-                                                            </Grid>
-                                                            <ProgressBar x:Name="InputMeter" Minimum="0" AutomationProperties.Name="Input tokens used"/>
-                                                            <TextBlock x:Name="InputBudget" TextWrapping="Wrap"/>
-                                                            <TextBlock x:Name="OutputReserve" TextWrapping="Wrap"
-                                                                       Style="{ThemeResource CaptionTextBlockStyle}"
-                                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                                            <TextBlock x:Name="ContextMeasured" TextWrapping="Wrap"
-                                                                       Style="{ThemeResource CaptionTextBlockStyle}"
-                                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                                        </StackPanel>
-                                                    </ScrollViewer>
-                                                </Flyout>
-                                            </Button.Flyout>
-                                        </Button>
+                                        <controls:ContextButton x:Name="ContextMeter" Grid.Column="1" Grid.Row="2"
+                                                                VerticalAlignment="Bottom" Margin="4,0,0,0"/>
                                         <Button Grid.Column="2" Grid.Row="2" x:Name="VoiceButton" Click="OpenCall" Visibility="Collapsed" Margin="4,0,0,0"
                                                 VerticalAlignment="Bottom" Width="34" Height="34" Padding="6" CornerRadius="17"
                                                 AutomationProperties.Name="Voice call and saved transcripts" ToolTipService.ToolTip="Voice call and saved transcripts"

@@ -35,7 +35,7 @@
                                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                                     <TextBlock Text="{x:Bind Assignment}" TextWrapping="Wrap"
                                                TextTrimming="CharacterEllipsis" MaxLines="2"/>
-                                    <TextBlock Text="{x:Bind Model}" TextWrapping="Wrap"
+                                    <TextBlock Text="{x:Bind AgentMetadata}" TextWrapping="Wrap"
                                                Style="{ThemeResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                 </StackPanel>

@@ -44,15 +44,15 @@ public sealed partial class AgentPage : Page
         Status.Text = agent.DisplayStatus;
         Assignment.Text = agent.Assignment;
         Model.Text = agent.Model;
-        Usage.Visibility = Show(agent.HasContext);
-        Usage.Text = agent.Context;
-        ToolTipService.SetToolTip(Usage, agent.Usage?.Description);
+        Usage.Display(agent.Usage, "Agent context");
         Updated.Text = agent.Updated;
         Workspace.Visibility = Show(agent.WorkspaceDescription.Length > 0);
         Workspace.Text = agent.WorkspaceDescription;
         Files.Visibility = Show(agent.Files.Length > 0);
         FileCount.Text = agent.FileCount;
-        ChangedFiles.ItemsSource = agent.Files;
+        if (ChangedFiles.ItemsSource is not AgentFile[] prior || !prior.SequenceEqual(agent.Files))
+            ChangedFiles.ItemsSource = agent.Files;
+
         Summary.Text = agent.Summary;
         Report.Visibility = Show(agent.HasSummary && history == null);
         RefreshMessages.Visibility = Show(history != null);
@@ -81,7 +81,7 @@ public sealed partial class AgentPage : Page
         do
         {
             updatePending = false;
-            await current.LoadAsync(earlier);
+            await current.LoadAsync(earlier, member?.Active);
             if (current != history || member == null) return;
             earlier = false;
         } while (updatePending);
@@ -104,6 +104,7 @@ public sealed partial class AgentPage : Page
         member = null;
         goBack = null;
         Transcript.ItemsSource = null;
+        Usage.Display(null);
         Progress.IsIndeterminate = false;
         previous?.Dispose();
     }

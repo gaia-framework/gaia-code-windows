@@ -46,7 +46,7 @@ public sealed class AgentTranscript(string activityId, Specialist agent, ReadAge
     public bool Loading { get; private set; }
     public string Notice { get; private set; } = "";
 
-    public async Task LoadAsync(bool earlier = false)
+    public async Task LoadAsync(bool earlier = false, bool? active = null)
     {
         if (disposed || Loading || earlier && before == null) return;
 
@@ -65,7 +65,7 @@ public sealed class AgentTranscript(string activityId, Specialist agent, ReadAge
                 Prepend(lines, cursor, page.Before);
 
             if (Messages.Count == 0)
-                Notice = agent.Active ? "No conversation messages are available yet." :
+                Notice = (active ?? agent.Active) ? "No conversation messages are available yet." :
                     "No saved conversation is available for this assignment.";
         }
         catch (OperationCanceledException) when (disposed)

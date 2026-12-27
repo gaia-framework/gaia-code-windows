@@ -9,6 +9,13 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private bool VisibleInComposer(FrameworkElement control)
+    {
+        var point = control.TransformToVisual(ComposerViewport).TransformPoint(default);
+        return point.Y >= -1 && point.Y + control.ActualHeight <= ComposerViewport.ViewportHeight + 1 &&
+            point.X >= -1 && point.X + control.ActualWidth <= ComposerViewport.ViewportWidth + 1;
+    }
+
     internal async Task VerifyQuestionLayoutAsync()
     {
         var log = Path.Combine(AppContext.BaseDirectory, "question-layout.txt");
@@ -87,6 +94,7 @@ public sealed partial class Workbench
             await ResizeAsync(420, 365);
             await CaptureAsync("question-short-height", ElementTheme.Light);
             CheckText(prompt);
+            Ensure(ComposerViewport.ViewportHeight >= 210 && Conversation.ActualHeight > 45);
             InvokeButton(JumpToReply);
             await AwaitVoiceAsync(() => VisibleInComposer(SendAnswer), "Reply in a short window");
             await CaptureAsync("question-short-reply", ElementTheme.Light);
@@ -198,13 +206,6 @@ public sealed partial class Workbench
         finally
         {
             await DisconnectAsync();
-        }
-
-        bool VisibleInComposer(FrameworkElement control)
-        {
-            var point = control.TransformToVisual(ComposerViewport).TransformPoint(default);
-            return point.Y >= -1 && point.Y + control.ActualHeight <= ComposerViewport.ViewportHeight + 1 &&
-                point.X >= -1 && point.X + control.ActualWidth <= ComposerViewport.ViewportWidth + 1;
         }
 
         void CheckText(string expected)

@@ -43,7 +43,8 @@ public sealed class DelegationTests
         {
             Assert.False(item.Active);
             Assert.True(item.HasSummary);
-            Assert.Contains("≈20%", item.Context);
+            Assert.Equal("≈20%", item.Usage?.Label);
+            Assert.Equal(context, item.Usage?.Snapshot);
         });
     }
 

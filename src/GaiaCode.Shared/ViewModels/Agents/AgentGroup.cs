@@ -13,8 +13,6 @@ public sealed record Specialist(CodeRunAgent Agent)
     public string Updated => $"Updated {Agent.UpdatedAt.ToLocalTime():g}";
     public ContextUsage? Usage { get; } = ContextUsage.From(Agent.Context);
     public bool HasContext => Usage != null;
-    public string Context => Usage is { } usage ? $"Context · {usage.Label} used · " +
-        $"{usage.Snapshot.InputTokens:N0} / {usage.Snapshot.UsableTokens:N0} tokens" : "";
 
     public string Model => string.IsNullOrWhiteSpace(Agent.Team) ? Agent.Model : $"{Agent.Team} · {Agent.Model}";
 
@@ -35,6 +33,10 @@ public sealed record Specialist(CodeRunAgent Agent)
         .Select(file => new AgentFile(file)).ToArray();
 
     public string FileCount => Files.Length == 1 ? "1 changed file" : $"{Files.Length:N0} changed files";
+
+    public string AgentMetadata => Files.Length == 0 ? Model :
+        $"{Model} · {Files.Length:N0} {(Files.Length == 1 ? "file" : "files")} " +
+        $"+{Files.Sum(file => (long)file.Change.Additions):N0} −{Files.Sum(file => (long)file.Change.Deletions):N0}";
 
     public string Workspace => Agent.Workspace == "shared" ? "Shared workspace" : Agent.Integration switch
     {
@@ -59,7 +61,7 @@ public sealed record Specialist(CodeRunAgent Agent)
     };
 
     public string DisplayStatus => Workspace.Length == 0 ? Status : $"{Status} · {Workspace}";
-    public string AccessibleName => $"Open {Name}, {DisplayStatus}. {Assignment}";
+    public string AccessibleName => $"Open {Name}, {DisplayStatus}. {Assignment} {AgentMetadata}";
 
     public string Icon => Agent.Status switch
     {
