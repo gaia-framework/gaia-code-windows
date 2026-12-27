@@ -43,6 +43,7 @@ public sealed partial class RunActivityView : UserControl
     {
         StopClock();
         inspector?.Hide();
+        agentDialog?.Hide();
         CloseDetails();
         Updates.ItemsSource = null;
         Markers.ItemsSource = null;
@@ -62,9 +63,11 @@ public sealed partial class RunActivityView : UserControl
             CloseDetails();
             choseDisclosure = false;
             inspector?.Hide();
+            agentDialog?.Hide();
         }
 
         run = next;
+        RefreshAgents(next?.Agents);
         if (!choseDisclosure)
             updatesOpen = ShowToolsByDefault && next?.Updates.Any(step => !step.IsMessage) == true;
         Visibility = Show(next != null);

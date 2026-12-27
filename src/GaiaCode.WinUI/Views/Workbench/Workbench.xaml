@@ -407,7 +407,10 @@
                                             <StackPanel Spacing="12" Padding="0,0,0,14">
                                                 <Border CornerRadius="14" Background="{ThemeResource SubtleFillColorSecondaryBrush}" HorizontalAlignment="Right" Padding="14,10">
                                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                                        <TextBlock Text="{Binding Prompt}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                                                        <StackPanel>
+                                                            <controls:AttachmentStrip Loaded="ConnectAttachments" DataContextChanged="RebindAttachments" Margin="0,0,0,6"/>
+                                                            <TextBlock Text="{Binding Prompt}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                                                        </StackPanel>
                                                         <Button Grid.Column="1" Style="{StaticResource ReusePromptButton}"
                                                                 Loaded="ConnectPrompt" Unloaded="ReleasePrompt" Click="ReusePrompt"
                                                                 AutomationProperties.Name="Reuse prompt" ToolTipService.ToolTip="Reuse prompt">
@@ -429,8 +432,11 @@
                                 <StackPanel x:Name="LatestSection" Spacing="12">
                                     <Border CornerRadius="14" Background="{ThemeResource SubtleFillColorSecondaryBrush}" HorizontalAlignment="Right" Padding="14,10">
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                            <TextBlock x:Name="TitleText" Text="{x:Bind ViewModel.Conversation.Title, Mode=OneWay}"
-                                                       TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                                            <StackPanel>
+                                                <controls:AttachmentStrip x:Name="LatestAttachments" Loaded="ConnectAttachments" Margin="0,0,0,6"/>
+                                                <TextBlock x:Name="TitleText" Text="{x:Bind ViewModel.Conversation.Title, Mode=OneWay}"
+                                                           TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                                            </StackPanel>
                                             <Button x:Name="ReuseLatest" Grid.Column="1" Style="{StaticResource ReusePromptButton}"
                                                     Loaded="ConnectPrompt" Unloaded="ReleasePrompt" Click="ReusePrompt"
                                                     AutomationProperties.Name="Reuse prompt" ToolTipService.ToolTip="Reuse prompt">
@@ -746,16 +752,39 @@
                                                            ToolTipService.ToolTip="{x:Bind ViewModel.Conversation.QueuedLabel, Mode=OneWay}"
                                                            TextTrimming="CharacterEllipsis" Style="{StaticResource CaptionTextBlockStyle}"
                                                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                                <controls:AttachmentStrip x:Name="QueuedAttachments" Loaded="ConnectAttachments"/>
                                                 <ScrollViewer MaxHeight="78" HorizontalScrollBarVisibility="Disabled">
                                                     <TextBlock Text="{x:Bind ViewModel.Conversation.Queued, Mode=OneWay}"
                                                                TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" IsTextSelectionEnabled="True"/>
                                                 </ScrollViewer>
                                             </StackPanel>
                                         </Grid>
-                                        <TextBox x:Name="Prompt" TextChanged="DraftChanged" PreviewKeyDown="DraftShortcut"
-                                                 Grid.Row="1" Grid.ColumnSpan="5" Background="Transparent" BorderThickness="0" Margin="0,0,0,6"
-                                                 PlaceholderText="Describe a task…" AutomationProperties.Name="Task"
-                                                 AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="130"/>
+                                        <StackPanel Grid.Row="1" Grid.ColumnSpan="5" Spacing="4" Margin="0,0,0,6">
+                                            <controls:AttachmentStrip x:Name="SelectedMedia" Loaded="ConnectDraftMedia"/>
+                                            <Grid x:Name="UploadPanel" Visibility="Collapsed" ColumnDefinitions="*,Auto"
+                                                  ColumnSpacing="8" Padding="6,0,0,0">
+                                                <StackPanel VerticalAlignment="Center" Spacing="4">
+                                                    <TextBlock x:Name="UploadLabel" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"/>
+                                                    <ProgressBar x:Name="UploadProgress" Maximum="100"/>
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Content="Cancel" Click="CancelUpload"
+                                                        AutomationProperties.Name="Cancel attachment upload" Style="{StaticResource SubtleButtonStyle}"/>
+                                            </Grid>
+                                            <TextBlock x:Name="MediaHint" Visibility="Collapsed" TextWrapping="Wrap"
+                                                       Margin="6,2" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                       Style="{ThemeResource CaptionTextBlockStyle}" AutomationProperties.LiveSetting="Polite"/>
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <Button x:Name="Attach" VerticalAlignment="Top" Click="ChooseMedia" Visibility="Collapsed"
+                                                        Width="32" Height="32" Padding="4" CornerRadius="16" Style="{StaticResource SubtleButtonStyle}"
+                                                        AutomationProperties.Name="Attach files" ToolTipService.ToolTip="Attach files or paste an image (Ctrl+V)">
+                                                    <FontIcon Glyph="&#xE710;" FontSize="16"/>
+                                                </Button>
+                                                <TextBox x:Name="Prompt" Grid.Column="1" TextChanged="DraftChanged" PreviewKeyDown="DraftShortcut"
+                                                         Paste="PasteMedia" Background="Transparent" BorderThickness="0"
+                                                         PlaceholderText="Describe a task…" AutomationProperties.Name="Task"
+                                                         AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="130"/>
+                                            </Grid>
+                                        </StackPanel>
                                         <Grid x:Name="Options" Grid.Row="2" ColumnDefinitions="*,Auto" HorizontalAlignment="Left"
                                               ColumnSpacing="4" VerticalAlignment="Center">
                                             <controls:ModelMenu x:Name="Generation"/>
@@ -777,7 +806,16 @@
                                                         <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled">
                                                             <StackPanel x:Name="PermissionSheet" Width="330" Padding="16" Spacing="10"
                                                                         Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
-                                                                <TextBlock Text="Permissions" Style="{ThemeResource SubtitleTextBlockStyle}"/>
+                                                                <TextBlock x:Name="OptionsHeading" Text="Permissions" Style="{ThemeResource SubtitleTextBlockStyle}"/>
+                                                                <StackPanel x:Name="AgentOptions" Visibility="Collapsed" Spacing="6">
+                                                                    <TextBlock Text="Delegation" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                                                    <ComboBox x:Name="DelegationPicker" HorizontalAlignment="Stretch"
+                                                                              SelectionChanged="DelegationChanged" DisplayMemberPath="Name"
+                                                                              AutomationProperties.Name="Delegation for this task"/>
+                                                                    <TextBlock x:Name="DelegationDetails" TextWrapping="Wrap"
+                                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                               Style="{ThemeResource CaptionTextBlockStyle}"/>
+                                                                </StackPanel>
                                                                 <StackPanel x:Name="ApprovalModes" Spacing="4">
                                                                     <TextBlock Text="Tool approval" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
                                                                     <RadioButton x:Name="AskRequired" Content="Ask when required" GroupName="ToolMode"

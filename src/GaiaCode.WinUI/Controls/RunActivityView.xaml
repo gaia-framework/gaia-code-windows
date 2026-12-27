@@ -140,6 +140,15 @@
                 </Button.Flyout>
             </Button>
         </Grid>
+        <Button x:Name="AgentButton" Click="ShowAgents" HorizontalAlignment="Left" Visibility="Collapsed"
+                Style="{StaticResource SubtleButtonStyle}" Padding="5,5" ToolTipService.ToolTip="View agent activity">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                <FontIcon Glyph="&#xE716;" FontSize="15" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                          AutomationProperties.AccessibilityView="Raw"/>
+                <TextBlock x:Name="AgentHeading" Grid.Column="1" TextWrapping="Wrap"/>
+                <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" AutomationProperties.AccessibilityView="Raw"/>
+            </Grid>
+        </Button>
         <TextBlock x:Name="Latest" TextWrapping="Wrap" MaxLines="2" Margin="4,0"
                    TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>

@@ -50,7 +50,13 @@
                                 <ListView.ItemTemplate>
                                     <DataTemplate>
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                            <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+                                                <TextBlock x:Name="Capabilities" Visibility="Collapsed"
+                                                           Loaded="MediaLoaded" DataContextChanged="MediaChanged"
+                                                           TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            </StackPanel>
                                             <FontIcon x:Name="Mark" Grid.Column="1" Style="{StaticResource SelectionMark}"
                                                       Loaded="ModelMarkLoaded"/>
                                         </Grid>

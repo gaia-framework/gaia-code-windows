@@ -67,11 +67,13 @@ public sealed partial class Workbench
                             length = int.Parse(header.Split(':')[1]);
                     }
                     var content = new StringBuilder();
-                    // The voice fixture accepts a full 500 ms PCM frame including base64
-                    // and JSON escaping. Keep the smaller limit for every other request.
-                    int maximum = Endurance != null && route == "/api/v1/code/voice/exchange"
-                        ? 96 * 1024
-                        : 8192;
+                    // Allow one PCM frame or a single attachment chunk, including JSON escaping.
+                    int maximum = route switch
+                    {
+                        "/api/v1/code/attachments" when WithMedia => 512 * 1024,
+                        "/api/v1/code/voice/exchange" when Endurance != null => 96 * 1024,
+                        _ => 8192
+                    };
                     do
                     {
                         if (chunked) length = Convert.ToInt32(await reader.ReadLineAsync(token), 16);
@@ -87,7 +89,18 @@ public sealed partial class Workbench
                     if (WithTools && route.Contains("/activity/", StringComparison.Ordinal)) Ensure(request[0] == "GET" && authenticated);
                     object reply;
                     var status = "200 OK";
-                    if (Endurance != null && route == "/api/v1/code/voice/exchange")
+                    if (WithMedia && route.Contains("/attachments", StringComparison.Ordinal))
+                    {
+                        Ensure(authenticated);
+                        if (request[0] == "GET" && Preparing > 0)
+                        {
+                            Preparing--;
+                            status = "409 Conflict";
+                            reply = new { message = "Attachment is still being prepared" };
+                        }
+                        else reply = MediaReply(route, payload.RootElement);
+                    }
+                    else if (Endurance != null && route == "/api/v1/code/voice/exchange")
                     {
                         Ensure(authenticated && request[0] == "POST");
                         (reply, status) = await Endurance.ExchangeAsync(payload.RootElement, token);
@@ -208,6 +221,12 @@ public sealed partial class Workbench
                     }],
                     Interactive: true, ReviewScopes: true, Projects: WithQuestions)
                     {
+                        DelegationModes = WithAgents ? ["standard", "team"] : null,
+                        MediaInputs = WithMedia ? new()
+                        {
+                            ["Review"] = ["image", "audio", "video"],
+                            ["Compact"] = ["image"]
+                        } : null,
                         Model = WithQuestions ? "Calendar QA" : "Review",
                         Models = WithQuestions ? ["Calendar QA"] : WithTools || WithEffort || WithVoice ? ["Review", "Compact", "Basic"] : null,
                         TurnModels = WithTools || WithQuestions || WithEffort,
@@ -230,6 +249,8 @@ public sealed partial class Workbench
                         Rebase = true,
                         Extensions = [extension]
                     };
+                case "sessions" or "turns" or "queue" when WithMedia && payload.TryGetProperty("prompt", out _):
+                    return MediaTurn(endpoint, payload);
                 case "sessions" or "turns" when WithEffort && payload.TryGetProperty("prompt", out _):
                     return SubmitReasoning(payload, endpoint);
                 case "sessions": return new CodeSessionList([CurrentSession]);

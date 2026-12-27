@@ -10,6 +10,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject
     public ReviewModel Review { get; } = new();
     public CodeModelChoice ModelChoice { get; } = new();
     public ReasoningChoice Reasoning { get; } = new();
+    public PromptAttachments Attachments { get; } = new();
 
     [ObservableProperty]
     public partial CodeSession[] Sessions { get; private set; } = [];
@@ -64,6 +65,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject
 
     public void ClearSelection()
     {
+        Attachments.Clear();
         Current = null;
         Conversation = new(null);
     }
@@ -89,7 +91,8 @@ public sealed partial class WorkbenchViewModel : ObservableObject
         // Only the open conversation needs the choices and individual replies.
         Question = session.Question is { } question ? question with { Options = [], Items = null } : null,
         Approval = session.Approval is { } approval ? approval with { Tools = [] } : null,
-        QueuedPrompt = null
+        QueuedPrompt = null,
+        QueuedAttachments = null
     };
 }
 
@@ -126,6 +129,8 @@ public sealed class ConversationViewModel
         History = ProjectHistory(turns, Total - turns.Length, prior?.History ?? []);
         Run = RunActivityViewModel.FromTurn(turns.LastOrDefault(), prior?.Run);
         Title = turns.LastOrDefault()?.Prompt ?? session?.Title ?? "";
+        var files = turns.LastOrDefault()?.Attachments;
+        Attachments = prior != null && (files ?? []).SequenceEqual(prior.Attachments ?? []) ? prior.Attachments : files;
         Clarifications = turns.LastOrDefault()?.Clarifications ?? [];
         Steering = SteeringMessage.From(session?.Steering ?? turns.LastOrDefault()?.Steering, prior?.Steering);
         Checks = new(session?.Review);
@@ -192,6 +197,7 @@ public sealed class ConversationViewModel
     public CodeClarification[] Clarifications { get; }
     public SteeringMessage[] Steering { get; }
     public string Title { get; }
+    public CodeAttachment[]? Attachments { get; }
     public string Summary { get; }
     public string TurnSummary { get; }
     public string Context { get; }

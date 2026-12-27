@@ -7,6 +7,14 @@
             <ResourceDictionary.MergedDictionaries>
                 <controls:XamlControlsResources/>
             </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="RemoveAttachment" TargetType="Button">
+                <Setter Property="Width" Value="26"/>
+                <Setter Property="Height" Value="26"/>
+                <Setter Property="CornerRadius" Value="13"/>
+                <Setter Property="Padding" Value="2"/>
+                <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
+            </Style>
             <Style x:Key="QueueAction" TargetType="Button">
                 <Setter Property="MinWidth" Value="34"/>
                 <Setter Property="Height" Value="34"/>

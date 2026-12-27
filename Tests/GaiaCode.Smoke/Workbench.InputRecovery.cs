@@ -17,6 +17,8 @@ public sealed partial class Workbench
         {
             Frame.UpdateLayout();
             await Task.Delay(350);
+            // The compact layout opens on the conversation until the user requests the tools pane.
+            ReopenTools(ResumeTools, new RoutedEventArgs());
             View.SelectedItem = TerminalTab;
             DisplayPanel();
             await ConsoleOperationAsync("open");
@@ -51,6 +53,7 @@ public sealed partial class Workbench
             }
 
             await AwaitFrameAsync(first);
+            Ensure(AppVisible && AppReady);
             AppText.Text = "test text";
             fixture.RejectAfter = "browserInput";
             await TypeInAppAsync();

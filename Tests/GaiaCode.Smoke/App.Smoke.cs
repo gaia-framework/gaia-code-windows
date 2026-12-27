@@ -90,6 +90,50 @@ public partial class App
                     window.Close();
                 }
             }
+            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_AGENTS") is { Length: > 0 } mode)
+            {
+                var workspace = new Workbench("specialists");
+                try
+                {
+                    if (Environment.GetEnvironmentVariable("GAIA_SMOKE_PIPE") is { Length: > 0 } pipe)
+                    {
+                        var result = await workspace.VerifyLiveAgentsAsync(pipe, mode).WaitAsync(TimeSpan.FromSeconds(170));
+                        File.WriteAllText(path, $"PASS WinUI live {mode} delegation, report and restored agent activity. {result}");
+                    }
+                    else
+                    {
+                        await workspace.VerifyAgentsAsync();
+                        File.WriteAllText(path, "PASS WinUI opt-in delegation, live agent status, compact and wide details, " +
+                            "independent context, opt-out reset and old-server fallback");
+                    }
+                }
+                finally
+                {
+                    workspace.Close();
+                }
+            }
+            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_MEDIA") == "1")
+            {
+                var workspace = new Workbench("media");
+                try
+                {
+                    if (Environment.GetEnvironmentVariable("GAIA_SMOKE_PIPE") is { Length: > 0 } pipe)
+                    {
+                        var result = await workspace.VerifyLiveMediaAsync(pipe).WaitAsync(TimeSpan.FromSeconds(170));
+                        File.WriteAllText(path, "PASS WinUI live media task, original downloads and restored history. " + result);
+                    }
+                    else
+                    {
+                        await workspace.VerifyAttachmentsAsync().WaitAsync(TimeSpan.FromSeconds(48));
+                        File.WriteAllText(path, "PASS WinUI media paste, file preview, model checks, removal, " +
+                            "lost upload, retry, initial send, history reload, follow-up and queue");
+                    }
+                }
+                finally
+                {
+                    workspace.Close();
+                }
+            }
             else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_FOLLOWUP") == "1")
             {
                 var workspace = new Workbench("followups");

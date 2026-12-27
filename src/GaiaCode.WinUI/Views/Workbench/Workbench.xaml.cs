@@ -43,12 +43,12 @@ public sealed partial class Workbench : Window
     private bool initializedLayout;
     private CodeModelChoice modelChoice => ViewModel.ModelChoice;
     private bool requiresRefresh;
-    private (string? Id, long? Version, string? Target, string? Model, CodeReasoning Reasoning,
-        string? Base, string Text, bool Debug, CodePermissions? Grants, Guid Key)? lastTurn;
+    private (TurnRequest Request, Guid Key)? lastTurn;
 
     public Workbench()
     {
         InitializeComponent();
+        SelectedMedia.RemoveRequested += RemoveAttachment;
         History.ItemsSource = turns.Rows;
         View.Changed += ChooseView;
         View.LastClosed += () => ClosePane(View, new RoutedEventArgs());
@@ -76,6 +76,7 @@ public sealed partial class Workbench : Window
         Closed += (_, _) =>
         {
             closed = true;
+            uploading?.Cancel();
             CancelPage();
             Activated -= OnWindowActivated;
             AppWindow.Changed -= PresenterChanged;
@@ -405,6 +406,12 @@ public sealed partial class Workbench : Window
             }
             else if (connection == null)
                 Warn("Couldn’t connect. Check the HTTPS or loopback API endpoint and enter a fresh pairing code.");
+            else if (submitting && ViewModel.Attachments.HasItems &&
+                error is GaiaApiException { StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.UnsupportedMediaType or
+                    HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.UnprocessableEntity })
+            {
+                Warn("The server could not accept these attachments. Check the model, file sizes and formats. Your draft is still here.");
+            }
             else if (resume != null)
             {
                 await ExpireAsync();
@@ -500,6 +507,13 @@ public sealed partial class Workbench : Window
         if (args.KeyStatus.WasKeyDown || !Down(Windows.System.VirtualKey.Control) ||
             Down(Windows.System.VirtualKey.Menu)) return;
 
+        if (ReferenceEquals(sender, Prompt) && args.Key == Windows.System.VirtualKey.V &&
+            !Down(Windows.System.VirtualKey.Shift) && TryPasteMedia())
+        {
+            args.Handled = true;
+            return;
+        }
+
         if (Down(Windows.System.VirtualKey.Shift))
         {
             if (ReferenceEquals(sender, Prompt) && args.Key == Windows.System.VirtualKey.Enter &&
@@ -549,10 +563,11 @@ public sealed partial class Workbench : Window
         if (Send == null || SendComment == null || Prompt == null || Comment == null) return;
         var enabled = !busy && !requiresRefresh && !dirty && pendingStop == null;
         var hasPrompt = enabled && !awaitingSteerReceipt && !string.IsNullOrWhiteSpace(Prompt.Text);
-        Steer.IsEnabled = hasPrompt && CanSteer;
+        var canAttach = UpdateAttachments();
+        Steer.IsEnabled = hasPrompt && CanSteer && !ViewModel.Attachments.HasItems;
         if (detail?.CanQueue == true)
             Send.Visibility = Show(!string.IsNullOrWhiteSpace(Prompt.Text));
-        Send.IsEnabled = hasPrompt &&
+        Send.IsEnabled = hasPrompt && canAttach &&
             (detail == null ? Target.SelectedItem is CodeTarget : detail.CanContinue || detail.CanQueue);
         SendComment.IsEnabled = enabled && !string.IsNullOrWhiteSpace(Comment.Text);
     }
@@ -588,7 +603,7 @@ public sealed partial class Workbench : Window
         var selectedTarget = (Target.SelectedItem as CodeTarget)?.Id;
         Target.ItemsSource = next.Targets;
         var previous = next.Targets?.FirstOrDefault(item => item.Id == selectedTarget);
-        if (previous == null && detail == null && !string.IsNullOrWhiteSpace(Prompt.Text))
+        if (previous == null && detail == null && (!string.IsNullOrWhiteSpace(Prompt.Text) || ViewModel.Attachments.HasItems))
         {
             Target.SelectedItem = null;
             Warn("The selected repository is no longer available. Choose a repository for your draft.");
@@ -837,9 +852,15 @@ public sealed partial class Workbench : Window
         Generation.Visibility = Show(!queued);
         Generation.Configure(choices, chosen, live?.Model ?? access?.Model ?? (choices is [var only] ? only : null),
             !queued && access?.CanChooseModel(live) == true, ViewModel.Reasoning,
-            selected => ViewModel.Reasoning.Refresh(access, live, selected));
+            selected =>
+            {
+                ViewModel.Reasoning.Refresh(access, live, selected);
+                if (!rendering) UpdateSubmitButtons();
+            }, access);
         CheckWorkspace.Visibility = Show(HasLocalWorktree && access?.WorktreeStatus == true);
         Queued.Visibility = Show(queued);
+        QueuedAttachments.Connect(connection, live?.Id, queued ? live?.QueuedAttachments : null);
+        LatestAttachments.Connect(connection, live?.Id, conversation.Attachments);
         ShowReview.Visibility = Show(WorkspaceAvailable);
         WorktreeActions.Visibility = Worktree.Visibility = Show(HasLocalWorktree);
         UpdatePermissions();
@@ -874,9 +895,6 @@ public sealed partial class Workbench : Window
             priorReview = live == null ? null : (live.Id, live.Version);
         }
         LayoutPanes();
-        Prompt.PlaceholderText = live == null ? "Describe a task…" : CanSteer
-            ? live.CanQueue ? "Steer this task or queue a follow-up…" : "Steer this task…"
-            : live.CanQueue ? "Queue a follow-up…" : "Request a follow-up…";
         Discussion.Visibility = Show(conversation.Discussion.Length > 0);
         CommentForm.Visibility = Show(access?.Allows(live, "comment") == true);
         InspectRetained.Visibility = Show(access?.Allows(live, "snapshot") == true);
@@ -894,7 +912,6 @@ public sealed partial class Workbench : Window
         SendArrow.Visibility = Show(live?.CanQueue != true);
         Send.Style = (Style)Application.Current.Resources[live?.CanQueue == true ? "QueueAction" : "SendAction"];
         AutomationProperties.SetName(Send, sendAction);
-        AutomationProperties.SetName(Prompt, live == null ? "Task" : CanSteer ? "Task guidance or follow-up" : "Follow-up");
         ToolTipService.SetToolTip(Send, live?.CanQueue == true
             ? "Run a separate follow-up after this task (Ctrl+Enter)"
             : $"{sendAction} (Ctrl+Enter)");

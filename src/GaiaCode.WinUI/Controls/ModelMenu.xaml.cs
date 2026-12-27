@@ -1,3 +1,4 @@
+using Gaia.Sdk.Code;
 using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -14,6 +15,7 @@ public sealed partial class ModelMenu : UserControl
     private Action<string?>? refresh;
     private string? fallback;
     private string[] catalog = [];
+    private CodeCapabilities? media;
 
     public ModelMenu() => InitializeComponent();
 
@@ -25,8 +27,9 @@ public sealed partial class ModelMenu : UserControl
     internal string Caption => NameLabel.Text;
 
     internal void Configure(string[] models, string? selected, string? current, bool canSelect,
-        ReasoningChoice choices, Action<string?> update)
+        ReasoningChoice choices, Action<string?> update, CodeCapabilities? capabilities = null)
     {
+        media = capabilities;
         updating = true;
         fallback = current;
         reasoning = choices;
@@ -42,6 +45,7 @@ public sealed partial class ModelMenu : UserControl
 
     internal void Clear()
     {
+        media = null;
         Settings.Hide();
         updating = true;
         fallback = null;
@@ -109,6 +113,33 @@ public sealed partial class ModelMenu : UserControl
     }
 
     private void ModelMarkLoaded(object sender, RoutedEventArgs args) => ShowSelection((FontIcon)sender, Models);
+
+    private void MediaLoaded(object sender, RoutedEventArgs args)
+    {
+        var label = (TextBlock)sender;
+        DescribeMedia(label, label.DataContext as string);
+    }
+
+    private void MediaChanged(FrameworkElement sender, DataContextChangedEventArgs args)
+        => DescribeMedia((TextBlock)sender, args.NewValue as string);
+
+    private void DescribeMedia(TextBlock label, string? model)
+    {
+        if (media?.MediaInputs is not { Count: > 0 } || model == null)
+        {
+            label.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var inputs = media.MediaFor(model);
+        label.Text = inputs.Length > 0 ? string.Join(" · ", inputs.Select(kind => kind switch
+        {
+            "image" => "Images",
+            "audio" => "Audio",
+            _ => "Video"
+        })) : "Text only";
+        label.Visibility = Visibility.Visible;
+    }
 
     private void EffortMarkLoaded(object sender, RoutedEventArgs args) => ShowSelection((FontIcon)sender, Levels);
 

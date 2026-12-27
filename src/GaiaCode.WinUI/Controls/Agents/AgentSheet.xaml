@@ -1,0 +1,47 @@
+<UserControl x:Class="GaiaCode.Controls.AgentSheet"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:GaiaCode.ViewModels"
+             xmlns:controls="using:GaiaCode.Controls">
+    <Grid RowDefinitions="Auto,*" RowSpacing="10">
+        <TextBlock x:Name="StatusLine" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <ListView x:Name="Agents" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="False"
+                  AutomationProperties.Name="Specialists in this run" HorizontalContentAlignment="Stretch"
+                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" Padding="0,0,8,0">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                    <Setter Property="Padding" Value="0,0,0,8"/>
+                    <Setter Property="Margin" Value="0"/>
+                </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="vm:Specialist">
+                    <Border CornerRadius="9" Padding="14,12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <StackPanel Spacing="6">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                                <TextBlock Text="{x:Bind Name}" TextWrapping="Wrap" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                <FontIcon Grid.Column="1" Glyph="{x:Bind Icon}" FontSize="13"
+                                          AutomationProperties.AccessibilityView="Raw"/>
+                                <TextBlock Grid.Column="2" Text="{x:Bind Status}"/>
+                            </Grid>
+                            <TextBlock Text="{x:Bind Model}" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <TextBlock Text="{x:Bind Assignment}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                            <StackPanel x:Name="Report" x:Load="{x:Bind HasSummary}" Spacing="3" Margin="0,4,0,0">
+                                <TextBlock Text="Report" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                <controls:ReplyText Text="{x:Bind Summary}"/>
+                            </StackPanel>
+                            <TextBlock x:Name="Usage" x:Load="{x:Bind HasContext}" Text="{x:Bind Context}" TextWrapping="Wrap"
+                                       Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{x:Bind Updated}" Style="{ThemeResource CaptionTextBlockStyle}"
+                                       TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+    </Grid>
+</UserControl>

@@ -16,7 +16,7 @@ public sealed partial class Workbench
         if (group != null)
             await StoreGroupAsync(debounce: false);
 
-        if (!dirty && string.IsNullOrWhiteSpace(Comment.Text) && string.IsNullOrWhiteSpace(Prompt.Text) &&
+        if (!dirty && !ViewModel.Attachments.HasItems && string.IsNullOrWhiteSpace(Comment.Text) && string.IsNullOrWhiteSpace(Prompt.Text) &&
             string.IsNullOrWhiteSpace(Command.Text) && string.IsNullOrWhiteSpace(Question.Text) &&
             (group != null || string.IsNullOrWhiteSpace(AgentAnswer.Text))) return true;
 
@@ -47,9 +47,13 @@ public sealed partial class Workbench
         return await dialog.ShowAsync() == ContentDialogResult.Primary && !closed;
     }
 
+    private sealed record TurnRequest(string? Id, long? Version, string? Target, string? Model, CodeReasoning Reasoning,
+        string? Base, string Text, bool Debug, CodePermissions? Grants, string Media, string? Delegation);
+
     private async void Submit(object sender, RoutedEventArgs args)
     {
-        if (access?.CanCreate != true || string.IsNullOrWhiteSpace(Prompt.Text) || detail is { CanContinue: false, CanQueue: false }) return;
+        if (access?.CanCreate != true || string.IsNullOrWhiteSpace(Prompt.Text) || detail is { CanContinue: false, CanQueue: false } ||
+            !UpdateAttachments()) return;
         var target = detail == null ? Target.SelectedItem as CodeTarget : null;
         if (detail == null && target == null) return;
         var model = access.CanChooseModel(detail) ? Generation.Model : null;
@@ -59,6 +63,7 @@ public sealed partial class Workbench
         var prompt = Prompt.Text.Trim();
         var debug = CanChoosePermissions && PermissionTarget?.AgentDebug == true && AgentDebug.IsChecked == true;
         var grants = RequestedPermissions();
+        var delegation = RequestedDelegation;
         await GuardedAsync(async () =>
         {
             string? expected = null;
@@ -68,21 +73,25 @@ public sealed partial class Workbench
                 if (!await ConfirmAsync("Start in a new worktree?", DescribeBranch(target, snapshot, model ?? access.Model), "Start")) return;
                 expected = snapshot.Base;
             }
-            var key = lastTurn is { } last &&
-                (last.Id, last.Version, last.Target, last.Model, last.Reasoning, last.Base, last.Text, last.Debug, last.Grants) ==
-                (detail?.Id, detail?.Version, target?.Id, model, reasoning, expected, prompt, debug, grants)
-                ? last.Key : Guid.NewGuid();
-            lastTurn = (detail?.Id, detail?.Version, target?.Id, model, reasoning, expected, prompt, debug, grants, key);
+
+            var files = ViewModel.Attachments.Items.Select(item => item.File.Id).ToArray();
+            if (files.Length > 0 && !await UploadAttachmentsAsync()) return;
+            var request = new TurnRequest(detail?.Id, detail?.Version, target?.Id, model, reasoning,
+                expected, prompt, debug, grants, string.Join(",", files), delegation);
+            var key = lastTurn is { } last && last.Request == request ? last.Key : Guid.NewGuid();
+            lastTurn = (request, key);
             var next = detail switch
             {
                 { } prior => await connection!.Sessions.SubmitTurnAsync(prior.Id, key, prior.Version,
-                    prompt, model, prior.CanQueue ? prior.Attempt : null, reasoning, debug, grants, default),
+                    prompt, model, prior.CanQueue ? prior.Attempt : null, reasoning, debug, grants, files, default),
                 null when expected != null => await connection!.CreateLocalTurnAsync(
-                    key, target!.Id, prompt, model, expected, reasoning, debug, grants, default),
-                _ => await connection!.Sessions.CreateTurnAsync(key, target!.Id, prompt, model, reasoning, debug, grants, default)
+                    key, target!.Id, prompt, model, expected, reasoning, debug, grants, files, delegation, default),
+                _ => await connection!.Sessions.CreateTurnAsync(
+                    key, target!.Id, prompt, model, reasoning, debug, grants, files, delegation, default)
             };
             lastTurn = null;
             permissionOwner = null;
+            ViewModel.Attachments.Clear();
             Prompt.Text = "";
             ResetFiles();
             Accept(next);

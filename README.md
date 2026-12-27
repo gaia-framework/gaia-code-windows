@@ -36,6 +36,32 @@ After hangup, expand **Call history** above the review controls to revisit a cal
 
 Select the speaker again to stop. Replies without a recording have no speaker. Copy a transcript line or use the pencil to append it to your draft for review. Neither action submits a command. The app stops capture and playback when you leave the call or switch away from the window. Ending a call keeps a submitted coding task running.
 
+### Add images, audio and video
+
+Select **+** in the composer to attach files, or paste an image with **Ctrl+V**.
+Add a written instruction and review the attachments before sending. The model
+picker shows which kinds of media each model can accept. If you switch to an
+incompatible model, your files stay in the draft until you remove them or
+select a compatible model. While a run is active, send files as a queued
+follow-up. Steering accepts text only.
+
+You can reopen an attachment from the original message. GAIA Code retrieves
+the file from the paired server when needed, so the conversation can load
+without downloading the contents of every attachment.
+
+### Delegate a task
+
+On servers with delegation enabled, open **Task options** before starting a
+task. Choose **Subagents** for independent assignments or **Agent team** for
+coordinated work with a shared plan. Delegation starts off and your choice
+lasts for that task, including follow-ups. Describe the work to delegate in
+your prompt or voice instructions. The lead keeps control of repository
+actions and approvals.
+
+Select the agents summary in the conversation to review each specialist’s
+assignment, status, model and latest update. A specialist’s context usage is
+separate from the lead’s and appears when the server can report it.
+
 ### Choose reasoning effort
 
 Open the model menu under the prompt to choose a model. If the server offers reasoning levels for that model, a **Reasoning effort** section appears in the same menu. **Auto** uses the model default. **Off** is available only for models that accept `none`. Switching models updates the choices and keeps a separate selection for each model while drafting. You can choose the effort for a new session, follow-up, queued message or linked task handoff. Retrying a handoff keeps the original selection.
@@ -321,7 +347,7 @@ $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
 dotnet run --project $app --no-build
 ```
 
-The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.33` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
+The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.36` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
 
 With a Debug build compiled using `-p:GaiaSmoke=true`, set `GAIA_SMOKE_VOICE=1` to exercise the speech UI against a private loopback fixture. It uses synthetic PCM input and silent WAV clips. No microphone, real account or provider is used. It checks multipart reading and cancellation, account settings, typed input, interruption, clip replay, task creation, reconnect, draft retention and teardown. It simulates device loss while listening and muted, an unavailable output, continued exchanges and explicit resumption. The executable writes `voice-*.png`, `voice-memory.csv` and `smoke.txt` beside the build. The memory file samples repeated calls to help identify regressions.
 

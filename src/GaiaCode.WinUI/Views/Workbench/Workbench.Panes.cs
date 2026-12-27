@@ -57,7 +57,8 @@ public sealed partial class Workbench
             ? Math.Min(height - 128, height * 0.77)
             : Math.Min(height - 200, height * 0.68);
         ComposerViewport.MaxHeight = QuestionCard.Visibility == Visibility.Visible ||
-            ApprovalCard.Visibility == Visibility.Visible || Queued.Visibility == Visibility.Visible
+            ApprovalCard.Visibility == Visibility.Visible || Queued.Visibility == Visibility.Visible ||
+            ViewModel.Attachments.HasItems
             ? Math.Max(160, max)
             : double.PositiveInfinity;
     }

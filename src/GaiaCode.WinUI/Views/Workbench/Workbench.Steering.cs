@@ -22,7 +22,7 @@ public sealed partial class Workbench
     private async void SubmitSteer(object sender, RoutedEventArgs args)
     {
         if (connection is not { } peer || access is not { } capabilities || detail is not { } session ||
-            !CanSteer || !CanInsertFollowUp || string.IsNullOrWhiteSpace(Prompt.Text))
+            !CanSteer || ViewModel.Attachments.HasItems || !CanInsertFollowUp || string.IsNullOrWhiteSpace(Prompt.Text))
             return;
 
         if (Prompt.Text.Trim().Length > 4000)

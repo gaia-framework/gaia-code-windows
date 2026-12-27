@@ -1,6 +1,7 @@
 using System.Net;
 using Gaia.Sdk.Code;
 using Gaia.Sdk.Core;
+using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -13,6 +14,11 @@ public sealed partial class Workbench
         bool Debug, bool Paired, string Eligible)? permissionOwner;
 
     private bool CanChoosePermissions => access?.CanCreate == true && (detail == null || detail.CanContinue);
+
+    private string? RequestedDelegation => detail == null && DelegationPicker.SelectedItem is DelegationMode mode
+        && access?.SupportsDelegation(mode.Id) == true ? mode.Id : null;
+
+    private void DelegationChanged(object sender, SelectionChangedEventArgs args) => DescribePermission();
 
     private bool HasSavedPermissions => access?.SessionPermissions == true &&
         detail?.Permissions is { Debug: true } or { AutoApprove: true };
@@ -73,7 +79,20 @@ public sealed partial class Workbench
         DebugScopes.Visibility = AgentDebug.Visibility = Show(adjustable && debug);
         SessionDebug.Visibility = Show(paired);
         Revoke.Visibility = Show(HasSavedPermissions);
-        Permissions.Visibility = Show(HasSavedPermissions || adjustable && (debug || names.Length > 0));
+        var modes = DelegationMode.Choices(access, detail);
+        var offered = modes.Length > 0;
+        var before = DelegationPicker.ItemsSource as DelegationMode[];
+        if (before == null || !before.SequenceEqual(modes))
+        {
+            DelegationPicker.ItemsSource = modes;
+            DelegationPicker.SelectedIndex = offered ? 0 : -1;
+        }
+
+        var editable = detail == null && offered;
+        AgentOptions.Visibility = Show(offered);
+        DelegationPicker.Visibility = Show(editable);
+        OptionsHeading.Text = offered ? "Task options" : "Permissions";
+        Permissions.Visibility = Show(offered || HasSavedPermissions || adjustable && (debug || names.Length > 0));
         DescribePermission();
     }
 
@@ -81,7 +100,11 @@ public sealed partial class Workbench
 
     private void DescribePermission()
     {
-        if (PermissionDot == null) return;
+        if (PermissionDot == null || DelegationPicker == null) return;
+        var delegation = DelegationPicker.SelectedItem as DelegationMode;
+        DelegationDetails.Text = delegation == null ? "" : detail == null
+            ? delegation.Description
+            : $"{delegation.Name} · {delegation.Description}";
         var saved = detail?.Permissions;
         var active = CanChoosePermissions ? RequestedPermissions() : saved;
         var once = CanChoosePermissions && AgentDebug.IsChecked == true;
@@ -95,8 +118,13 @@ public sealed partial class Workbench
             (false, true) => "Debugging on",
             _ => "Permissions"
         };
-        PermissionDot.Visibility = Show(granted || HasSavedPermissions);
+        if (delegation != null && !granted)
+            PermissionText.Text = delegation.Id == null ? "Task options" : delegation.Name;
+
+        PermissionDot.Visibility = Show(granted || HasSavedPermissions || delegation?.Id != null);
         var label = $"Permissions · {mode} · Debugging: {debugging}";
+        if (delegation != null)
+            label += $" · Delegation: {delegation.Name}";
         ToolTipService.SetToolTip(Permissions, label);
         AutomationProperties.SetName(Permissions, label);
 

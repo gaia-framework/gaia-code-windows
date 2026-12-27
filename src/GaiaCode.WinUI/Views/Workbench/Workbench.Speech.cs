@@ -276,7 +276,7 @@ public sealed partial class Workbench
             }
 
             task = new(target.Id, model, ViewModel.Reasoning.ForRequest(access, model), RequestedPermissions(),
-                CurrentProject?.Id, expected);
+                CurrentProject?.Id, expected) { Delegation = RequestedDelegation };
         }
 
         StopSpeech();
@@ -297,6 +297,8 @@ public sealed partial class Workbench
         string debugging = grants?.Debug == true ? "Debugging on" : "Debugging off";
         string repository = session?.Repository ?? (Target.SelectedItem as CodeTarget)?.Name ?? "New session";
         string description = $"{repository} · {task?.Model ?? session?.Model}\n{policy} · {debugging}";
+        if (DelegationMode.For(task?.Delegation ?? session?.Delegation) is { } delegation)
+            description += $" · {delegation.Name}";
         if (session != null)
             description += " · Saved session permissions";
 

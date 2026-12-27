@@ -23,7 +23,8 @@ public sealed partial class Workbench
     // Prompts remain in memory. File contents are recovered separately after a fresh authorized read.
     private sealed record Resume(string Endpoint, EditorScope Scope, string? Id, string? Target,
         string Prompt, string? Model, ReasoningOption? Effort, string Comment, string? Revision, CodeFile? File, EditorDraft? Fallback,
-        string? QuestionId, string Answer, QuestionGroup? Group, SteeringRequest? PendingSteer);
+        string? QuestionId, string Answer, QuestionGroup? Group, SteeringRequest? PendingSteer,
+        PromptAttachment[] Attachments, string? Delegation);
     private Resume? resume;
 
     private void OnWindowActivated(object sender, WindowActivatedEventArgs args) =>
@@ -125,7 +126,7 @@ public sealed partial class Workbench
         if (connection == null) return;
         // A second outage can interrupt reauthorization after the session opens
         // but before the editor loads. Keep the original, complete draft.
-        if (resume == null && AccountScope is { } scope && (detail != null || Prompt.Text.Length > 0))
+        if (resume == null && AccountScope is { } scope && (detail != null || Prompt.Text.Length > 0 || ViewModel.Attachments.HasItems))
         {
             EditorDraft? fallback = null;
             if (dirty && CurrentDraft is { } file && opened != null)
@@ -138,7 +139,7 @@ public sealed partial class Workbench
             var target = detail != null ? detail.TargetId : (Target.SelectedItem as CodeTarget)?.Id;
             resume = new(pairedEndpoint, scope, detail?.Id, target, Prompt.Text,
                 ActiveModel, ViewModel.Reasoning.Current, Comment.Text, detail?.Review?.Revision, dirty ? opened : null, fallback,
-                displayedQuestion?.Id, AgentAnswer.Text, group, pendingSteer);
+                displayedQuestion?.Id, AgentAnswer.Text, group, pendingSteer, ViewModel.Attachments.Items, RequestedDelegation);
         }
 
         Workspace.Visibility = Visibility.Collapsed;
@@ -168,7 +169,11 @@ public sealed partial class Workbench
             Generation.ModelList.SelectedItem = prior.Model;
         if (prior.Model == ActiveModel && prior.Effort is { } effort && ViewModel.Reasoning.Options.Contains(effort))
             Generation.EffortList.SelectedItem = ViewModel.Reasoning.Options.Single(item => item == effort);
+        ViewModel.Attachments.Add(prior.Attachments);
+        if (detail == null && prior.Delegation != null && access?.SupportsDelegation(prior.Delegation) == true)
+            DelegationPicker.SelectedItem = DelegationPicker.Items.Cast<DelegationMode>().First(item => item.Id == prior.Delegation);
         Prompt.Text = prior.Prompt;
+        UpdateSubmitButtons();
         if (detail == null) return;
 
         pendingSteer = prior.PendingSteer;
