@@ -140,6 +140,22 @@ public sealed partial class Workbench
         Ensure(GroupReview.Items[1] is QuestionReviewRow { Answer: null });
         Ensure(GroupReview.Items[2] is QuestionReviewRow { Answer: "Weekdays only" });
         Ensure(ReviewVoiceHint.Visibility == Visibility.Visible && ReviewVoiceHint.Text.Contains("question 1"));
+        var review = fixture.Update!;
+        Ensure(Descendants<Button>(GroupReview).ElementAt(1).Focus(FocusState.Keyboard));
+        fixture.Update = review with
+        {
+            Question = question with
+            {
+                Items = [items[0] with { Draft = "Use 8 pixels" }, items[1], items[2] with { Draft = "All days" }]
+            }
+        };
+        await ReadStatusAsync(connection!, detail!);
+        Ensure(GroupReview.Items[2] is QuestionReviewRow { Answer: "All days" });
+        Ensure(Descendants<Button>(GroupReview).ElementAt(1).FocusState != FocusState.Unfocused);
+        Ensure(SubmitAnswers.FocusState == FocusState.Unfocused && fixture.GroupReplies == 0);
+        fixture.Update = review;
+        await ReadStatusAsync(connection!, detail!);
+        Ensure(GroupReview.Items[2] is QuestionReviewRow { Answer: "Weekdays only" });
         if (active)
             await VerifyReviewScrollAsync();
         await CaptureAsync(prefix + "-review", ElementTheme.Dark);
@@ -147,6 +163,28 @@ public sealed partial class Workbench
         Ensure(ComposerViewport.ScrollableHeight < 1);
         var top = SubmitAnswers.TransformToVisual(ComposerViewport).TransformPoint(default).Y;
         Ensure(top >= -1 && top + SubmitAnswers.ActualHeight <= ComposerViewport.ViewportHeight + 1);
+        if (active)
+        {
+            var height = Conversation.ViewportHeight;
+            InvokeButton(JumpToVoice);
+            await AwaitVoiceAsync(() => CallQuestionBar.Visibility == Visibility.Visible &&
+                Conversation.ViewportHeight > height + 180, "Make room for speech");
+            Ensure(ResumeQuestionLabel.Text == "Review answers" && !SubmitAnswers.IsEnabled);
+            Ensure(CallApproval.Visibility == Visibility.Visible && !ApproveTools.IsEnabled);
+            await CaptureAsync("voice-group-transcript", ElementTheme.Dark);
+            Ensure(LiveCallInView());
+            InvokeButton(CallApproval);
+            Ensure(ApprovalCard.Visibility == Visibility.Visible && CallQuestionBar.Visibility == Visibility.Collapsed);
+            InvokeButton(ViewQuestion);
+            Ensure(ReviewingAnswers && SubmitAnswers.IsEnabled);
+
+            InvokeButton(JumpToVoice);
+            await AwaitVoiceAsync(() => CallQuestionBar.Visibility == Visibility.Visible, "Return bar");
+            InvokeButton(ResumeQuestions);
+            Ensure(ReviewingAnswers && SubmitAnswers.IsEnabled &&
+                GroupReview.Items[0] is QuestionReviewRow { Answer: "Use 12 pixels" });
+        }
+
         Ensure(fixture.GroupReplies == 0 && fixture.Decisions.Count == decisions);
         InvokeButton(SubmitAnswers);
         await AwaitVoiceAsync(() => !busy && fixture.GroupReplies == 1 && detail?.Question == null, "Submit all");

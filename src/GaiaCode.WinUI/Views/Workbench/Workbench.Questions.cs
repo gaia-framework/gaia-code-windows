@@ -23,8 +23,10 @@ public sealed partial class Workbench
         if (!reviewing || key != displayedQuestion || !SameApproval(displayedApproval, detail?.Approval))
             preferQuestion = false;
 
-        ViewQuestion.Visibility = ViewApproval.Visibility = Show(reviewing && question != null);
+        ViewQuestion.Visibility = ViewApproval.Visibility = CallApproval.Visibility = Show(reviewing && question != null);
         QuestionCard.Visibility = Show(question != null && (!reviewing || preferQuestion));
+        if (key != displayedQuestion || QuestionCard.Visibility != Visibility.Visible)
+            SetQuestionFolded(false);
         ResponseHint.Text = detail?.State switch
         {
             "review" => "Your reply starts a follow-up.",
@@ -132,16 +134,18 @@ public sealed partial class Workbench
     private void ScrollToQuestion()
     {
         var key = displayedQuestion;
+        var page = group?.Index;
+        var review = ReviewingAnswers;
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            if (closed || key != displayedQuestion || QuestionCard.Visibility != Visibility.Visible) return;
+            if (closed || key != displayedQuestion || page != group?.Index || review != ReviewingAnswers ||
+                QuestionCard.Visibility != Visibility.Visible || QuestionEditor.Visibility != Visibility.Visible)
+                return;
 
             ComposerViewport.UpdateLayout();
-            QuestionCard.StartBringIntoView(new BringIntoViewOptions
-            {
-                AnimationDesired = false,
-                VerticalAlignmentRatio = 0
-            });
+            // The question is the first visible row. Bringing an oversized card
+            // into view can leave its first lines above the viewport on Windows.
+            ComposerViewport.ChangeView(null, 0, null, true);
         });
     }
 
@@ -173,6 +177,22 @@ public sealed partial class Workbench
         });
     }
 
+    private void SetQuestionFolded(bool folded)
+    {
+        if (CallQuestionBar.Visibility == Show(folded)) return;
+
+        QuestionEditor.Visibility = Show(!folded);
+        CallQuestionBar.Visibility = Show(folded);
+    }
+
+    private void ReturnFromTranscript(object sender, RoutedEventArgs args)
+    {
+        SetQuestionFolded(false);
+        UpdateAnswerControls();
+        LayoutPanes();
+        FocusQuestionEditor();
+    }
+
     private void SwitchRequest(object sender, RoutedEventArgs args)
     {
         if (busy || detail is not { State: "running", Approval: not null, Question: not null } ||
@@ -183,9 +203,14 @@ public sealed partial class Workbench
         RenderAgentQuestion();
         RenderApproval();
         LayoutPanes();
+        FocusQuestionEditor();
+    }
+
+    private void FocusQuestionEditor()
+    {
         ComposerViewport.UpdateLayout();
         ComposerViewport.ChangeView(null, 0, null, true);
-        if (!preferQuestion)
+        if (ApprovalCard.Visibility == Visibility.Visible)
             ApprovalReview.Focus(FocusState.Programmatic);
         else if (JumpToReply.Visibility == Visibility.Visible)
             JumpToReply.Focus(FocusState.Programmatic);
@@ -248,7 +273,8 @@ public sealed partial class Workbench
     {
         if (SendAnswer == null || AgentAnswer == null) return;
 
-        bool ready = QuestionCard.Visibility == Visibility.Visible && displayedQuestion != null &&
+        bool ready = QuestionCard.Visibility == Visibility.Visible && QuestionEditor.Visibility == Visibility.Visible &&
+            displayedQuestion != null &&
             !busy && !requiresRefresh && pendingStop == null;
         bool grouped = detail?.Question?.Items != null;
         GroupActions.Visibility = Show(grouped && group != null);
@@ -268,6 +294,12 @@ public sealed partial class Workbench
         SkipQuestion.IsEnabled = ready && !grouped && !dirty;
         SendAnswer.IsEnabled = ready && !grouped && !dirty && !stale && !string.IsNullOrWhiteSpace(AgentAnswer.Text);
         UpdateGroupActions(ready && grouped);
+        if (CallQuestionBar.Visibility == Visibility.Visible)
+        {
+            ResumeQuestionLabel.Text = ReviewingAnswers ? "Review answers" :
+                group == null ? "View question" : $"Question {QuestionPosition.Text}";
+            AutomationProperties.SetName(ResumeQuestions, ResumeQuestionLabel.Text);
+        }
     }
 
     private void PickReply(object sender, RoutedEventArgs args)

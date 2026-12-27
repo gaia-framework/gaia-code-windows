@@ -485,5 +485,11 @@ public sealed partial class VoiceCallViewModel(
             // Only a transport interruption may retry. Reuse the exact same sequence and frame.
             return await api.ExchangeAsync(id, sequence, pcm, text, limit.Token);
         }
+        finally
+        {
+            // Keep the microphone frame through a retry, then release its contents
+            // on success, cancellation and transport failures alike.
+            if (pcm != null) Array.Clear(pcm);
+        }
     }
 }

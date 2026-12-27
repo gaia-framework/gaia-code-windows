@@ -9,6 +9,12 @@ public partial class App
         var path = Path.Combine(AppContext.BaseDirectory, "smoke.txt");
         try
         {
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_ACOUSTIC") == "default-devices")
+            {
+                File.WriteAllText(path, await Workbench.VerifyAcousticPathAsync());
+                return;
+            }
+
             if (Guid.TryParseExact(Environment.GetEnvironmentVariable("GAIA_SMOKE_DRAFT"), "N", out var run))
             {
                 await Workbench.TestDraftProcessAsync(run, Environment.GetEnvironmentVariable("GAIA_SMOKE_WRITE") == "1");

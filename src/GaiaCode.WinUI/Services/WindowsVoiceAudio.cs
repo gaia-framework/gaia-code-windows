@@ -40,10 +40,20 @@ internal sealed class WindowsVoiceAudio : IVoiceAudio
         if (input != null)
             return;
 
-        input = new WaveInEvent { WaveFormat = format, BufferMilliseconds = 100 };
+        // WaveInEvent otherwise chooses device zero even if Windows has a
+        // different preferred microphone. Resolve the default on every open.
+        input = new WaveInEvent { DeviceNumber = -1, WaveFormat = format, BufferMilliseconds = 100 };
         input.DataAvailable += Receive;
         input.RecordingStopped += OnStopped;
-        input.StartRecording();
+        try
+        {
+            input.StartRecording();
+        }
+        catch
+        {
+            SetMicrophone(false);
+            throw;
+        }
     }
 
     private void OnStopped(object? sender, StoppedEventArgs args)
@@ -54,12 +64,12 @@ internal sealed class WindowsVoiceAudio : IVoiceAudio
 
     private void Receive(object? sender, WaveInEventArgs args)
     {
+        var samples = args.Buffer.AsSpan(0, args.BytesRecorded);
         lock (gate)
         {
-            if (sender != input || args.BytesRecorded == 0)
-                return;
-
-            frames.Append(args.Buffer.AsSpan(0, args.BytesRecorded));
+            if (sender == input && !samples.IsEmpty)
+                frames.Append(samples);
+            samples.Clear();
         }
     }
 

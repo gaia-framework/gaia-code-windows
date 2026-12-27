@@ -73,6 +73,7 @@ public sealed partial class Workbench
         if (group?.CanUseVoice != true && VoiceSuggestion.Text.Length > 0)
         {
             VoiceSuggestion.Text = "";
+            AutomationProperties.SetName(UseVoiceDraft, "");
             ToolTipService.SetToolTip(UseVoiceDraft, null);
         }
         if (group == null) return;
@@ -111,7 +112,16 @@ public sealed partial class Workbench
 
         var rows = group.Review();
         if (GroupReview.ItemsSource is not QuestionReviewRow[] current || !current.SequenceEqual(rows))
+        {
+            // Replacing the template containers while someone is navigating with
+            // Tab must not move focus onto Submit all or the follow-up composer.
+            var selected = GroupReview.XamlRoot is { } root &&
+                FocusManager.GetFocusedElement(root) is Button { DataContext: QuestionReviewRow focused }
+                ? focused.Index : -1;
+
             GroupReview.ItemsSource = rows;
+            if (selected >= 0) FocusReview(selected);
+        }
 
         var conflicts = rows.Where(row => row.VoiceConflict).Select(row => row.Index + 1).ToArray();
         ReviewVoiceHint.Text = conflicts.Length switch
@@ -125,11 +135,12 @@ public sealed partial class Workbench
         ReviewVoiceHint.Visibility = Show(ReviewVoiceHint.Text.Length > 0);
     }
 
-    private void FocusReview()
+    private void FocusReview(int index = 0)
     {
         GroupReview.UpdateLayout();
-        if (FocusManager.FindFirstFocusableElement(GroupReview) is Control first)
-            first.Focus(FocusState.Programmatic);
+        var container = GroupReview.ContainerFromIndex(index) ?? GroupReview;
+        if (FocusManager.FindFirstFocusableElement(container) is Control row)
+            row.Focus(FocusState.Programmatic);
     }
 
     private void ReviewGroup(object sender, RoutedEventArgs args)
@@ -173,6 +184,11 @@ public sealed partial class Workbench
 
     private void ReturnToEditor(bool edit)
     {
+        // A focused TextBox may scroll to its caret after its text is replaced.
+        // Release the old field before loading the next question's long draft.
+        if (!edit && AgentAnswer.FocusState != FocusState.Unfocused)
+            (NextQuestion.IsEnabled ? NextQuestion : PreviousQuestion).Focus(FocusState.Programmatic);
+
         ShowGroupPage();
         if (group?.HasLocalChanges == true) GroupEdited();
         ComposerViewport.UpdateLayout();

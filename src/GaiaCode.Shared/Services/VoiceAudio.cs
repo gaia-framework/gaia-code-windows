@@ -6,6 +6,7 @@ public interface IVoiceAudio : IDisposable
 {
     void SetMicrophone(bool enabled);
 
+    /// <summary>Transfers ownership of the next PCM frame. The caller clears it after sending.</summary>
     byte[]? TakeFrame();
 
     void Play(byte[] pcm);

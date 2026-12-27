@@ -533,11 +533,23 @@
                                     </Expander>
                                 </StackPanel>
                             </Border>
-                            <Border x:Name="QuestionCard" Visibility="Collapsed" CornerRadius="14" Padding="12"
-                                    SizeChanged="FitQuestionActions" PreviewKeyDown="QuestionKeyDown"
-                                    BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                                <StackPanel Spacing="8">
+                            <Grid x:Name="QuestionCard" Visibility="Collapsed" CornerRadius="14"
+                                  SizeChanged="FitQuestionActions" PreviewKeyDown="QuestionKeyDown"
+                                  BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                                <Grid x:Name="CallQuestionBar" Visibility="Collapsed" ColumnDefinitions="*,Auto" ColumnSpacing="8" Padding="6">
+                                    <Button x:Name="ResumeQuestions" Click="ReturnFromTranscript" HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Left" Padding="6,4" Style="{StaticResource SubtleButtonStyle}">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                            <FontIcon Glyph="&#xE897;" FontSize="14" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                            <TextBlock x:Name="ResumeQuestionLabel" Grid.Column="1" TextWrapping="Wrap"
+                                                       Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Grid.Column="1" x:Name="CallApproval" Content="View approval" Click="SwitchRequest"
+                                            Padding="6,4" Style="{StaticResource SubtleButtonStyle}" Visibility="Collapsed"/>
+                                </Grid>
+                                <StackPanel x:Name="QuestionEditor" Spacing="8" Padding="12">
                                     <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
                                         <FontIcon x:Name="QuestionIcon" Glyph="&#xE897;" FontSize="14" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                                         <TextBlock x:Name="QuestionLabel" Grid.Column="1" Text="Question" TextWrapping="Wrap"
@@ -658,7 +670,7 @@
                                                TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                 </StackPanel>
-                            </Border>
+                            </Grid>
                             <Grid x:Name="StopNotice" ColumnDefinitions="Auto,*" ColumnSpacing="8"
                                   Padding="8,4" Visibility="Collapsed">
                                 <ProgressRing x:Name="StopSpinner" Width="16" Height="16" IsActive="False"/>

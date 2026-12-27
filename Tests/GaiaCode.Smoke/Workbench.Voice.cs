@@ -31,6 +31,7 @@ public sealed partial class Workbench
         public bool PlaybackFinished { get; private set; }
         public long LastOutput { get; private set; }
         private int sampleStart = 11;
+        private byte[]? lastFixtureFrame;
 
         public void QueueSpeech(byte[] bytes)
         {
@@ -50,6 +51,15 @@ public sealed partial class Workbench
             Ensure(!Disposed && Recording);
             Frames++;
             var frame = new byte[4800];
+            if (fixture)
+            {
+                // Mark only loopback requests. Production clients must clear
+                // the previous frame once its exchange is complete.
+                Ensure(lastFixtureFrame == null || lastFixtureFrame.All(value => value == 0));
+                frame[^1] = 1;
+                lastFixtureFrame = frame;
+            }
+
             int offset = (Frames - sampleStart) * frame.Length;
             if (sample != null && offset >= 0 && offset < sample.Length)
                 sample.AsSpan(offset, Math.Min(frame.Length, sample.Length - offset)).CopyTo(frame);
@@ -169,7 +179,8 @@ public sealed partial class Workbench
                     Ensure(body.GetProperty("sequence").GetInt32() == nextSequence++);
                     if (body.TryGetProperty("pcm", out var pcm))
                     {
-                        Ensure(pcm.GetBytesFromBase64().Length == 4800);
+                        var sample = pcm.GetBytesFromBase64();
+                        Ensure(sample.Length == 4800 && sample[^1] == 1);
                         Frames++;
                         if (EndWithAudio)
                         {

@@ -349,6 +349,14 @@ public sealed partial class Workbench
         if (callPanel is not { Active: true } panel)
         {
             if (changed) VoiceCommandsFlyout.Hide();
+            if (CallQuestionBar.Visibility == Visibility.Visible)
+            {
+                SetQuestionFolded(false);
+                UpdateAnswerControls();
+                LayoutPanes();
+                ScrollToQuestion();
+            }
+
             return;
         }
 
@@ -374,6 +382,16 @@ public sealed partial class Workbench
         }
         expanded = false;
         LayoutPanes();
+        // On short windows the review can fill the thread. Give the transcript
+        // room only when requested. The question and tool decision stay reachable.
+        if (callPanel?.Active == true && QuestionCard.Visibility == Visibility.Visible &&
+            Conversation.ViewportHeight < (type ? 260 : 180))
+        {
+            SetQuestionFolded(true);
+            UpdateAnswerControls();
+            ComposerViewport.ChangeView(null, 0, null, true);
+        }
+
         callPanel?.Reveal(type);
     }
 

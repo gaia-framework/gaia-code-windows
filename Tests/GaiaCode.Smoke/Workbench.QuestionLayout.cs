@@ -134,10 +134,15 @@ public sealed partial class Workbench
             await ReadStatusAsync(connection!, detail!);
             await AwaitVoiceAsync(() => Descendants<Button>(AnswerOptions).Count() == 3, "Updated suggestions");
             Ensure(AgentAnswer.Text == "Use the viewer’s local time zone.");
-            Ensure(HandleGroupNavigation(VirtualKey.PageUp, control: true));
-            await Task.Delay(250);
-            Ensure(AgentAnswer.Text == draft && ComposerViewport.VerticalOffset < 2);
-            Ensure(HandleGroupNavigation(VirtualKey.PageDown, control: true));
+            for (var pass = 0; pass < 4; pass++)
+            {
+                Ensure(HandleGroupNavigation(VirtualKey.PageUp, control: true));
+                await Task.Delay(250);
+                CheckText(prompt);
+                Ensure(AgentAnswer.Text == draft && ComposerViewport.VerticalOffset < 2);
+                Ensure(HandleGroupNavigation(VirtualKey.PageDown, control: true));
+                Ensure(AgentAnswer.Text == "Use the viewer’s local time zone.");
+            }
             InvokeButton(NextPending);
             Ensure(QuestionPosition.Text == "3 of 5");
             InvokeButton(SkipItem);
