@@ -24,7 +24,7 @@ public sealed partial class Workbench
     private sealed record Resume(string Endpoint, EditorScope Scope, string? Id, string? Target,
         string Prompt, string? Model, ReasoningOption? Effort, string Comment, string? Revision, CodeFile? File, EditorDraft? Fallback,
         string? QuestionId, string Answer, QuestionGroup? Group, SteeringRequest? PendingSteer,
-        PromptAttachment[] Attachments, string? Delegation);
+        PromptAttachment[] Attachments, string? Delegation, string? AgentWorkspace, bool? LocalTarget);
     private Resume? resume;
 
     private void OnWindowActivated(object sender, WindowActivatedEventArgs args) =>
@@ -139,7 +139,8 @@ public sealed partial class Workbench
             var target = detail != null ? detail.TargetId : (Target.SelectedItem as CodeTarget)?.Id;
             resume = new(pairedEndpoint, scope, detail?.Id, target, Prompt.Text,
                 ActiveModel, ViewModel.Reasoning.Current, Comment.Text, detail?.Review?.Revision, dirty ? opened : null, fallback,
-                displayedQuestion?.Id, AgentAnswer.Text, group, pendingSteer, ViewModel.Attachments.Items, RequestedDelegation);
+                displayedQuestion?.Id, AgentAnswer.Text, group, pendingSteer, ViewModel.Attachments.Items,
+                RequestedDelegation, RequestedAgentWorkspace, PermissionTarget?.Local);
         }
 
         Workspace.Visibility = Visibility.Collapsed;
@@ -171,7 +172,14 @@ public sealed partial class Workbench
             Generation.EffortList.SelectedItem = ViewModel.Reasoning.Options.Single(item => item == effort);
         ViewModel.Attachments.Add(prior.Attachments);
         if (detail == null && prior.Delegation != null && access?.SupportsDelegation(prior.Delegation) == true)
+        {
             DelegationPicker.SelectedItem = DelegationPicker.Items.Cast<DelegationMode>().First(item => item.Id == prior.Delegation);
+            var workspace = PermissionTarget?.Id == prior.Target && PermissionTarget?.Local == prior.LocalTarget
+                ? prior.AgentWorkspace : null;
+            var choices = WorkspacePicker.Items.Cast<AgentWorkspaceChoice>();
+            WorkspacePicker.SelectedItem = choices.FirstOrDefault(choice => choice.Id == workspace)
+                ?? choices.FirstOrDefault(choice => choice.Id == null);
+        }
         Prompt.Text = prior.Prompt;
         UpdateSubmitButtons();
         if (detail == null) return;

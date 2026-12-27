@@ -8,6 +8,7 @@ namespace GaiaCode.Controls;
 public sealed partial class RunActivityView
 {
     private ContentDialog? agentDialog;
+    internal ReadAgentPage? FetchAgent { get; set; }
 
     private void RefreshAgents(AgentGroup? group)
     {
@@ -28,7 +29,7 @@ public sealed partial class RunActivityView
     {
         if (agentDialog != null || run?.Agents is not { } group || XamlRoot is not { } root) return;
 
-        var sheet = new AgentSheet();
+        var sheet = new AgentSheet { ActivityId = run.Id, Fetch = FetchAgent };
         void Resize(XamlRoot host, XamlRootChangedEventArgs? _)
         {
             sheet.Width = Math.Clamp(host.Size.Width - 90, 188, 455);
@@ -56,6 +57,7 @@ public sealed partial class RunActivityView
         }
         finally
         {
+            sheet.ClosePage();
             root.Changed -= Resize;
             agentDialog = null;
         }

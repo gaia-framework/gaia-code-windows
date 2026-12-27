@@ -103,8 +103,8 @@ public partial class App
                     else
                     {
                         await workspace.VerifyAgentsAsync();
-                        File.WriteAllText(path, "PASS WinUI opt-in delegation, live agent status, compact and wide details, " +
-                            "independent context, opt-out reset and old-server fallback");
+                        File.WriteAllText(path, "PASS WinUI opt-in delegation, shared and isolated edits, paged agent conversation, " +
+                            "live status, compact and wide details, independent context, reset and old-server fallback");
                     }
                 }
                 finally

@@ -815,6 +815,13 @@
                                                                     <TextBlock x:Name="DelegationDetails" TextWrapping="Wrap"
                                                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                                                Style="{ThemeResource CaptionTextBlockStyle}"/>
+                                                                    <ComboBox x:Name="WorkspacePicker" Visibility="Collapsed"
+                                                                              HorizontalAlignment="Stretch" DisplayMemberPath="Name"
+                                                                              SelectionChanged="DelegationChanged"
+                                                                              AutomationProperties.Name="Specialist workspace"/>
+                                                                    <TextBlock x:Name="EditScope" TextWrapping="Wrap" Visibility="Collapsed"
+                                                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                                                 </StackPanel>
                                                                 <StackPanel x:Name="ApprovalModes" Spacing="4">
                                                                     <TextBlock Text="Tool approval" Style="{ThemeResource BodyStrongTextBlockStyle}"/>

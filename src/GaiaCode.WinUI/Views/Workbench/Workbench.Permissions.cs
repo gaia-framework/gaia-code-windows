@@ -10,7 +10,7 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
-    private (string? Session, long? Version, string? Target, CodePermissions? Permissions,
+    private (string? Session, long? Version, string? Target, bool? Local, CodePermissions? Permissions,
         bool Debug, bool Paired, string Eligible)? permissionOwner;
 
     private bool CanChoosePermissions => access?.CanCreate == true && (detail == null || detail.CanContinue);
@@ -18,7 +18,40 @@ public sealed partial class Workbench
     private string? RequestedDelegation => detail == null && DelegationPicker.SelectedItem is DelegationMode mode
         && access?.SupportsDelegation(mode.Id) == true ? mode.Id : null;
 
-    private void DelegationChanged(object sender, SelectionChangedEventArgs args) => DescribePermission();
+    private bool configuringWorkspace;
+    private static readonly AgentWorkspaceChoice[] AdviceOnly = [AgentWorkspaceChoice.From(null)];
+
+    private string? RequestedAgentWorkspace => WorkspacePicker.SelectedItem is AgentWorkspaceChoice choice &&
+        AgentWorkspaceChoice.Choices(access, PermissionTarget, RequestedDelegation).Contains(choice) ? choice.Id : null;
+
+    private void DelegationChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (!configuringWorkspace) DescribePermission();
+    }
+
+    private void ShowWorkspaces()
+    {
+        var mode = RequestedDelegation;
+        var choices = AgentWorkspaceChoice.Choices(access, PermissionTarget, mode);
+        WorkspacePicker.Visibility = Show(choices.Length > 0);
+        // Keep an existing advice-only choice even if the server temporarily disables editing.
+        if (mode != null && choices.Length == 0) choices = AdviceOnly;
+        if (ReferenceEquals(choices, WorkspacePicker.ItemsSource)) return;
+
+        var previous = WorkspacePicker.SelectedItem as AgentWorkspaceChoice;
+        configuringWorkspace = true;
+        try
+        {
+            WorkspacePicker.ItemsSource = choices;
+            // Never upgrade a read-only or isolated draft to shared editing during refresh.
+            WorkspacePicker.SelectedItem = previous == null ? choices.FirstOrDefault()
+                : choices.FirstOrDefault(choice => choice == previous) ?? choices.FirstOrDefault(choice => choice.Id == null);
+        }
+        finally
+        {
+            configuringWorkspace = false;
+        }
+    }
 
     private bool HasSavedPermissions => access?.SessionPermissions == true &&
         detail?.Permissions is { Debug: true } or { AutoApprove: true };
@@ -54,12 +87,13 @@ public sealed partial class Workbench
         var names = paired ? EligibleNames(target) : [];
         var eligible = string.Join(", ", names);
         var debug = target?.AgentDebug == true;
-        var owner = (detail?.Id, detail?.Version, target?.Id, detail?.Permissions, debug, paired, eligible);
+        var owner = (detail?.Id, detail?.Version, target?.Id, target?.Local, detail?.Permissions, debug, paired, eligible);
 
         if (permissionOwner != owner)
         {
             permissionOwner = owner;
             PermissionFlyout.Hide();
+            if (detail == null && DelegationPicker.Items.Count > 0) DelegationPicker.SelectedIndex = 0;
             if (paired && names.Length > 0 && detail?.Permissions?.AutoApprove == true)
                 AutoApprove.IsChecked = true;
             else AskRequired.IsChecked = true;
@@ -100,11 +134,17 @@ public sealed partial class Workbench
 
     private void DescribePermission()
     {
-        if (PermissionDot == null || DelegationPicker == null) return;
+        if (PermissionDot == null || DelegationPicker == null || WorkspacePicker == null || EditScope == null) return;
         var delegation = DelegationPicker.SelectedItem as DelegationMode;
         DelegationDetails.Text = delegation == null ? "" : detail == null
             ? delegation.Description
             : $"{delegation.Name} · {delegation.Description}";
+        ShowWorkspaces();
+        var workspace = detail == null ? AgentWorkspaceChoice.From(RequestedAgentWorkspace)
+            : AgentWorkspaceChoice.Saved(detail);
+        EditScope.Visibility = Show(delegation?.Id != null);
+        EditScope.Text = (detail == null ? "" : $"{workspace.Name} · ") + workspace.Explain(PermissionTarget?.Local == true);
+
         var saved = detail?.Permissions;
         var active = CanChoosePermissions ? RequestedPermissions() : saved;
         var once = CanChoosePermissions && AgentDebug.IsChecked == true;
@@ -125,6 +165,7 @@ public sealed partial class Workbench
         var label = $"Permissions · {mode} · Debugging: {debugging}";
         if (delegation != null)
             label += $" · Delegation: {delegation.Name}";
+        if (delegation?.Id != null) label += $" · {workspace.Name}";
         ToolTipService.SetToolTip(Permissions, label);
         AutomationProperties.SetName(Permissions, label);
 

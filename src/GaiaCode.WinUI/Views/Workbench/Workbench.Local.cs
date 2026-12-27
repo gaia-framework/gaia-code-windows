@@ -1,5 +1,6 @@
 using Gaia.Sdk.Code;
 using Gaia.Sdk.Core;
+using GaiaCode.ViewModels;
 using System.Net;
 using Microsoft.UI.Xaml;
 using Windows.ApplicationModel.DataTransfer;
@@ -57,7 +58,7 @@ public sealed partial class Workbench
         }
     }
 
-    private static string DescribeBranch(CodeTarget target, CodeRepositoryStatus snapshot, string? model)
+    private static string DescribeBranch(CodeTarget target, CodeRepositoryStatus snapshot, string? model, string? workspace)
     {
         var check = snapshot.Check ? "A repository check is configured." : "No repository check is configured.";
         var dirtyPaths = snapshot.Changed switch
@@ -67,7 +68,8 @@ public sealed partial class Workbench
             _ => $"{snapshot.Changed} uncommitted changes stay in the original checkout."
         };
         var examples = snapshot.Paths.Length == 0 ? "" : "\n" + string.Join("\n", snapshot.Paths);
-        return $"{target.Name} · {target.Host}\n{target.Branch} · {model ?? "Default model"}\n\n" +
+        var edits = workspace == null ? "" : $"\n\n{AgentWorkspaceChoice.From(workspace).Explain(true)}";
+        return $"{target.Name} · {target.Host}\n{target.Branch} · {model ?? "Default model"}{edits}\n\n" +
                $"Base commit\n{snapshot.Base}\n\n{dirtyPaths}{examples}\n\n{check}";
     }
 

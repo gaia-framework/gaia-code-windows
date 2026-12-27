@@ -58,9 +58,18 @@ lasts for that task, including follow-ups. Describe the work to delegate in
 your prompt or voice instructions. The lead keeps control of repository
 actions and approvals.
 
-Select the agents summary in the conversation to review each specialist’s
-assignment, status, model and latest update. A specialist’s context usage is
-separate from the lead’s and appears when the server can report it.
+When you enable delegation, **Shared workspace** is the default if the server
+supports it. Specialists edit the task files with revision checks and tool
+approvals. Choose **Separate worktrees** to have the lead review and import
+each specialist’s draft. For local repositories, these temporary server
+worktrees contain only files the lead reads. **Advice only** keeps all edits
+with the lead and is the default on servers without shared editing.
+
+Open the agents summary in the conversation and select a specialist to see
+their assignment, model, independent context usage when known, changed files
+and import status. Read their public conversation in order and select
+**Earlier messages** to load older entries. Older tasks may have just an
+assignment and report.
 
 ### Choose reasoning effort
 
@@ -347,7 +356,7 @@ $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
 dotnet run --project $app --no-build
 ```
 
-The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.36` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
+The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.40` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
 
 With a Debug build compiled using `-p:GaiaSmoke=true`, set `GAIA_SMOKE_VOICE=1` to exercise the speech UI against a private loopback fixture. It uses synthetic PCM input and silent WAV clips. No microphone, real account or provider is used. It checks multipart reading and cancellation, account settings, typed input, interruption, clip replay, task creation, reconnect, draft retention and teardown. It simulates device loss while listening and muted, an unavailable output, continued exchanges and explicit resumption. The executable writes `voice-*.png`, `voice-memory.csv` and `smoke.txt` beside the build. The memory file samples repeated calls to help identify regressions.
 

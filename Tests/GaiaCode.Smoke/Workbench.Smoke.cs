@@ -2,6 +2,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Gaia.Sdk.Code;
+using GaiaCode.ViewModels;
 
 namespace GaiaCode.Views;
 
@@ -289,7 +290,9 @@ public sealed partial class Workbench
             if (access!.Targets?.FirstOrDefault(item => item.Id == detail!.TargetId) is { Local: true } localTarget)
             {
                 var snapshot = await connection!.RepositoryStatusAsync(localTarget.Id);
-                Ensure(DescribeBranch(localTarget, snapshot, access.Model).Contains(snapshot.Base));
+                Ensure(DescribeBranch(localTarget, snapshot, access.Model, null).Contains(snapshot.Base));
+                Ensure(DescribeBranch(localTarget, snapshot, access.Model, "isolated")
+                    .Contains(AgentWorkspaceChoice.From("isolated").Explain(true)));
                 Ensure(FilesTab.Visibility == Visibility.Visible && TerminalTab.Visibility == Visibility.Collapsed);
                 Ensure(!CanUseTerminal && !SupportsShell);
                 Ensure(HasLocalWorktree && Worktree.Visibility == Visibility.Visible);

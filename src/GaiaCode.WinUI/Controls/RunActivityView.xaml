@@ -141,11 +141,11 @@
             </Button>
         </Grid>
         <Button x:Name="AgentButton" Click="ShowAgents" HorizontalAlignment="Left" Visibility="Collapsed"
-                Style="{StaticResource SubtleButtonStyle}" Padding="5,5" ToolTipService.ToolTip="View agent activity">
+                Style="{StaticResource SubtleButtonStyle}" Padding="4,4" ToolTipService.ToolTip="View agent activity">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                <FontIcon Glyph="&#xE716;" FontSize="15" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                <FontIcon Glyph="&#xE716;" FontSize="15" Width="15" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                           AutomationProperties.AccessibilityView="Raw"/>
-                <TextBlock x:Name="AgentHeading" Grid.Column="1" TextWrapping="Wrap"/>
+                <TextBlock x:Name="AgentHeading" Grid.Column="1" TextWrapping="Wrap" VerticalAlignment="Center"/>
                 <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" AutomationProperties.AccessibilityView="Raw"/>
             </Grid>
         </Button>

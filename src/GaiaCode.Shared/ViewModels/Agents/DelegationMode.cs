@@ -9,12 +9,16 @@ public sealed record DelegationMode(string? Id, string Name, string Description)
     private static readonly DelegationMode[] Modes =
     [
         new("standard", "Subagents",
-            "Specialists analyze individual assignments. The lead agent owns repository actions for this task."),
+            "Specialists review separate assignments and report back to the lead."),
         new("team", "Agent team",
-            "The lead agent coordinates a team of specialists and owns repository actions for this task.")
+            "The lead assigns work to a team of specialists and reviews their results.")
     ];
 
     public static DelegationMode? For(string? id) => Modes.FirstOrDefault(mode => mode.Id == id);
+
+    public static bool CanEdit(CodeCapabilities? capabilities, CodeTarget? target, string? delegation) =>
+        capabilities is { AgentEdits: true } && capabilities.SupportsDelegation(delegation) &&
+        target != null && (!target.Local || capabilities.LocalAgentEdits);
 
     public static DelegationMode[] Choices(CodeCapabilities? capabilities, CodeSession? session)
     {

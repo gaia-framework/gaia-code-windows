@@ -19,6 +19,11 @@ internal static class AttachmentSources
         [".mp3"] = "audio/mpeg",
         [".wav"] = "audio/wav",
         [".m4a"] = "audio/mp4",
+        [".ogg"] = "audio/ogg",
+        [".oga"] = "audio/ogg",
+        [".opus"] = "audio/ogg",
+        [".weba"] = "audio/webm",
+        [".webm"] = "audio/webm",
         [".mp4"] = "video/mp4"
     };
 
@@ -42,7 +47,10 @@ internal static class AttachmentSources
         foreach (var item in selected)
         {
             if (item is not StorageFile file || !Formats.TryGetValue(file.FileType, out var type))
-                throw new InvalidDataException("Choose a JPEG, PNG, WebP, MP3, WAV, M4A or MP4 file.");
+                throw new InvalidDataException(PromptAttachments.SupportedFormats);
+
+            if (type == "audio/webm" && (await file.Properties.GetVideoPropertiesAsync()).Width > 0)
+                throw new InvalidDataException("WebM is supported for audio only. Choose an MP4 file for video.");
 
             var info = await file.GetBasicPropertiesAsync();
             var source = new CodeAttachment(Guid.NewGuid(), file.Name.Trim(), type, (int)Math.Min(info.Size, int.MaxValue));

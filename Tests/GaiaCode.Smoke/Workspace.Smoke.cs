@@ -200,6 +200,7 @@ public sealed partial class Workbench
             {
                 case "speech": return new CodeSpeechCatalog([], []);
                 case "history": return new { messages = Array.Empty<CodeVoiceMessage>() };
+                case "calendar" or "layout" when WithAgents: return AgentResponse(endpoint, route);
                 case "exchange" when WithTools: return new { token = "fixture", expiresAt = DateTimeOffset.UtcNow.AddSeconds(4), renewable = true };
                 case "exchange" when WithEffort: return new { token = "fixture", expiresAt = DateTimeOffset.UtcNow.AddHours(1), renewable = true };
                 case "exchange": return new { token = "fixture", expiresAt = DateTimeOffset.UtcNow.AddMinutes(10) };
@@ -222,6 +223,7 @@ public sealed partial class Workbench
                     Interactive: true, ReviewScopes: true, Projects: WithQuestions)
                     {
                         DelegationModes = WithAgents ? ["standard", "team"] : null,
+                        AgentEdits = WithAgents,
                         MediaInputs = WithMedia ? new()
                         {
                             ["Review"] = ["image", "audio", "video"],

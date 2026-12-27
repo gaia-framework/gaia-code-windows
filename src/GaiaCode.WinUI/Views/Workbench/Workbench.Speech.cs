@@ -263,12 +263,14 @@ public sealed partial class Workbench
             }
 
             string? expected = null;
+            var workspace = RequestedAgentWorkspace;
             if (target.Local)
             {
                 await GuardedAsync(async () =>
                 {
                     var snapshot = await peer.RepositoryStatusAsync(target.Id);
-                    if (await ConfirmAsync("Use a new worktree for voice tasks?", DescribeBranch(target, snapshot, model), "Continue"))
+                    var description = DescribeBranch(target, snapshot, model, workspace);
+                    if (await ConfirmAsync("Use a new worktree for voice tasks?", description, "Continue"))
                         expected = snapshot.Base;
                 }, submitting: true);
                 if (expected == null || connection != peer || closed || detail != null || !ReferenceEquals(Target.SelectedItem, target))
@@ -276,7 +278,7 @@ public sealed partial class Workbench
             }
 
             task = new(target.Id, model, ViewModel.Reasoning.ForRequest(access, model), RequestedPermissions(),
-                CurrentProject?.Id, expected) { Delegation = RequestedDelegation };
+                CurrentProject?.Id, expected) { Delegation = RequestedDelegation, AgentWorkspace = workspace };
         }
 
         StopSpeech();
@@ -298,7 +300,11 @@ public sealed partial class Workbench
         string repository = session?.Repository ?? (Target.SelectedItem as CodeTarget)?.Name ?? "New session";
         string description = $"{repository} · {task?.Model ?? session?.Model}\n{policy} · {debugging}";
         if (DelegationMode.For(task?.Delegation ?? session?.Delegation) is { } delegation)
-            description += $" · {delegation.Name}";
+        {
+            var workspace = session == null ? AgentWorkspaceChoice.From(task?.AgentWorkspace)
+                : AgentWorkspaceChoice.Saved(session);
+            description += $" · {delegation.Name} · {workspace.Name}";
+        }
         if (session != null)
             description += " · Saved session permissions";
 

@@ -731,6 +731,7 @@ public sealed partial class Workbench : Window
         StopSpeech();
         ClearDocuments();
         permissionOwner = null;
+        if (DelegationPicker.Items.Count > 0) DelegationPicker.SelectedIndex = 0;
         PermissionFlyout.Hide();
         mergeDraft = null;
         opened = null;

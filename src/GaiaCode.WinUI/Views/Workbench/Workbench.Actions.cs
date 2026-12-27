@@ -48,7 +48,7 @@ public sealed partial class Workbench
     }
 
     private sealed record TurnRequest(string? Id, long? Version, string? Target, string? Model, CodeReasoning Reasoning,
-        string? Base, string Text, bool Debug, CodePermissions? Grants, string Media, string? Delegation);
+        string? Base, string Text, bool Debug, CodePermissions? Grants, string Media, string? Delegation, string? AgentWorkspace);
 
     private async void Submit(object sender, RoutedEventArgs args)
     {
@@ -64,20 +64,22 @@ public sealed partial class Workbench
         var debug = CanChoosePermissions && PermissionTarget?.AgentDebug == true && AgentDebug.IsChecked == true;
         var grants = RequestedPermissions();
         var delegation = RequestedDelegation;
+        var workspace = RequestedAgentWorkspace;
         await GuardedAsync(async () =>
         {
             string? expected = null;
             if (target?.Local == true)
             {
                 var snapshot = await connection!.RepositoryStatusAsync(target.Id);
-                if (!await ConfirmAsync("Start in a new worktree?", DescribeBranch(target, snapshot, model ?? access.Model), "Start")) return;
+                var description = DescribeBranch(target, snapshot, model ?? access.Model, workspace);
+                if (!await ConfirmAsync("Start in a new worktree?", description, "Start")) return;
                 expected = snapshot.Base;
             }
 
             var files = ViewModel.Attachments.Items.Select(item => item.File.Id).ToArray();
             if (files.Length > 0 && !await UploadAttachmentsAsync()) return;
             var request = new TurnRequest(detail?.Id, detail?.Version, target?.Id, model, reasoning,
-                expected, prompt, debug, grants, string.Join(",", files), delegation);
+                expected, prompt, debug, grants, string.Join(",", files), delegation, workspace);
             var key = lastTurn is { } last && last.Request == request ? last.Key : Guid.NewGuid();
             lastTurn = (request, key);
             var next = detail switch
@@ -85,9 +87,9 @@ public sealed partial class Workbench
                 { } prior => await connection!.Sessions.SubmitTurnAsync(prior.Id, key, prior.Version,
                     prompt, model, prior.CanQueue ? prior.Attempt : null, reasoning, debug, grants, files, default),
                 null when expected != null => await connection!.CreateLocalTurnAsync(
-                    key, target!.Id, prompt, model, expected, reasoning, debug, grants, files, delegation, default),
+                    key, target!.Id, prompt, model, expected, reasoning, debug, grants, files, delegation, workspace, default),
                 _ => await connection!.Sessions.CreateTurnAsync(
-                    key, target!.Id, prompt, model, reasoning, debug, grants, files, delegation, default)
+                    key, target!.Id, prompt, model, reasoning, debug, grants, files, delegation, workspace, default)
             };
             lastTurn = null;
             permissionOwner = null;

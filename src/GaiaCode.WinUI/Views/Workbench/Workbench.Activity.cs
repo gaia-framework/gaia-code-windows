@@ -54,6 +54,7 @@ public sealed partial class Workbench
     {
         var view = (RunActivityView)sender;
         view.Fetch = ReadCaptureAsync;
+        view.FetchAgent = ReadAgentAsync;
         view.BindFile = button => button.SetBinding(UIElement.VisibilityProperty, new Microsoft.UI.Xaml.Data.Binding
         {
             Source = FilesTab,
@@ -61,6 +62,34 @@ public sealed partial class Workbench
         });
         view.Copy = (data, options) => copyPage(data, options);
         view.Open = OpenActivityFile;
+    }
+
+    private async Task<CodeAgentPage> ReadAgentAsync(string activityId, string agentId, string? before,
+        CancellationToken token)
+    {
+        bool Includes(CodeTurn? turn) => turn?.Activity is { } activity && activity.Id == activityId &&
+            activity.Agents?.Any(agent => agent?.Id == agentId) == true;
+
+        bool Visible() => Includes(detail?.History?.LastOrDefault()) || turns.Rows.Any(turn => Includes(turn.Turn));
+
+        if (closed || connection is not { } peer || detail is not { } task || !Visible())
+            throw new OperationCanceledException();
+
+        try
+        {
+            var result = await peer.Sessions.GetAgentMessagesAsync(task.Id, activityId, agentId, before, token);
+            if (closed || peer != connection || task.Id != detail?.Id || !Visible() ||
+                peer.ExpiresAt <= DateTimeOffset.UtcNow)
+                throw new OperationCanceledException();
+
+            return result;
+        }
+        catch (Exception error) when (error is GaiaApiException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden }
+            or HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden })
+        {
+            if (!closed && connection == peer && !busy) await GuardedAsync(() => Task.FromException(error));
+            throw;
+        }
     }
 
     private bool ContainsTool(CodeRunEntry entry) =>

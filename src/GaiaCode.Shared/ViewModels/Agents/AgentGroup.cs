@@ -28,6 +28,39 @@ public sealed record Specialist(CodeRunAgent Agent)
         _ => "Unavailable"
     };
 
+    public bool Isolated => Agent.Workspace == "isolated";
+
+    public AgentFile[] Files { get; } = (Agent.Changes ?? [])
+        .Where(file => file is { Additions: >= 0, Deletions: >= 0 } && !string.IsNullOrWhiteSpace(file.Path))
+        .Select(file => new AgentFile(file)).ToArray();
+
+    public string FileCount => Files.Length == 1 ? "1 changed file" : $"{Files.Length:N0} changed files";
+
+    public string Workspace => Agent.Workspace == "shared" ? "Shared workspace" : Agent.Integration switch
+    {
+        "applied" => "Imported by the lead",
+        "conflict" => "Import conflict",
+        "discarded" => "Changes discarded",
+        "pending" => "Awaiting import",
+        _ => Isolated ? "Isolated workspace" : ""
+    };
+
+    public string WorkspaceDescription => Agent.Workspace == "shared"
+        ? "This agent edits the task files directly, subject to revision checks and tool approvals."
+        : ImportDescription;
+
+    private string ImportDescription => Agent.Integration switch
+    {
+        "applied" => "The lead imported these changes into the task checkout.",
+        "conflict" => "The changes conflict with the task checkout. The lead needs to review them.",
+        "discarded" => "The lead discarded this specialist’s changes.",
+        "pending" => "Changes are isolated until the lead imports them.",
+        _ => Isolated ? "This agent works in an isolated workspace." : ""
+    };
+
+    public string DisplayStatus => Workspace.Length == 0 ? Status : $"{Status} · {Workspace}";
+    public string AccessibleName => $"Open {Name}, {DisplayStatus}. {Assignment}";
+
     public string Icon => Agent.Status switch
     {
         "running" => "\uE768",
@@ -36,6 +69,13 @@ public sealed record Specialist(CodeRunAgent Agent)
         "failed" => "\uE7BA",
         _ => "\uE71A"
     };
+}
+
+public sealed record AgentFile(CodeAgentChange Change)
+{
+    public string Path => Change.Path;
+    public string Added => $"+{Change.Additions:N0}";
+    public string Deleted => $"−{Change.Deletions:N0}";
 }
 
 public sealed class AgentGroup
@@ -61,6 +101,23 @@ public sealed class AgentGroup
 
     public Specialist[] Members { get; }
     public string Heading { get; }
+
+    // Network refreshes create new arrays even when the change counts are identical.
+    public static bool SameAgent(CodeRunAgent? first, CodeRunAgent? other)
+    {
+        if (ReferenceEquals(first, other)) return true;
+        return first != null && other != null && first == other with { Changes = first.Changes } &&
+            (first.Changes ?? []).SequenceEqual(other.Changes ?? []);
+    }
+
+    public static bool SameMembers(CodeRunAgent[]? first, CodeRunAgent[]? other)
+    {
+        if (ReferenceEquals(first, other)) return true;
+        if ((first?.Length ?? 0) != (other?.Length ?? 0)) return false;
+        for (int index = 0; index < (first?.Length ?? 0); index++)
+            if (!SameAgent(first![index], other![index])) return false;
+        return true;
+    }
 
     public static AgentGroup? From(CodeRunAgent[]? agents)
     {

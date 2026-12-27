@@ -25,7 +25,7 @@ public sealed record ConversationTurn(CodeTurn Turn, int Index = 0)
         var current = next.Activity;
         if (prior == null || current == null) return prior == current;
         return prior == current with { Entries = prior.Entries, Agents = prior.Agents } &&
-            (prior.Agents ?? []).SequenceEqual(current.Agents ?? []) &&
+            AgentGroup.SameMembers(prior.Agents, current.Agents) &&
             (prior.Entries ?? []).SequenceEqual(current.Entries ?? []);
     }
 }
@@ -69,7 +69,7 @@ public sealed class RunActivityViewModel
         model = turn.Model;
         effort = turn.ReasoningEffort;
         Context = ContextUsage.From(activity.Context);
-        Agents = prior?.Id == Id && (prior.activity.Agents ?? []).SequenceEqual(activity.Agents ?? [])
+        Agents = prior?.Id == Id && AgentGroup.SameMembers(prior.activity.Agents, activity.Agents)
             ? prior.Agents : AgentGroup.From(activity.Agents);
         if (prior?.Id == Id && (prior.activity.Entries ?? []).SequenceEqual(activity.Entries ?? []))
         {
@@ -94,7 +94,7 @@ public sealed class RunActivityViewModel
 
         if (prior != null && prior.model == turn.Model && prior.effort == turn.ReasoningEffort &&
             prior.activity == snapshot with { Entries = prior.activity.Entries, Agents = prior.activity.Agents } &&
-            (prior.activity.Agents ?? []).SequenceEqual(snapshot.Agents ?? []) &&
+            AgentGroup.SameMembers(prior.activity.Agents, snapshot.Agents) &&
             (prior.activity.Entries ?? []).SequenceEqual(snapshot.Entries ?? []))
             return prior;
 

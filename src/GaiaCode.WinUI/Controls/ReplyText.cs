@@ -90,6 +90,22 @@ public sealed partial class ReplyText : UserControl
         if (block is CodeBlock code)
             return RenderCode(code.Lines.ToString(), null, canCopy: false);
 
+        // Single-paragraph bullets often contain filenames or strong labels.
+        // Use one selectable block and retain the original source for nested or mixed lists.
+        if (block is ListBlock { IsOrdered: false } bullets && bullets.All(child =>
+                child is ListItemBlock { Count: 1 } item && item[0] is ParagraphBlock { Inline: not null }))
+        {
+            var body = Body();
+            for (var i = 0; i < bullets.Count; i++)
+            {
+                var item = (ListItemBlock)bullets[i];
+                if (i > 0) body.Inlines.Add(new LineBreak());
+                body.Inlines.Add(new Run { Text = "•  " });
+                Append(body.Inlines, source, ((ParagraphBlock)item[0]).Inline!);
+            }
+            return body;
+        }
+
         if (block is ParagraphBlock or HeadingBlock && block is LeafBlock { Inline: { } fragments })
         {
             var body = Body();
