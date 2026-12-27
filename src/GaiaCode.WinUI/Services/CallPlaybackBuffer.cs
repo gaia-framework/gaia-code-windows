@@ -16,6 +16,7 @@ internal sealed class CallPlaybackBuffer(WaveFormat format, TimeProvider? clock 
     };
 
     private long? firstPacket;
+    private bool playing;
     private bool draining;
 
     public WaveFormat WaveFormat => queue.WaveFormat;
@@ -28,7 +29,7 @@ internal sealed class CallPlaybackBuffer(WaveFormat format, TimeProvider? clock 
     {
         lock (gate)
         {
-            if (queue.BufferedBytes == 0)
+            if (!playing && firstPacket == null)
                 firstPacket = time.GetTimestamp();
 
             queue.AddSamples(samples, 0, samples.Length);
@@ -47,6 +48,10 @@ internal sealed class CallPlaybackBuffer(WaveFormat format, TimeProvider? clock 
             {
                 firstPacket = null;
                 read = queue.Read(buffer, offset, count);
+                // A full callback may consume the last queued byte just before
+                // more PCM arrives. Re-prime only after a real underrun.
+                if (count > 0)
+                    playing = read == count;
             }
 
             buffer.AsSpan(offset + read, count - read).Clear();
@@ -65,6 +70,7 @@ internal sealed class CallPlaybackBuffer(WaveFormat format, TimeProvider? clock 
         lock (gate)
         {
             firstPacket = null;
+            playing = false;
             draining = false;
             queue.ClearBuffer();
         }

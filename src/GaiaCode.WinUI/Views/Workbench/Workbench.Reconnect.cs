@@ -203,7 +203,10 @@ public sealed partial class Workbench
                 AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized });
             if (closed || busy || sending || peer != connection || peer.ExpiresAt <= DateTimeOffset.UtcNow) return;
             if (retryRead.Pending && !retryRead.Due(Environment.TickCount64)) return;
-            if (detail != null && (ShouldPollSession(detail) || agentOffline)) await ReadStatusAsync(peer, detail);
+            if (pendingVoiceRead != null && !dirty)
+                await RefreshVoiceSessionAsync();
+            else if (detail != null && (ShouldPollSession(detail) || agentOffline))
+                await ReadStatusAsync(peer, detail);
         }
         finally { polling = false; }
     }

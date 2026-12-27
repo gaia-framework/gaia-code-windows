@@ -25,21 +25,40 @@ public sealed partial class WorkbenchViewModel : ObservableObject
 
     public void Accept(CodeSession snapshot)
     {
-        UpdateSummary(snapshot);
         var prior = Current?.Id == snapshot.Id ? Conversation : null;
+        // Validate the incoming tail before publishing any part of this session.
+        var conversation = new ConversationViewModel(snapshot, prior);
+        UpdateSummary(snapshot);
         Current = snapshot;
-        Conversation = new(snapshot, prior);
+        Conversation = conversation;
+    }
+
+    /// <summary>Check a task before the window releases the previous workspace and its controls.</summary>
+    public void ValidateSelection(CodeSession snapshot)
+    {
+        CurrentSummary(snapshot);
+        ConversationViewModel.ValidateHistory(snapshot);
+    }
+
+    private CodeSession? CurrentSummary(CodeSession snapshot)
+    {
+        var current = Array.Find(Sessions, item => item.Id == snapshot.Id);
+        if (Current is { } selected && selected.Id == snapshot.Id && selected.Version > snapshot.Version ||
+            current?.Version > snapshot.Version)
+            throw new InvalidDataException("Stale session.");
+
+        return current;
     }
 
     /// <summary>Refresh a sidebar row without switching away from an open session or its drafts.</summary>
     public void UpdateSummary(CodeSession snapshot)
     {
-        if (Current is { } selected && selected.Id == snapshot.Id && selected.Version > snapshot.Version ||
-            Sessions.Any(item => item.Id == snapshot.Id && item.Version > snapshot.Version))
-            throw new InvalidDataException("Stale session.");
+        var current = CurrentSummary(snapshot);
+        var summary = SummaryOnly(snapshot);
+        if (summary == current) return;
 
         Sessions = Sessions.Where(item => item.Id != snapshot.Id)
-            .Append(SummaryOnly(snapshot))
+            .Append(summary)
             .OrderByDescending(item => item.UpdatedAt).ToArray();
     }
 
@@ -65,6 +84,11 @@ public sealed partial class WorkbenchViewModel : ObservableObject
         Message = null,
         History = null,
         Steering = null,
+        Checkpoints = null,
+        // A live voice draft can change without advancing the task version.
+        // Only the open conversation needs the choices and individual replies.
+        Question = session.Question is { } question ? question with { Options = [], Items = null } : null,
+        Approval = session.Approval is { } approval ? approval with { Tools = [] } : null,
         QueuedPrompt = null
     };
 }
@@ -77,23 +101,29 @@ public sealed class ConversationViewModel
             ? branch[..13]
             : branch;
 
+    internal static int ValidateHistory(CodeSession? session)
+    {
+        var source = session?.History ?? [];
+        var first = session?.HistoryStart ?? 0;
+        if (first < 0 || source.Length > int.MaxValue - first ||
+            session?.HistoryTotal is { } total && total != first + source.Length)
+            throw new InvalidDataException("Unexpected session history range.");
+
+        foreach (var turn in source.AsSpan(Math.Max(0, source.Length - ConversationWindow.PageSize)))
+            if (turn == null)
+                throw new InvalidDataException("Unexpected session history range.");
+
+        return first + source.Length;
+    }
+
     public ConversationViewModel(CodeSession? session, ConversationViewModel? prior = null)
     {
+        Total = ValidateHistory(session);
         var source = session?.History ?? [];
         var offset = Math.Max(0, source.Length - ConversationWindow.PageSize);
         var turns = source.AsSpan(offset).ToArray();
-        var start = checked((session?.HistoryStart ?? 0) + offset);
-        Total = session?.HistoryTotal ?? checked(start + turns.Length);
-        if (start < 0 || Total < start || Total - start != turns.Length ||
-            turns.Any(turn => turn == null))
-            throw new InvalidDataException("Unexpected session history range.");
 
-        // A new update on the active run should not recreate all the earlier controls
-        // or close a disclosure the user is reading in an older message.
-        History = prior != null && prior.Total == Total && prior.History.Length == turns.Length - 1 &&
-            !prior.History.Where((item, index) => !item.Matches(turns[index])).Any()
-                ? prior.History
-                : turns.SkipLast(1).Select((turn, index) => new ConversationTurn(turn, start + index)).ToArray();
+        History = ProjectHistory(turns, Total - turns.Length, prior?.History ?? []);
         Run = RunActivityViewModel.FromTurn(turns.LastOrDefault(), prior?.Run);
         Title = turns.LastOrDefault()?.Prompt ?? session?.Title ?? "";
         Clarifications = turns.LastOrDefault()?.Clarifications ?? [];
@@ -127,6 +157,33 @@ public sealed class ConversationViewModel
         Results = Checks.Output;
         Discussion = string.Join("\n\n", (session?.Comments ?? []).OfType<CodeComment>()
             .Select(comment => $"{comment.Path} {comment.Line}\n{comment.Body}".Trim()));
+    }
+
+    private static ConversationTurn[] ProjectHistory(CodeTurn[] turns, int start, ConversationTurn[] prior)
+    {
+        // The last turn has its own live controls. Match older rows by absolute
+        // index even when a new turn slides the server's tail forward.
+        if (turns.Length < 2) return [];
+
+        var previousStart = prior.Length == 0 ? 0 : prior[0].Index;
+        var rows = previousStart == start && prior.Length == turns.Length - 1
+            ? prior : new ConversationTurn[turns.Length - 1];
+        for (int index = 0; index < rows.Length; index++)
+        {
+            int previous = start + index - previousStart;
+            if (previous >= 0 && previous < prior.Length && prior[previous].Matches(turns[index]))
+            {
+                if (rows != prior)
+                    rows[index] = prior[previous];
+                continue;
+            }
+
+            if (rows == prior)
+                rows = prior.ToArray();
+            rows[index] = new(turns[index], start + index);
+        }
+
+        return rows;
     }
 
     public int Total { get; }

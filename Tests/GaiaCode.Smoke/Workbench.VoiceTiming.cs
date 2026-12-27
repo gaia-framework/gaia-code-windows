@@ -59,6 +59,23 @@ public sealed partial class Workbench
         audio.Read(output, 0, output.Length);
         Ensure(output.AsSpan(0, 4).SequenceEqual(shortReply) && audio.BufferedBytes == 0);
 
+        // Consuming exactly the queued samples isn't an underrun. The next
+        // packet arriving before the next callback must join the same reply.
+        audio.Add(shortReply);
+        clock.Milliseconds += 130;
+        audio.Read(output, 0, 4);
+        Ensure(output.AsSpan(0, 4).SequenceEqual(shortReply) && audio.BufferedBytes == 0);
+        audio.Add(shortReply);
+        audio.Read(output, 4, 4);
+        Ensure(output.AsSpan(4, 4).SequenceEqual(shortReply) && audio.BufferedBytes == 0);
+
+        // Once a callback actually runs dry the next reply gets its normal pre-roll.
+        audio.Read(output, 0, output.Length);
+        audio.Add(shortReply);
+        audio.Read(output, 0, output.Length);
+        Ensure(output.All(value => value == 0) && audio.BufferedBytes == 4);
+        audio.Clear();
+
         audio.Add(shortReply);
         audio.Clear();
         clock.Milliseconds += 200;

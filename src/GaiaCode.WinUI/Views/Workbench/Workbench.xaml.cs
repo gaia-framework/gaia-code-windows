@@ -690,13 +690,17 @@ public sealed partial class Workbench : Window
                 return;
             }
             if (await MayLeaveAsync()) await OpenAsync(selected.Session.Id);
-            else FilterSessions();
         });
+
+        // A click can select the row before its read fails or a discard is declined.
+        if (!closed && connection != null && detail?.Id != selected.Session.Id)
+            FilterSessions();
     }
 
     private async Task OpenAsync(string id)
     {
         var next = await connection!.Sessions.GetAsync(id);
+        ViewModel.ValidateSelection(next);
         if (shellSession != id) await ReleaseShellAsync();
         ResetWorkspace();
         Accept(next);
@@ -754,6 +758,7 @@ public sealed partial class Workbench : Window
         var changed = detail == null || snapshot.Id != detail.Id || detail.Version != snapshot.Version;
         var keepThread = !switched && detail?.InProgress == true && !snapshot.InProgress &&
             Body.Visibility == Visibility.Collapsed && CanvasGrid.ActualWidth is > 0 and < 950;
+        var priorSessions = sessions;
         ViewModel.Accept(snapshot);
         ReconcileSteer(snapshot);
         ReconcileStop(snapshot);
@@ -770,7 +775,8 @@ public sealed partial class Workbench : Window
             ResetLocalStatus();
         }
 
-        FilterSessions();
+        if (switched || priorSessions != sessions)
+            FilterSessions();
         Render();
         if (followLatest && !turns.HasLater && callPanel?.Active == true)
             DispatcherQueue.TryEnqueue(ScrollToVoice);

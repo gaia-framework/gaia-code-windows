@@ -7,6 +7,22 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    // Isolate loopback fixtures from the normal account's drafts and settings.
+    internal Workbench(string fixture, bool simulatedPlayback = false) : this()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, fixture + "-fixture");
+        drafts = new(Path.Combine(root, "Drafts"), new UserProtection());
+        preferences = new(Path.Combine(root, "Preferences"));
+        trayStore = new(Path.Combine(root, "tray.txt"));
+        if (simulatedPlayback)
+            playback = new((clip, token) =>
+            {
+                using var stream = new MemoryStream(clip.Audio, writable: false);
+                using var wav = new NAudio.Wave.WaveFileReader(stream);
+                return Task.Delay(wav.TotalTime, token);
+            });
+    }
+
     internal async Task VerifyEntryAsync()
     {
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1280, 790));

@@ -37,7 +37,7 @@ public sealed class ConversationWindow
     {
         int previousLatest = LatestIndex;
         bool extendsTail = next.Total > Total && !HasLater;
-        bool reset = id != owner || next.Total < Total || follow && extendsTail;
+        bool reset = id != owner || next.Total < Total;
         owner = id;
         snapshot = next;
         if (reset)
@@ -46,9 +46,23 @@ public sealed class ConversationWindow
             return;
         }
 
+        if (follow && extendsTail)
+        {
+            // Retain overlapping controls and their expanded run details. A full
+            // page normally slides by just one row when a new turn arrives.
+            if (next.History.Length == 0 || next.History[0].Index < Start || next.History[0].Index >= End)
+            {
+                Latest();
+                return;
+            }
+
+            while (Start < next.History[0].Index)
+                Rows.RemoveAt(0);
+        }
+
         // Keep the old latest visible when someone else submits a turn as we read.
         // If full, leave the current window intact. Scrolling forward loads the new messages.
-        if (extendsTail && Rows.Count + LatestIndex - previousLatest <= Capacity)
+        if (extendsTail && LatestIndex - previousLatest <= Capacity - Rows.Count)
         {
             int offset = Array.FindIndex(next.History, item => item.Index == previousLatest);
             if (offset >= 0)
@@ -90,7 +104,8 @@ public sealed class ConversationWindow
     public void Apply(CodeHistoryPage page, bool earlier, bool jump = false)
     {
         if (page.HistoryStart < 0 || page.HistoryTotal < Total ||
-            page.History.Length is 0 or > PageSize || page.HistoryStart > LatestIndex ||
+            page.History is not { Length: > 0 and <= PageSize } || page.HistoryStart > LatestIndex ||
+            page.History.Any(turn => turn == null) ||
             page.History.Length > page.HistoryTotal - page.HistoryStart ||
             (!jump && (earlier ? page.HistoryStart + page.History.Length != Start : page.HistoryStart != End)))
             throw new InvalidDataException("Conversation position changed. Reload and try again.");

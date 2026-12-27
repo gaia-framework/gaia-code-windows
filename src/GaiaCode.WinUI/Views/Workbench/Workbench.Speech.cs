@@ -25,6 +25,7 @@ public sealed partial class Workbench
     private bool hasCatalog;
     private bool applyNewTaskDefault = true;
     private VoicePanel? callPanel;
+    private (CodeConnection Peer, VoicePanel Panel, CodeVoiceTask? Task)? pendingVoiceRead;
     private bool readingEarlierCall;
     private bool voiceAnchorPending;
     private ContentDialog? settingsDialog;
@@ -325,7 +326,12 @@ public sealed partial class Workbench
         VoiceHost.Content = panel;
         panel.StateChanged += UpdateCallStrip;
         panel.ScrollRequested += ScrollToVoice;
-        panel.SessionChanged += () => RefreshVoiceSession(peer, panel, task);
+        panel.SessionChanged += async () =>
+        {
+            if (closed || peer != connection || callPanel != panel || panel.SessionId == null) return;
+            pendingVoiceRead = (peer, panel, task);
+            await RefreshVoiceSessionAsync();
+        };
         panel.Dismissed += () =>
         {
             if (detail != null || callPanel != panel) return;
@@ -466,18 +472,43 @@ public sealed partial class Workbench
 
     private void EndVoice(object sender, RoutedEventArgs args) => callPanel?.End();
 
-    private async void RefreshVoiceSession(CodeConnection peer, VoicePanel panel, CodeVoiceTask? task)
+    private async Task RefreshVoiceSessionAsync()
     {
-        if (closed || peer != connection || panel != callPanel || panel.SessionId is not { } id || busy || dirty)
+        if (closed || busy || dirty || pendingVoiceRead is not { } pending)
+            return;
+
+        pendingVoiceRead = null;
+        var (peer, panel, task) = pending;
+        if (peer != connection || panel != callPanel || panel.SessionId is not { } id)
             return;
 
         bool created = task != null && detail == null;
         await GuardedAsync(async () =>
         {
-            var next = await peer.Sessions.GetAsync(id);
+            CodeSession next;
+            try
+            {
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                next = await peer.Sessions.GetAsync(id, limit.Token);
+            }
+            catch (Exception error) when (ReadRetry.TemporaryFailure(error))
+            {
+                // The command already has a task ID. Retry only its read on the
+                // regular poll, including when there is no selected task yet.
+                if (!closed && peer == connection && panel == callPanel)
+                {
+                    pendingVoiceRead ??= pending;
+                    retryRead.Fail(Environment.TickCount64);
+                    Warn(Offline);
+                }
+
+                return;
+            }
+
             if (closed || peer != connection || callPanel != panel || dirty)
                 return;
 
+            Recovered();
             if (created)
             {
                 Search.Text = "";
@@ -524,6 +555,7 @@ public sealed partial class Workbench
             return;
 
         callPanel = null;
+        pendingVoiceRead = null;
         panel.StateChanged -= UpdateCallStrip;
         panel.ScrollRequested -= ScrollToVoice;
         panel.Dispose();

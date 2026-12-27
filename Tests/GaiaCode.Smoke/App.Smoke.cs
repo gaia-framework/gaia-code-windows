@@ -48,14 +48,16 @@ public partial class App
                 }
                 finally { workspace.Close(); }
             }
-            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_SCALE") == "1")
+            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_SCALE") is "1" or "history")
             {
-                var workspace = new Workbench();
+                var historyOnly = Environment.GetEnvironmentVariable("GAIA_SMOKE_SCALE") == "history";
+                var workspace = new Workbench("scale");
                 try
                 {
-                    await workspace.VerifyScaleAsync();
+                    await workspace.VerifyScaleAsync(historyOnly);
                     File.WriteAllText(path, Environment.GetEnvironmentVariable("GAIA_SMOKE_PIPE") != null
                         ? "PASS WinUI real backend 100,000 turn history and 100,000 voice messages"
+                        : historyOnly ? "PASS WinUI 100,000 turn history, virtualized paging, workspace tabs, call history and live updates"
                         : "PASS WinUI 100,000 turn history, virtualized pages, absolute responses, " +
                         "workspace tabs, late calls, tray minimize, restore, controlled close and quit");
                 }
@@ -90,7 +92,7 @@ public partial class App
             }
             else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_FOLLOWUP") == "1")
             {
-                var workspace = new Workbench();
+                var workspace = new Workbench("followups");
                 try
                 {
                     await workspace.VerifyFollowUpsAsync();
@@ -100,24 +102,26 @@ public partial class App
                 }
                 finally { workspace.Close(); }
             }
-            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_VOICE") == "1")
+            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_VOICE") is "1" or "simulated")
             {
-                var workspace = new Workbench();
+                var simulated = Environment.GetEnvironmentVariable("GAIA_SMOKE_VOICE") == "simulated";
+                var workspace = new Workbench("voice", simulated);
                 try
                 {
-                    await workspace.VerifySpeechAsync();
+                    await workspace.VerifySpeechAsync(simulated);
                     File.WriteAllText(path, "PASS WinUI speech settings, independent coding model, reply copy and inspection, multipart WAV playback, " +
                         "stop, inline synthetic call, command help, mute, active and muted audio handoff, unavailable output retry, " +
                         "paused exchanges, typed interruption, grouped replies, voice conflict, " +
                         "tool rejection, original clip playback, " +
                         "copy transcript, stop, collapse, release on task switch, reconnect, history retry, separate calls, status receipt, draft, " +
-                        "delegated task creation, provider close with audio drain, denied microphone, silent PCM playback and cleanup");
+                        "delegated task creation, provider close with audio drain, denied microphone and cleanup. " +
+                        (simulated ? "Simulated audio devices." : "Silent PCM playback."));
                 }
                 finally { workspace.Close(); }
             }
             else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_QUESTIONS") == "1")
             {
-                var workspace = new Workbench();
+                var workspace = new Workbench("questions");
                 try
                 {
                     await workspace.VerifyQuestionLayoutAsync();

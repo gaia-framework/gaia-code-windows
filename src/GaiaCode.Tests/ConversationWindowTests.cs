@@ -95,6 +95,73 @@ public sealed class ConversationWindowTests
     }
 
     [Fact]
+    public void FollowingTheTailOnlyRetiresOneOldRowWhenATurnArrives()
+    {
+        var window = new ConversationWindow();
+        var prior = new ConversationViewModel(Session(Enumerable.Range(0, 40)
+            .Select(index => new CodeTurn($"Turn {index}", $"Answer {index}")).ToArray()) with
+        {
+            HistoryStart = 99960,
+            HistoryTotal = 100000
+        });
+        window.Accept("task", prior, true);
+        var retained = window.Rows[1];
+        var changes = new List<System.Collections.Specialized.NotifyCollectionChangedAction>();
+        window.Rows.CollectionChanged += (_, args) => changes.Add(args.Action);
+
+        var next = new ConversationViewModel(Session(Enumerable.Range(1, 40)
+            .Select(index => new CodeTurn($"Turn {index}", $"Answer {index}")).ToArray()) with
+        {
+            HistoryStart = 99961,
+            HistoryTotal = 100001
+        }, prior);
+        window.Accept("task", next, true);
+
+        Assert.Same(retained, next.History[0]);
+        Assert.Same(retained, window.Rows[0]);
+        Assert.Equal(99961, window.Start);
+        Assert.True(window.HasAnswer(99999, "Answer 39"));
+        Assert.False(window.HasLater);
+        Assert.Equal([System.Collections.Specialized.NotifyCollectionChangedAction.Remove,
+            System.Collections.Specialized.NotifyCollectionChangedAction.Add], changes);
+    }
+
+    [Fact]
+    public void FollowingTheTailUpdatesChangedRowsAndHandlesDisjointPages()
+    {
+        var window = new ConversationWindow();
+        var prior = new ConversationViewModel(Session([new("A", "1"), new("B", "2"), new("C", "3")]));
+        window.Accept("task", prior, true);
+        var first = window.Rows[0];
+        var next = new ConversationViewModel(Session([new("A", "1"), new("B", "Edited"),
+            new("C", "Done"), new("D", "4")]), prior);
+        window.Accept("task", next, true);
+        Assert.Same(first, window.Rows[0]);
+        Assert.True(window.HasAnswer(1, "Edited"));
+        Assert.True(window.HasAnswer(2, "Done"));
+
+        var remote = new ConversationViewModel(Session([new("New", "5"), new("Current", "6")]) with
+            { HistoryStart = 100, HistoryTotal = 102 }, next);
+        window.Accept("task", remote, true);
+        Assert.Equal(100, Assert.Single(window.Rows).Index);
+        Assert.False(window.HasLater);
+    }
+
+    [Fact]
+    public void ACorruptEarlierPageDoesNotPartiallyInsertTurns()
+    {
+        var window = new ConversationWindow();
+        var source = Session([null!, new("B", "2"), .. Enumerable.Range(0, 40)
+            .Select(index => new CodeTurn(index.ToString(), ""))]);
+        window.Accept("task", new(source), true);
+        var original = window.Rows.ToArray();
+        var page = ConversationWindow.LocalPage(source, window.Start, true)!;
+
+        Assert.Throws<InvalidDataException>(() => window.Apply(page, true));
+        Assert.Equal(original, window.Rows);
+    }
+
+    [Fact]
     public void IncomingTurnKeepsEarlierRowsAndPromotesThePreviousLiveMessage()
     {
         var window = new ConversationWindow();

@@ -142,6 +142,8 @@ public sealed partial class Workbench
 
         public bool Delegated { get; private set; }
 
+        public void InterruptNextStatusRead() => FailStatusRead = true;
+
         public int Frames { get; private set; }
 
         public int CallsEnded { get; private set; }
@@ -253,7 +255,7 @@ public sealed partial class Workbench
                     {
                         if (creating)
                         {
-                            Ensure(text.GetString() == "Code task, check the calendar.");
+                            Ensure(!Delegated && text.GetString() == "Code task, check the calendar.");
                             Delegated = true;
                             return new CodeVoiceExchange(true, false,
                                 [new("transcript", Id: "four", Speaker: "user", Text: text.GetString())], "demo");
@@ -551,14 +553,12 @@ public sealed partial class Workbench
         Ensure(!samples.Overrun && samples.Take() == null);
     }
 
-    internal async Task VerifySpeechAsync()
+    internal async Task VerifySpeechAsync(bool simulatedPlayback)
     {
         VerifyMicrophoneBuffer();
         using var fixture = new ToolsFixture { WithVoice = true, WithApprovals = true };
         fixture.PrepareVoice();
         var endpoint = fixture.Start();
-        string temp = Path.Combine(AppContext.BaseDirectory, "voice-fixture");
-        preferences = new SpeechPreferenceStore(temp);
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1420, 920));
         AppWindow.Show(false);
         // This offscreen fixture uses synthetic audio. Exercise deactivation explicitly below
@@ -874,8 +874,18 @@ public sealed partial class Workbench
             ((TextBox)callPanel.FindName("Message")).Text = "Code task, check the calendar.";
             await AwaitVoiceAsync(() => ((Button)callPanel.FindName("Send")).IsEnabled, "New request ready");
             await RenderProofAsync("voice-compact-type", Frame);
+            if (simulatedPlayback)
+                fixture.InterruptNextStatusRead();
             InvokeButton((Button)callPanel.FindName("Send"));
             await AwaitVoiceAsync(() => callPanel.SessionId == "demo", "Delegated task ID");
+            if (simulatedPlayback)
+            {
+                await AwaitVoiceAsync(() => !busy, "First delegated task read");
+                Ensure(!requiresRefresh && detail == null && retryRead.Pending && panel.Active);
+                Ensure(Prompt.Text == "Do not send my draft." && fixture.Delegated);
+                await AwaitVoiceAsync(() => retryRead.Due(Environment.TickCount64), "Deferred task read");
+                Poll(this, EventArgs.Empty);
+            }
             await AwaitVoiceAsync(() => detail?.Id == "demo" && !busy && callPanel.Active, "Open task during call");
             Ensure(Prompt.Text == "Do not send my draft." && EndCall.IsEnabled && Prompt.IsEnabled);
             await RenderProofAsync("voice-delegating", Frame);
@@ -896,11 +906,14 @@ public sealed partial class Workbench
             await AwaitVoiceAsync(() => !panel.Active && !busy && fixture.CallsEnded == 17, "Denied device closed");
             Ensure(((TextBlock)panel.FindName("Notice")).Text.Contains("microphone"));
             await RenderProofAsync("voice-denied", Frame);
-            // Exercise the physical speaker adapter with silence, without creating any input device.
-            using var speaker = new WindowsVoiceAudio();
-            speaker.Play(new byte[4800]);
-            await speaker.FinishPlaybackAsync(CancellationToken.None);
-            speaker.Clear();
+            if (!simulatedPlayback)
+            {
+                // Exercise the physical speaker adapter with silence, without creating any input device.
+                using var speaker = new WindowsVoiceAudio();
+                speaker.Play(new byte[4800]);
+                await speaker.FinishPlaybackAsync(CancellationToken.None);
+                speaker.Clear();
+            }
         }
         finally
         {

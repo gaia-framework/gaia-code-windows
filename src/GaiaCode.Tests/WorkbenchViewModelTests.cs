@@ -94,6 +94,33 @@ public sealed class WorkbenchViewModelTests
     }
 
     [Fact]
+    public void VoiceDraftUpdatesKeepTheSidebarAndItsSelectionStable()
+    {
+        var model = new WorkbenchViewModel();
+        CodeSession WithDraft(string text) => Session with
+        {
+            State = "running",
+            Question = new("q", "Calendar settings", ["Choose a style"])
+            {
+                Items = [new("a", "Which style?", [], Draft: text), new("b", "Weekends?", [])]
+            },
+            Checkpoints = ["1", "2"]
+        };
+        model.Accept(WithDraft("First"));
+        var sessions = model.Sessions;
+        var row = Assert.Single(sessions);
+        Assert.Null(row.Question?.Items);
+        Assert.StartsWith("Question", new SessionRow(row, false, null).SidebarLabel);
+
+        model.Accept(WithDraft("Second"));
+        Assert.Same(sessions, model.Sessions);
+        Assert.Equal("Second", model.Conversation.Question?.Items?[0].Draft);
+        model.Accept(WithDraft("Third") with { Question = null });
+        Assert.NotSame(sessions, model.Sessions);
+        Assert.Null(Assert.Single(model.Sessions).Question);
+    }
+
+    [Fact]
     public void RenamingAnotherSessionPreservesTheSelectionAndQuestion()
     {
         var model = new WorkbenchViewModel();
@@ -175,6 +202,29 @@ public sealed class WorkbenchViewModelTests
         Assert.Contains("diff is incomplete", partial.Guidance(true, false));
         Assert.Contains("saved review", partial.Guidance(true, true));
         Assert.DoesNotContain("passed", partial.Guidance(true, true));
+    }
+
+    [Fact]
+    public void InvalidHistoryCannotReplaceAnOpenTaskOrItsNavigationEntry()
+    {
+        var model = new WorkbenchViewModel();
+        var current = Session;
+        model.Accept(current);
+        var conversation = model.Conversation;
+        var sessions = model.Sessions;
+        foreach (var invalid in new[]
+        {
+            current with { Version = 6, HistoryStart = 5, HistoryTotal = 9 },
+            current with { Version = 6, HistoryStart = int.MaxValue },
+            current with { Version = 6, History = [null!] },
+            current with { Version = 6, HistoryStart = -1, History = Enumerable.Repeat(new CodeTurn("Q", "A"), 41).ToArray() }
+        })
+        {
+            Assert.Throws<InvalidDataException>(() => model.Accept(invalid));
+            Assert.Same(current, model.Current);
+            Assert.Same(sessions, model.Sessions);
+            Assert.Same(conversation, model.Conversation);
+        }
     }
 
     [Fact]

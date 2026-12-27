@@ -162,7 +162,7 @@ public sealed partial class Workbench
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "PostMessageW")]
     private static extern bool PostWindowMessage(nint window, uint message, nuint wParam, nint lParam);
 
-    internal async Task VerifyScaleAsync()
+    internal async Task VerifyScaleAsync(bool historyOnly)
     {
         if (Environment.GetEnvironmentVariable("GAIA_SMOKE_PIPE") is { Length: > 0 } pipe)
         {
@@ -322,6 +322,43 @@ public sealed partial class Workbench
         InvokeButton(later);
         await Task.Delay(200);
         Ensure(earlier.IsEnabled && !later.IsEnabled);
+
+        if (historyOnly)
+        {
+            ReturnToLatest();
+            await Task.Delay(250);
+            var current = detail!;
+            var kept = turns.Rows[^1];
+            var next = current with
+            {
+                History = [.. current.History![1..], new("Check again", "Verified")],
+                HistoryStart = 99961,
+                HistoryTotal = 100001,
+                Version = current.Version + 1,
+                Message = "Verified"
+            };
+            Accept(next);
+            await Task.Delay(300);
+            Ensure(ReferenceEquals(kept, turns.Rows[^2]) && turns.Start == 99961 && SummaryActions.Index == 100000);
+            Ensure(Conversation.ScrollableHeight - Conversation.VerticalOffset <= 12);
+            Observe("New turn retained overlapping row controls and followed the latest answer.");
+
+            Prompt.Text = draft;
+            fixture.Update = next with { HistoryTotal = 100002 };
+            try
+            {
+                await OpenAsync(next.Id);
+                throw new InvalidOperationException("Invalid history was accepted.");
+            }
+            catch (InvalidDataException)
+            {
+                Ensure(ReferenceEquals(next, detail) && ReferenceEquals(kept, turns.Rows[^2]));
+                Ensure(Prompt.Text == draft && callPanel == panel);
+            }
+            Observe("Rejected invalid history before releasing the workspace, draft or call panel.");
+            await DisconnectAsync();
+            return;
+        }
 
         await CaptureDialogAsync("scale-preferences", () => InvokeButton(SettingsButton), inspect: async dialog =>
         {

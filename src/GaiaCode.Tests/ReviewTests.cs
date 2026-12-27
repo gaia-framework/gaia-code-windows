@@ -125,6 +125,19 @@ public sealed class ReviewTests
     }
 
     [Fact]
+    public void SearchTrimsInputAndPreservesPhrasesAcrossFields()
+    {
+        var nav = new Navigator();
+        var task = new CodeSession("s", "Review", "Calendar", "develop", "Laptop", "test", "running", 1, DateTimeOffset.UnixEpoch);
+        nav.Load(new([new("p", "Team", false)], [new("s", false, "p")], 1));
+        foreach (var query in new[] { "  ", "tEaM", "review", "  CALENDAR ", "DEVELOP", "LAPTOP", "running", " Team review ", "develop Laptop" })
+            Assert.Same(task, Assert.Single(nav.Filter([task], query, null)).Session);
+
+        Assert.Empty(nav.Filter([task], "Laptop develop", null));
+        Assert.Empty(nav.Filter([task], "other", null));
+    }
+
+    [Fact]
     public void ArchiveIsVersionBoundAndSupportsPinnedAndProjectFilters()
     {
         var nav = new Navigator();

@@ -622,22 +622,6 @@ public sealed partial class VoiceCallViewModel(
             : "The voice provider could not continue this call. Try again or select another model.";
     }
 
-    private static bool Recoverable(Exception error)
-    {
-        static bool Temporary(HttpStatusCode status) => status is HttpStatusCode.RequestTimeout or
-            HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout;
-
-        return error switch
-        {
-            GaiaApiException apiError => apiError.Retryable != false && apiError.Uncertain != true &&
-                Temporary(apiError.StatusCode),
-            HttpIOException io => io.HttpRequestError is HttpRequestError.ResponseEnded or HttpRequestError.ConnectionError,
-            HttpRequestException transport => transport.StatusCode == null || Temporary(transport.StatusCode.Value),
-            OperationCanceledException => true,
-            _ => false
-        };
-    }
-
     private async Task<CodeVoiceExchange> ExchangeAsync(string id, int sequence, byte[]? pcm, string? text,
         CancellationToken token)
     {
@@ -661,7 +645,7 @@ public sealed partial class VoiceCallViewModel(
                     return await api.ExchangeAsync(id, sequence, pcm, text, limit.Token);
                 }
                 catch (Exception error) when (attempt < VoiceExchangeTiming.RetryDelays.Count &&
-                    !token.IsCancellationRequested && Recoverable(error))
+                    !token.IsCancellationRequested && ReadRetry.TemporaryFailure(error))
                 {
                     // Keep a single quick retry invisible. Surface longer disruptions.
                     if (attempt > 0 || error is OperationCanceledException)

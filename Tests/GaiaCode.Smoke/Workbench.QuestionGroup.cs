@@ -110,6 +110,8 @@ public sealed partial class Workbench
 
         // Voice can draft an unanswered item in a poll at the same session version.
         // A different voice choice for an edited item must not destroy local input.
+        var priorList = Sessions.ItemsSource;
+        var priorSelection = Sessions.SelectedItem;
         fixture.Update = pending with
         {
             Question = question with
@@ -118,6 +120,7 @@ public sealed partial class Workbench
             }
         };
         await ReadStatusAsync(connection!, detail!);
+        Ensure(ReferenceEquals(priorList, Sessions.ItemsSource) && ReferenceEquals(priorSelection, Sessions.SelectedItem));
         Ensure(AgentAnswer.Text == "Weekdays only" && ReviewAnswers.IsEnabled && !NextQuestion.IsEnabled);
         await CaptureAsync(prefix + "-ready", ElementTheme.Dark);
         InvokeButton(PreviousQuestion);

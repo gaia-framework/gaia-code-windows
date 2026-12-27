@@ -21,7 +21,8 @@ earlier turns. Session responses carry a tail with an absolute offset and total.
 `Workbench.History` requests adjacent 40-turn pages or seeks directly to an
 absolute turn. Older servers supply their complete history, which is sliced
 before building row models. A virtualizing WinUI `ItemsRepeater` anchors the
-visible messages while rows enter and leave the window. Reads are cancelled
+visible messages while rows enter and leave the window. Incoming turns retain
+unchanged rows by absolute position, including their expanded run details. Reads are cancelled
 on session changes. Reply playback always uses the absolute turn index.
 
 `WorkspaceTabs` owns one header per available tool. Adding a tab selects an
@@ -51,9 +52,9 @@ is stored separately from account-specific audio preferences.
 
 `VoiceCallViewModel` controls a single sequential stream of 24 kHz mono PCM, typed input, polls and transcript updates. A transport interruption can retry the same exchange with its original sequence number. The UI does not retry task commands as new requests. New calls bind to their first assigned task ID. A changed ID ends the call.
 
-The Windows adapter drains all pending input up to the SDK limit of 24,000 bytes per exchange. [MicrophoneBuffer](src/GaiaCode.WinUI/Services/MicrophoneBuffer.cs) keeps the newest half-second during longer stalls. Muting releases capture and clears unsent samples. Interrupted output is discarded. On a normal remote close, the adapter lets the last queued samples play before releasing the device.
+The Windows adapter drains pending input up to the SDK limit of 24,000 bytes per exchange. [MicrophoneBuffer](src/GaiaCode.WinUI/Services/MicrophoneBuffer.cs) holds up to 20 seconds during stalls and sends at most half a second at a time. Muting releases capture and clears unsent samples. Playback buffers the start of each reply and restarts that delay after an underrun. Interrupted output is discarded. On a normal remote close, the adapter lets the last queued samples play before releasing the device.
 
-The call strip stays above the conversation or expanded workspace. `VoicePanel` lives between conversation output and review controls, leaving activity, questions, approvals and drafts available. As soon as a spoken request creates a session, the workbench opens that session and follows its task updates.
+The call strip stays above the conversation or expanded workspace. `VoicePanel` lives between conversation output and review controls, leaving activity, questions, approvals and drafts available. As soon as a spoken request creates a session, the workbench opens that session and follows its task updates. If the first read is interrupted, the regular poll retries the read for the assigned session ID. Leaving the panel clears the pending read.
 
 `CallTranscript` groups saved entries by opaque call ID. A recording can arrive after other task updates. Within the same call and user turn, matching speech within 30 seconds shares the exact status text, original timestamp and playback ID. Unrelated speech ends the search. For older servers without call IDs only adjacent entries can match. The original messages are kept so late user transcripts can split a previously matched pair.
 
