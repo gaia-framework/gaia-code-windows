@@ -316,8 +316,11 @@
                             Width="34" Padding="6" AutomationProperties.Name="Type in call" ToolTipService.ToolTip="Type in call">
                         <FontIcon Glyph="&#xE8BD;" FontSize="16"/>
                     </Button>
-                    <Button Grid.Column="3" x:Name="MuteCall" Click="MuteVoice" Width="36" Padding="6">
-                        <FontIcon x:Name="MuteGlyph" Glyph="&#xE720;" FontSize="16"/>
+                    <Button Grid.Column="3" x:Name="MuteCall" Click="MuteVoice" MinWidth="36" Padding="6">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <FontIcon x:Name="MuteGlyph" Glyph="&#xE720;" FontSize="16"/>
+                            <TextBlock x:Name="ResumeAudioLabel" Text="Resume" Visibility="Collapsed"/>
+                        </StackPanel>
                     </Button>
                     <Button Grid.Column="4" x:Name="EndCall" Click="EndVoice" Width="36" Padding="6"
                             Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}"
@@ -534,6 +537,7 @@
                                 </StackPanel>
                             </Border>
                             <Grid x:Name="QuestionCard" Visibility="Collapsed" CornerRadius="14"
+                                  BringIntoViewRequested="FitQuestionFocus"
                                   SizeChanged="FitQuestionActions" PreviewKeyDown="QuestionKeyDown"
                                   BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                   Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">

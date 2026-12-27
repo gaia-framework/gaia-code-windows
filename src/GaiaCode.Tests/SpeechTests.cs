@@ -227,6 +227,39 @@ public sealed class SpeechTests
     }
 
     [Fact]
+    public void ExtendedCallsPreservePriorTurnsWhenRecordingsAndLateSpeechArrive()
+    {
+        const int turns = 10_000;
+        var transcript = new CallTranscript();
+        var start = DateTimeOffset.UtcNow;
+
+        for (var index = 0; index < turns; index++)
+        {
+            var at = start.AddSeconds(index * 10);
+            transcript.Add(new($"user-{index}", "user", "Did it pass?", at, CallId: "call"));
+            transcript.Add(new($"status-{index}", "assistant", "Passed.", at.AddSeconds(1),
+                CallId: "call", Kind: "status"));
+            var spoken = new CodeVoiceMessage($"audio-{index}", "assistant", "Passed", at.AddSeconds(3),
+                CallId: "call", Kind: "speech");
+            transcript.Add(spoken);
+            transcript.Add(spoken with { Clip = true });
+        }
+
+        Assert.Equal(2 * turns, transcript.Lines.Count);
+        var first = transcript.Lines[1];
+        Assert.True(first.HasClip);
+        Assert.Equal("audio-9999", transcript.Lines[^1].Id);
+
+        // The delayed user turn separates the penultimate status and its audio.
+        var late = start.AddSeconds((turns - 2) * 10 + 2);
+        transcript.Add(new("interruption", "user", "Anything else?", late, CallId: "call"));
+        Assert.Same(first, transcript.Lines[1]);
+        Assert.Equal(["status-9998", "interruption", "audio-9998", "user-9999", "audio-9999"],
+            transcript.Lines.TakeLast(5).Select(line => line.Id));
+        Assert.True(transcript.Lines[^1].HasClip);
+    }
+
+    [Fact]
     public void QuotedVoiceReviewKeepsTheRecordingOnOneStatusRow()
     {
         var when = DateTimeOffset.UtcNow;

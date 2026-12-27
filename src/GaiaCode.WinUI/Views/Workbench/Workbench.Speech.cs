@@ -365,8 +365,9 @@ public sealed partial class Workbench
             CallLabel.Text = panel.Label;
         TypeInCall.Visibility = Show(panel.CanType);
         MuteCall.IsEnabled = panel.Ready;
-        MuteGlyph.Glyph = panel.Muted ? "\uE74F" : "\uE720";
-        string action = panel.Muted ? "Unmute" : "Mute";
+        ResumeAudioLabel.Visibility = Show(panel.AudioPaused);
+        MuteGlyph.Glyph = panel.AudioPaused ? "\uE768" : panel.Muted ? "\uE74F" : "\uE720";
+        string action = panel.AudioPaused ? "Resume audio with microphone off" : panel.Muted ? "Unmute" : "Mute";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(MuteCall, action);
         ToolTipService.SetToolTip(MuteCall, action);
     }

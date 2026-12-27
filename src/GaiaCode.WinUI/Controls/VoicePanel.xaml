@@ -31,6 +31,8 @@
                 </Button>
             </StackPanel>
         </Border>
+        <TextBlock x:Name="DeviceHint" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
         <TextBlock x:Name="Notice" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
         <Button x:Name="RetryHistory" Visibility="Collapsed" Click="ReloadHistory" Content="Retry loading saved calls"/>

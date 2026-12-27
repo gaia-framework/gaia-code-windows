@@ -140,6 +140,7 @@ public sealed partial class Workbench
         Ensure(GroupReview.Items[1] is QuestionReviewRow { Answer: null });
         Ensure(GroupReview.Items[2] is QuestionReviewRow { Answer: "Weekdays only" });
         Ensure(ReviewVoiceHint.Visibility == Visibility.Visible && ReviewVoiceHint.Text.Contains("question 1"));
+
         var review = fixture.Update!;
         Ensure(Descendants<Button>(GroupReview).ElementAt(1).Focus(FocusState.Keyboard));
         fixture.Update = review with
@@ -153,16 +154,19 @@ public sealed partial class Workbench
         Ensure(GroupReview.Items[2] is QuestionReviewRow { Answer: "All days" });
         Ensure(Descendants<Button>(GroupReview).ElementAt(1).FocusState != FocusState.Unfocused);
         Ensure(SubmitAnswers.FocusState == FocusState.Unfocused && fixture.GroupReplies == 0);
+
         fixture.Update = review;
         await ReadStatusAsync(connection!, detail!);
         Ensure(GroupReview.Items[2] is QuestionReviewRow { Answer: "Weekdays only" });
         if (active)
             await VerifyReviewScrollAsync();
+
         await CaptureAsync(prefix + "-review", ElementTheme.Dark);
         Ensure(ComposerViewport.ScrollableWidth < 1 && SubmitAnswers.IsEnabled);
         Ensure(ComposerViewport.ScrollableHeight < 1);
         var top = SubmitAnswers.TransformToVisual(ComposerViewport).TransformPoint(default).Y;
         Ensure(top >= -1 && top + SubmitAnswers.ActualHeight <= ComposerViewport.ViewportHeight + 1);
+
         if (active)
         {
             var height = Conversation.ViewportHeight;
@@ -173,6 +177,8 @@ public sealed partial class Workbench
             Ensure(CallApproval.Visibility == Visibility.Visible && !ApproveTools.IsEnabled);
             await CaptureAsync("voice-group-transcript", ElementTheme.Dark);
             Ensure(LiveCallInView());
+            Ensure(callPanel!.FindName("StatusHint") is TextBlock { Visibility: Visibility.Collapsed });
+
             InvokeButton(CallApproval);
             Ensure(ApprovalCard.Visibility == Visibility.Visible && CallQuestionBar.Visibility == Visibility.Collapsed);
             InvokeButton(ViewQuestion);

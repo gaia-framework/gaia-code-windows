@@ -37,10 +37,12 @@ public sealed record TranscriptLine(CodeVoiceMessage Message, string? FoldedStat
     private static string SpokenText(string value)
     {
         var text = string.Join(" ", value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).TrimEnd('.');
+
         // Realtime models sometimes put quotation marks around the entire status
         // they read. Preserve any quotes inside the message and in the transcript.
         if (text.Length >= 2 && (text[0], text[^1]) is ('"', '"') or ('“', '”'))
             text = text[1..^1].Trim().TrimEnd('.');
+
         return text;
     }
 
@@ -97,7 +99,7 @@ public sealed class CallTranscript
                 return;
 
             messages[index] = message;
-            Reconcile();
+            Reconcile(index);
             return;
         }
 
@@ -119,26 +121,44 @@ public sealed class CallTranscript
         messages.Insert(position, message);
         for (int i = position; i < messages.Count; i++)
             indices[(messages[i].CallId, messages[i].Id)] = i;
-        Reconcile();
+
+        Reconcile(position);
     }
 
     // A late user utterance can split a previously matched pair. Keep the originals
     // and update only changed rows, so unrelated replay controls retain their state.
-    private void Reconcile()
+    private void Reconcile(int changed)
     {
-        var rows = new List<TranscriptLine>(messages.Count);
-        foreach (var message in messages)
-            Append(rows, new(message));
+        // A status can never fold across a user turn. Most late events are
+        // clips for the current reply, so start after the last unaffected
+        // user row instead of replaying hours of earlier conversation.
+        int first = 0;
+        int offset = Lines.Count;
+        while (offset > 0)
+        {
+            var prior = Lines[offset - 1].Message;
+            if (prior.Speaker == "user" && indices.TryGetValue((prior.CallId, prior.Id), out int index) && index < changed)
+            {
+                first = index + 1;
+                break;
+            }
+
+            offset--;
+        }
+
+        var rows = new List<TranscriptLine>(messages.Count - first);
+        for (int i = first; i < messages.Count; i++)
+            Append(rows, new(messages[i]));
 
         for (int i = 0; i < rows.Count; i++)
         {
-            if (i >= Lines.Count)
+            if (offset + i >= Lines.Count)
                 Lines.Add(rows[i]);
-            else if (Lines[i] != rows[i])
-                Lines[i] = rows[i];
+            else if (Lines[offset + i] != rows[i])
+                Lines[offset + i] = rows[i];
         }
 
-        while (Lines.Count > rows.Count)
+        while (Lines.Count > offset + rows.Count)
             Lines.RemoveAt(Lines.Count - 1);
     }
 
@@ -228,6 +248,11 @@ public sealed partial class VoiceCallViewModel(
     public partial bool Muted { get; private set; } = true;
 
     [ObservableProperty]
+    public partial string AudioPauseHint { get; private set; } = "";
+
+    public bool AudioPaused => AudioPauseHint.Length > 0;
+
+    [ObservableProperty]
     public partial bool Sending { get; private set; }
 
     public async Task LoadAsync(CancellationToken token, int direction = 0)
@@ -293,7 +318,10 @@ public sealed partial class VoiceCallViewModel(
     {
         var device = audio;
         audio = null;
-        try { device?.Dispose(); }
+        try
+        {
+            device?.Dispose();
+        }
         catch (Exception)
         {
             // A device may disappear during release. Still stop the server-side call.
@@ -313,8 +341,23 @@ public sealed partial class VoiceCallViewModel(
 
     public void ToggleMute()
     {
-        if (!Ready || audio == null)
+        if (!Ready)
             return;
+
+        if (AudioPaused)
+        {
+            ResumeAudio();
+            return;
+        }
+
+        if (audio == null)
+            return;
+
+        if (audio.RouteChanged)
+        {
+            PauseAudio();
+            return;
+        }
 
         try
         {
@@ -324,8 +367,52 @@ public sealed partial class VoiceCallViewModel(
         }
         catch (Exception)
         {
-            Notice = DeviceError;
-            Stop();
+            PauseAudio();
+        }
+    }
+
+    // A headset can disconnect while a task waits for a reply. Preserve the
+    // call and its exchange sequence, without opening a different mic or
+    // playing a private conversation aloud on the new default speakers.
+    private void PauseAudio()
+    {
+        ReleaseAudio();
+        Muted = true;
+        AudioPauseHint = "Check your audio devices, then resume. Your microphone will stay off.";
+        Status = "Audio paused";
+    }
+
+    private void ResumeAudio()
+    {
+        try
+        {
+            audio = openAudio();
+            audio.OpenPlayback();
+            if (audio.RouteChanged)
+            {
+                PauseAudio();
+                return;
+            }
+
+            Status = "Microphone off";
+            AudioPauseHint = "";
+        }
+        catch (Exception)
+        {
+            PauseAudio();
+            AudioPauseHint = "Audio is still unavailable. Check your Windows sound output and try again.";
+        }
+    }
+
+    private void PlayAudio(byte[] samples)
+    {
+        try
+        {
+            audio?.Play(samples);
+        }
+        catch (Exception)
+        {
+            PauseAudio();
         }
     }
 
@@ -362,11 +449,18 @@ public sealed partial class VoiceCallViewModel(
             while (!token.IsCancellationRequested)
             {
                 long began = Environment.TickCount64;
+                if (audio?.RouteChanged == true)
+                    PauseAudio();
+
                 string? text = Ready ? pendingText : null;
-                byte[]? pcm = text == null && Ready && !Muted ? audio.TakeFrame() : null;
+                byte[]? pcm = text == null && Ready && !Muted ? audio?.TakeFrame() : null;
                 var reply = await ExchangeAsync(id, sequence, pcm, text, token);
                 sequence++;
                 token.ThrowIfCancellationRequested();
+
+                if (audio?.RouteChanged == true)
+                    PauseAudio();
+
                 if (reply.SessionId is { } assigned)
                 {
                     if (SessionId != null && SessionId != assigned)
@@ -374,12 +468,14 @@ public sealed partial class VoiceCallViewModel(
                         Notice = "The task changed unexpectedly. Reopen the call from its original session.";
                         return;
                     }
+
                     if (SessionId == null)
                     {
                         SessionId = assigned;
                         SessionStarted?.Invoke();
                     }
                 }
+
                 if (text != null)
                 {
                     pendingText = null;
@@ -392,10 +488,10 @@ public sealed partial class VoiceCallViewModel(
                     switch (item.Type)
                     {
                         case "audio" when item.Pcm is { Length: > 0 } samples:
-                            audio.Play(samples);
+                            PlayAudio(samples);
                             break;
                         case "interrupted":
-                            audio.Clear();
+                            audio?.Clear();
                             break;
                         case "transcript" when item is { Id.Length: > 0, Text: not null, Speaker: "user" or "assistant" }:
                             transcript.Add(new(item.Id, item.Speaker, item.Text, item.At ?? DateTimeOffset.Now,
@@ -411,11 +507,16 @@ public sealed partial class VoiceCallViewModel(
                 {
                     Ready = false;
                     Muted = true;
-                    audio.SetMicrophone(false);
-                    Status = "Finishing playback…";
-                    await audio.FinishPlaybackAsync(token);
+                    if (audio != null)
+                    {
+                        audio.SetMicrophone(false);
+                        Status = "Finishing playback…";
+                        await audio.FinishPlaybackAsync(token);
+                    }
+
                     break;
                 }
+
                 if (Ready && !reply.Ready)
                 {
                     Notice = "The voice connection was interrupted. Start a new call to reconnect.";
@@ -423,10 +524,14 @@ public sealed partial class VoiceCallViewModel(
                 }
                 if (!Ready && reply.Ready)
                 {
-                    audio.SetMicrophone(true);
-                    Muted = false;
+                    if (audio != null)
+                    {
+                        audio.SetMicrophone(true);
+                        Muted = false;
+                        Status = "Listening";
+                    }
+
                     Ready = true;
-                    Status = "Listening";
                 }
 
                 int pace = !Ready || Muted ? 200 : 100;
@@ -452,6 +557,7 @@ public sealed partial class VoiceCallViewModel(
         finally
         {
             Ready = false;
+            AudioPauseHint = "";
             Muted = true;
             Sending = false;
             pendingText = null;
@@ -459,13 +565,17 @@ public sealed partial class VoiceCallViewModel(
             if (id != null && !closed)
             {
                 using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-                try { await api.StopAsync(id, limit.Token); }
+                try
+                {
+                    await api.StopAsync(id, limit.Token);
+                }
                 catch (Exception)
                 {
                     if (Notice.Length == 0)
                         Notice = "Microphone off. The server could not confirm that the call ended.";
                 }
             }
+
             call = null;
             Active = false;
             Status = "Call ended";

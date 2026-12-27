@@ -27,6 +27,7 @@ public sealed partial class Workbench
         QuestionCard.Visibility = Show(question != null && (!reviewing || preferQuestion));
         if (key != displayedQuestion || QuestionCard.Visibility != Visibility.Visible)
             SetQuestionFolded(false);
+
         ResponseHint.Text = detail?.State switch
         {
             "review" => "Your reply starts a follow-up.",
@@ -53,7 +54,10 @@ public sealed partial class Workbench
             // viewport to its caret on the following layout pass.
             if (key != null && AgentAnswer.FocusState != FocusState.Unfocused &&
                 QuestionCard.Visibility == Visibility.Visible && JumpToReply.Visibility == Visibility.Visible)
+            {
+                ComposerViewport.ChangeView(null, 0, null, true);
                 JumpToReply.Focus(FocusState.Programmatic);
+            }
 
             displayedQuestion = key;
             questionTurn = (detail?.HistoryStart ?? 0) + (detail?.History?.Length ?? 0) - 1;
@@ -131,6 +135,15 @@ public sealed partial class Workbench
         AnswerOptions.Visibility = Show(options.Length > 0);
     }
 
+    private void FitQuestionFocus(UIElement sender, BringIntoViewRequestedEventArgs args)
+    {
+        // WinUI can finish a previous answer's focus animation after a new
+        // prompt replaces it. Keep keyboard and caret scrolling synchronous.
+        args.AnimationDesired = false;
+        if (JumpToReply.FocusState != FocusState.Unfocused && args.TargetElement != JumpToReply)
+            args.Handled = true;
+    }
+
     private void ScrollToQuestion()
     {
         var key = displayedQuestion;
@@ -143,9 +156,12 @@ public sealed partial class Workbench
                 return;
 
             ComposerViewport.UpdateLayout();
+
             // The question is the first visible row. Bringing an oversized card
             // into view can leave its first lines above the viewport on Windows.
             ComposerViewport.ChangeView(null, 0, null, true);
+            if (JumpToReply.FocusState != FocusState.Unfocused)
+                JumpToReply.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
         });
     }
 

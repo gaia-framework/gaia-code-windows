@@ -37,11 +37,13 @@ public sealed partial class VoicePanel : UserControl, IDisposable
 
     internal bool Muted => call.Muted;
 
+    internal bool AudioPaused => call.AudioPaused;
+
     internal bool Ready => call.Ready;
 
     internal bool CanType => call.CanType || call.Sending;
 
-    internal string Label => $"{call.Status} · {voice}";
+    internal string Label => call.AudioPaused ? call.Status : $"{call.Status} · {voice}";
 
     internal event Action? StateChanged;
 
@@ -211,9 +213,14 @@ public sealed partial class VoicePanel : UserControl, IDisposable
         if (disposed || loading)
             return;
 
+        static bool IsStatus(TranscriptLine row) => row.Receipt || row.FoldedStatus != null;
+
         Empty.Visibility = Show(call.Messages.Count == 0);
-        if (args.NewItems?.OfType<TranscriptLine>().Any(item => item.Receipt || item.FoldedStatus != null) == true)
+        if (args.NewItems?.OfType<TranscriptLine>().Any(IsStatus) == true)
             StatusHint.Visibility = Visibility.Visible;
+        else if (call.Messages.Count == 0 || args.OldItems?.OfType<TranscriptLine>().Any(IsStatus) == true)
+            StatusHint.Visibility = Show(call.Messages.Any(IsStatus));
+
         if (call.Messages.Count == 0 || !call.Active || !transcriptOpen) return;
 
         // The recorded reply can replace a short status row with several lines.
@@ -257,6 +264,8 @@ public sealed partial class VoicePanel : UserControl, IDisposable
     {
         Visibility = Show(preview || opened || call.Active || call.Messages.Count > 0 || call.RetryHistory);
         Consent.Visibility = Show(preview && !call.Active);
+        DeviceHint.Text = call.AudioPauseHint;
+        DeviceHint.Visibility = Show(DeviceHint.Text.Length > 0);
         Notice.Text = error ?? call.Notice;
         Notice.Visibility = Show(!string.IsNullOrEmpty(Notice.Text));
         RetryHistory.Visibility = Show(call.RetryHistory && !loading);

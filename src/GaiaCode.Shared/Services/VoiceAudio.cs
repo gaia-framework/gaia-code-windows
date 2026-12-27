@@ -4,6 +4,11 @@ namespace GaiaCode.Services;
 
 public interface IVoiceAudio : IDisposable
 {
+    /// <summary>True if the active devices stopped or Windows selected new defaults.</summary>
+    bool RouteChanged { get; }
+
+    void OpenPlayback();
+
     void SetMicrophone(bool enabled);
 
     /// <summary>Transfers ownership of the next PCM frame. The caller clears it after sending.</summary>

@@ -93,7 +93,22 @@ public sealed partial class Workbench
             Ensure(VisibleInComposer(SkipQuestion));
 
             var replacement = new CodePendingQuestion("replacement", $"One last detail.\n{prompt}", ["Keep both"]);
-            Accept(fixture.Update = pending with { Question = replacement, Approval = null, Version = request.Version + 1 });
+            for (var pass = 0; pass < 4; pass++)
+            {
+                var temporary = replacement with { Id = $"next-{pass}" };
+                Accept(fixture.Update = pending with { Question = temporary, Approval = null, Version = request.Version + pass + 1 });
+                UpdateControls();
+                await Task.Delay(220);
+                File.AppendAllText(log, $"Switch {pass}: prompt {displayedQuestion?.Id}, answer {AgentAnswer.Text.Length} " +
+                    $"characters, focus {JumpToReply.FocusState}/{AgentAnswer.FocusState}, scroll {ComposerViewport.VerticalOffset:F0}\n");
+                Ensure(ComposerViewport.VerticalOffset < 1 && AgentAnswer.Text.Length == 0);
+
+                InvokeButton(JumpToReply);
+                AgentAnswer.Text = suggestion;
+                await AwaitVoiceAsync(() => VisibleInComposer(SendAnswer), "Focus before new question");
+            }
+
+            Accept(fixture.Update = pending with { Question = replacement, Approval = null, Version = request.Version + 5 });
             UpdateControls();
             await CaptureAsync("question-replaced", ElementTheme.Light);
             CheckText(replacement.Text);
@@ -114,7 +129,7 @@ public sealed partial class Workbench
                 new("summary", "How much detail belongs in the test report?", ["Brief", "Detailed"])
             ];
             var groupPrompt = new CodePendingQuestion("review-layout", "Calendar layout", []) { Items = choices };
-            var groupTask = fixture.Update = pending with { Question = groupPrompt, Approval = null, Version = request.Version + 2 };
+            var groupTask = fixture.Update = pending with { Question = groupPrompt, Approval = null, Version = request.Version + 6 };
             await ResizeAsync(360, 480);
             Accept(groupTask);
             await CaptureAsync("group-long-top", ElementTheme.Dark);
@@ -134,6 +149,7 @@ public sealed partial class Workbench
             await ReadStatusAsync(connection!, detail!);
             await AwaitVoiceAsync(() => Descendants<Button>(AnswerOptions).Count() == 3, "Updated suggestions");
             Ensure(AgentAnswer.Text == "Use the viewer’s local time zone.");
+
             for (var pass = 0; pass < 4; pass++)
             {
                 Ensure(HandleGroupNavigation(VirtualKey.PageUp, control: true));
@@ -143,6 +159,7 @@ public sealed partial class Workbench
                 Ensure(HandleGroupNavigation(VirtualKey.PageDown, control: true));
                 Ensure(AgentAnswer.Text == "Use the viewer’s local time zone.");
             }
+
             InvokeButton(NextPending);
             Ensure(QuestionPosition.Text == "3 of 5");
             InvokeButton(SkipItem);

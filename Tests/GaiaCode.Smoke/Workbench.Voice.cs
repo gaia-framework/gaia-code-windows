@@ -22,16 +22,35 @@ public sealed partial class Workbench
     private sealed class SilentCallDevice(bool fixture = true, byte[]? sample = null) : IVoiceAudio
     {
         public bool Recording { get; private set; }
+
+        public bool RouteChanged { get; set; }
+
+        public bool PlaybackOpened { get; private set; }
+
         public int Played { get; private set; }
+
         public int Frames { get; private set; }
+
         public int Received { get; private set; }
+
         public bool HeardSpeech { get; private set; }
+
         public int Interrupted { get; private set; }
+
         public bool Disposed { get; private set; }
+
         public bool PlaybackFinished { get; private set; }
+
         public long LastOutput { get; private set; }
+
         private int sampleStart = 11;
         private byte[]? lastFixtureFrame;
+
+        public void OpenPlayback()
+        {
+            Ensure(!Disposed);
+            PlaybackOpened = true;
+        }
 
         public void QueueSpeech(byte[] bytes)
         {
@@ -63,6 +82,7 @@ public sealed partial class Workbench
             int offset = (Frames - sampleStart) * frame.Length;
             if (sample != null && offset >= 0 && offset < sample.Length)
                 sample.AsSpan(offset, Math.Min(frame.Length, sample.Length - offset)).CopyTo(frame);
+
             return frame;
         }
 
@@ -70,6 +90,7 @@ public sealed partial class Workbench
         {
             if (fixture)
                 Ensure(pcm.Length == 4800 && pcm.All(value => value == 0));
+
             Received += pcm.Length;
             LastOutput = Environment.TickCount64;
             HeardSpeech |= pcm.Any(value => value != 0);
@@ -98,15 +119,26 @@ public sealed partial class Workbench
         private readonly List<CodeVoiceMessage> messages = [];
         private int nextSequence;
         private bool creating;
+
+        public int VoiceSequence => Volatile.Read(ref nextSequence);
+
         public bool Delegated { get; private set; }
+
         public int Frames { get; private set; }
+
         public int CallsEnded { get; private set; }
+
         public int Clips { get; private set; }
+
         public List<(int Turn, int Part)> ReadParts { get; } = [];
 
         public bool WithVoice { get; init; }
+
         public bool FailHistoryOnce { get; set; }
+
         public bool EndWithAudio { get; set; }
+
+        public bool OutputUnavailable { get; set; }
 
         public void PrepareVoice()
         {
@@ -481,7 +513,9 @@ public sealed partial class Workbench
         // so desktop focus changes cannot interrupt an unrelated scripted utterance.
         Activated -= OnWindowActivated;
         SilentCallDevice? microphone = null;
-        voiceDevice = () => microphone = new SilentCallDevice();
+        voiceDevice = () => fixture.OutputUnavailable
+            ? throw new InvalidOperationException("No output available")
+            : microphone = new SilentCallDevice();
         bool copied = false;
         copyPage = (_, options) => copied = !options.IsAllowedInHistory && !options.IsRoamable;
         await GuardedAsync(() => ConnectAsync(endpoint, "fixture"));
@@ -568,6 +602,11 @@ public sealed partial class Workbench
             copied = false;
             InvokeButton((Button)liveActions.FindName("CopyAnswer"));
             Ensure(copied && liveActions.Answer == "The calendar now fits narrow screens.");
+            await VerifyAudioRouteAsync(panel, microphone!, fixture);
+            Ensure(microphone is { PlaybackOpened: true, Recording: false });
+
+            InvokeButton(MuteCall);
+            await AwaitVoiceAsync(() => microphone is { Recording: true, Frames: > 0 }, "Capture after route change");
             InvokeButton(MuteCall);
             Ensure(microphone is { Recording: false });
             InvokeButton(TypeInCall);
@@ -749,6 +788,9 @@ public sealed partial class Workbench
             }
             InvokeButton(MuteCall);
             Ensure(microphone is { Recording: false });
+            await VerifyAudioRouteAsync(panel, microphone!, fixture);
+            Ensure(microphone is { PlaybackOpened: true, Recording: false });
+
             InvokeButton(MuteCall);
             Ensure(microphone is { Recording: true });
             await RenderProofAsync("voice-mic-only", Frame);
@@ -805,6 +847,40 @@ public sealed partial class Workbench
         {
             await DisconnectAsync();
         }
+    }
+
+    private async Task VerifyAudioRouteAsync(VoicePanel panel, SilentCallDevice device, ToolsFixture fixture)
+    {
+        bool muted = panel.Muted;
+        int ended = fixture.CallsEnded;
+        device.RouteChanged = true;
+        await AwaitVoiceAsync(() => panel.AudioPaused && device.Disposed, "Pause on output change");
+        Ensure(!device.Recording && panel.Ready && panel.Muted && panel.Active);
+        Ensure(ResumeAudioLabel.Visibility == Visibility.Visible && EndCall.IsEnabled);
+        Ensure(AutomationProperties.GetName(MuteCall) == "Resume audio with microphone off");
+        int frames = fixture.Frames;
+        int sequence = fixture.VoiceSequence;
+        await RenderProofAsync(muted ? "voice-handoff-muted" : "voice-handoff", Frame);
+        Ensure(!CallLabel.IsTextTrimmed);
+
+        // Bluetooth devices can briefly disappear during a profile switch.
+        // A failed reopen must leave the user in the same call with no capture.
+        fixture.OutputUnavailable = true;
+        try
+        {
+            InvokeButton(MuteCall);
+            Ensure(panel.AudioPaused && panel.Muted && panel.Ready);
+        }
+        finally
+        {
+            fixture.OutputUnavailable = false;
+        }
+
+        await AwaitVoiceAsync(() => fixture.VoiceSequence >= sequence + 5, "Exchange while paused");
+        Ensure(fixture.Frames == frames && fixture.CallsEnded == ended);
+        InvokeButton(MuteCall);
+        Ensure(!panel.AudioPaused && panel.Muted && panel.Ready);
+        Ensure(ResumeAudioLabel.Visibility == Visibility.Collapsed && AutomationProperties.GetName(MuteCall) == "Unmute");
     }
 }
 #endif

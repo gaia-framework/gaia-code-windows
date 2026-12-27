@@ -76,6 +76,7 @@ public sealed partial class Workbench
             AutomationProperties.SetName(UseVoiceDraft, "");
             ToolTipService.SetToolTip(UseVoiceDraft, null);
         }
+
         if (group == null) return;
 
         PreviousQuestion.IsEnabled = ready && group.Index > 0;
@@ -89,6 +90,7 @@ public sealed partial class Workbench
             ? $"{group.Answered} answered"
             : $"{group.Answered} answered · {group.SkippedCount} skipped";
         UseVoiceDraft.IsEnabled = ready;
+
         if (group.CanUseVoice)
         {
             VoiceSuggestion.Text = group.Current.Skipped ? "Skip requested by voice" : group.Current.Draft;
@@ -120,7 +122,8 @@ public sealed partial class Workbench
                 ? focused.Index : -1;
 
             GroupReview.ItemsSource = rows;
-            if (selected >= 0) FocusReview(selected);
+            if (selected >= 0)
+                FocusReview(selected);
         }
 
         var conflicts = rows.Where(row => row.VoiceConflict).Select(row => row.Index + 1).ToArray();
@@ -167,7 +170,9 @@ public sealed partial class Workbench
 
     private bool HandleGroupNavigation(VirtualKey key, bool control)
     {
-        if (group == null || QuestionCard.Visibility != Visibility.Visible) return false;
+        if (group == null || QuestionCard.Visibility != Visibility.Visible || QuestionEditor.Visibility != Visibility.Visible)
+            return false;
+
         if (!control && key == VirtualKey.Escape && ReviewingAnswers && GroupReview.IsEnabled)
         {
             ReturnToEditor(edit: true);

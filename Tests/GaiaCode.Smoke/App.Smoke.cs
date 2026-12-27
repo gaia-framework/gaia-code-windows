@@ -83,7 +83,8 @@ public partial class App
                 {
                     await workspace.VerifySpeechAsync();
                     File.WriteAllText(path, "PASS WinUI speech settings, independent coding model, reply copy and inspection, multipart WAV playback, " +
-                        "stop, inline synthetic call, command help, mute, typed interruption, grouped replies, voice conflict, " +
+                        "stop, inline synthetic call, command help, mute, active and muted audio handoff, unavailable output retry, " +
+                        "paused exchanges, typed interruption, grouped replies, voice conflict, " +
                         "tool rejection, original clip playback, " +
                         "copy transcript, stop, collapse, release on task switch, reconnect, history retry, separate calls, status receipt, draft, " +
                         "delegated task creation, provider close with audio drain, denied microphone, silent PCM playback and cleanup");

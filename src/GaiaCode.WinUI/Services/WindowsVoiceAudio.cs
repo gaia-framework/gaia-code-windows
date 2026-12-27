@@ -2,6 +2,7 @@ using Gaia.Sdk.Code;
 using GaiaCode.Services;
 using NAudio.Wave;
 using Windows.Media.Core;
+using Windows.Media.Devices;
 using Windows.Media.Playback;
 
 namespace GaiaCode.Audio;
@@ -15,18 +16,60 @@ internal sealed class WindowsVoiceAudio : IVoiceAudio
     private WaveInEvent? input;
     private WaveOutEvent? output;
     private BufferedWaveProvider? buffer;
-    private volatile bool deviceLost;
+    private volatile bool routeChanged;
+
+    public bool RouteChanged => routeChanged;
+
+    internal WindowsVoiceAudio()
+    {
+        MediaDevice.DefaultAudioCaptureDeviceChanged += CaptureChanged;
+        try
+        {
+            MediaDevice.DefaultAudioRenderDeviceChanged += RenderChanged;
+        }
+        catch
+        {
+            MediaDevice.DefaultAudioCaptureDeviceChanged -= CaptureChanged;
+            throw;
+        }
+    }
+
+    private void CaptureChanged(object sender, DefaultAudioCaptureDeviceChangedEventArgs args)
+    {
+        if (args.Role == AudioDeviceRole.Default)
+            PauseRoute();
+    }
+
+    private void RenderChanged(object sender, DefaultAudioRenderDeviceChangedEventArgs args)
+    {
+        if (args.Role == AudioDeviceRole.Default)
+            PauseRoute();
+    }
+
+    private void PauseRoute()
+    {
+        // A notification can arrive while an HTTP exchange is still in flight.
+        // Discard queued sound immediately. The UI loop owns device disposal.
+        lock (gate)
+        {
+            routeChanged = true;
+            frames.Clear();
+            buffer?.ClearBuffer();
+        }
+    }
 
     public void SetMicrophone(bool enabled)
     {
         if (!enabled)
         {
-            var active = input;
+            WaveInEvent? active;
             lock (gate)
             {
+                active = input;
                 input = null;
                 frames.Clear();
             }
+
             if (active != null)
             {
                 active.DataAvailable -= Receive;
@@ -37,7 +80,7 @@ internal sealed class WindowsVoiceAudio : IVoiceAudio
             return;
         }
 
-        if (input != null)
+        if (input != null || routeChanged)
             return;
 
         // WaveInEvent otherwise chooses device zero even if Windows has a
@@ -58,8 +101,8 @@ internal sealed class WindowsVoiceAudio : IVoiceAudio
 
     private void OnStopped(object? sender, StoppedEventArgs args)
     {
-        if (sender == input || sender == output)
-            deviceLost = true;
+        if (sender != null && (sender == input || sender == output))
+            PauseRoute();
     }
 
     private void Receive(object? sender, WaveInEventArgs args)
@@ -67,36 +110,39 @@ internal sealed class WindowsVoiceAudio : IVoiceAudio
         var samples = args.Buffer.AsSpan(0, args.BytesRecorded);
         lock (gate)
         {
-            if (sender == input && !samples.IsEmpty)
+            if (!routeChanged && sender == input && !samples.IsEmpty)
                 frames.Append(samples);
+
             samples.Clear();
         }
     }
 
     public byte[]? TakeFrame()
     {
-        if (deviceLost)
-            throw new InvalidOperationException("Audio device disconnected.");
-
         lock (gate)
-            return frames.Take();
+            return routeChanged ? null : frames.Take();
+    }
+
+    public void OpenPlayback()
+    {
+        if (output != null || routeChanged)
+            return;
+
+        buffer = new BufferedWaveProvider(format) { BufferDuration = TimeSpan.FromSeconds(20) };
+        output = new WaveOutEvent { DeviceNumber = -1, DesiredLatency = 90 };
+        output.PlaybackStopped += OnStopped;
+        output.Init(buffer);
+        output.Play();
     }
 
     public void Play(byte[] pcm)
     {
-        if (deviceLost)
-            throw new InvalidOperationException("Audio device disconnected.");
-
-        if (output == null)
+        OpenPlayback();
+        lock (gate)
         {
-            buffer = new BufferedWaveProvider(format) { BufferDuration = TimeSpan.FromSeconds(20) };
-            output = new WaveOutEvent { DesiredLatency = 90 };
-            output.PlaybackStopped += OnStopped;
-            output.Init(buffer);
-            output.Play();
+            if (!routeChanged)
+                buffer!.AddSamples(pcm, 0, pcm.Length);
         }
-
-        buffer!.AddSamples(pcm, 0, pcm.Length);
     }
 
     public void Clear() => buffer?.ClearBuffer();
@@ -110,11 +156,11 @@ internal sealed class WindowsVoiceAudio : IVoiceAudio
         // Let the Windows device finish playing the queued audio before releasing it.
         var remaining = pending.BufferedDuration + TimeSpan.FromSeconds(1);
         long deadline = Environment.TickCount64 + (long)remaining.TotalMilliseconds;
-        while (pending.BufferedBytes > 0 && !deviceLost && Environment.TickCount64 < deadline)
+        while (pending.BufferedBytes > 0 && !routeChanged && Environment.TickCount64 < deadline)
             await Task.Delay(20, token);
 
         token.ThrowIfCancellationRequested();
-        if (deviceLost || pending.BufferedBytes > 0)
+        if (routeChanged || pending.BufferedBytes > 0)
             throw new InvalidOperationException("Audio playback stopped before the last frame.");
 
         await Task.Delay(speaker.DesiredLatency, token);
@@ -122,7 +168,12 @@ internal sealed class WindowsVoiceAudio : IVoiceAudio
 
     public void Dispose()
     {
-        try { SetMicrophone(false); }
+        MediaDevice.DefaultAudioCaptureDeviceChanged -= CaptureChanged;
+        MediaDevice.DefaultAudioRenderDeviceChanged -= RenderChanged;
+        try
+        {
+            SetMicrophone(false);
+        }
         finally
         {
             if (output != null)
