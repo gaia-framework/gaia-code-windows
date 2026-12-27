@@ -38,7 +38,8 @@
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
             </Style>
             <DataTemplate x:Key="FileRow">
-                <Grid Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Padding="4,4,10,4" ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+                <Grid Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Padding="4,4,8,4"
+                      ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="4">
                     <Button Click="ToggleFile" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Style="{StaticResource SubtleButtonStyle}" Padding="6,5" ToolTipService.ToolTip="{Binding File.Label}">
                         <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="7">
                             <FontIcon FontSize="11" Glyph="{Binding Glyph}"/>
@@ -48,12 +49,14 @@
                     </Button>
                     <TextBlock Grid.Column="1" Text="{Binding File.Added}" VerticalAlignment="Center" Foreground="{ThemeResource AddedText}"/>
                     <TextBlock Grid.Column="2" Text="{Binding File.Removed}" VerticalAlignment="Center" Foreground="{ThemeResource RemovedText}"/>
-                    <Button Grid.Column="3" Click="Annotate" Visibility="{Binding CanComment}"
+                    <local:CopyTextButton Grid.Column="3" TextToCopy="{Binding File.Path}"
+                                          Style="{StaticResource SubtleButtonStyle}"/>
+                    <Button Grid.Column="4" Click="Annotate" Visibility="{Binding CanComment}" Padding="6"
                             Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="Comment on file or line"
                             ToolTipService.ToolTip="Comment on file or line">
                         <FontIcon Glyph="&#xE90A;" FontSize="14"/>
                     </Button>
-                    <Button Grid.Column="4" Click="ApplyAction" Visibility="{Binding ActionVisibility}" Content="{Binding Action}" FontSize="12" Padding="7,3"/>
+                    <Button Grid.Column="5" Click="ApplyAction" Visibility="{Binding ActionVisibility}" Content="{Binding Action}" FontSize="12" Padding="7,3"/>
                 </Grid>
             </DataTemplate>
             <DataTemplate x:Key="HunkRow">

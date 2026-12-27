@@ -1,3 +1,4 @@
+using GaiaCode.Services;
 using Markdig;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
@@ -45,7 +46,7 @@ public sealed partial class ReplyText : UserControl
 
         // Plain messages use one text block. Keep pathological output selectable in full
         // without constructing thousands of native elements on the UI thread.
-        if (source.Length > 65536 || source.AsSpan().IndexOfAny("`*#_".AsSpan()) < 0)
+        if (source.Length > 65536 || source.AsSpan().IndexOfAny("`*#_~".AsSpan()) < 0)
         {
             Content = Body(source);
             return;
@@ -73,20 +74,21 @@ public sealed partial class ReplyText : UserControl
 
     private static UIElement RenderBlock(string source, Markdig.Syntax.Block block)
     {
-        if (block is CodeBlock code)
+        if (block is FencedCodeBlock fence)
         {
-            var text = Body(code.Lines.ToString());
-            text.FontFamily = new FontFamily("Consolas");
-            text.FontSize = 14;
-            text.LineHeight = 21;
-            return new Border
+            var snippet = ReplySnippet.Extract(source, fence);
+            if (snippet == null)
             {
-                Background = new SolidColorBrush(Color.FromArgb(26, 128, 128, 128)),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(12, 8, 12, 8),
-                Child = text
-            };
+                // The reply may still be arriving. Keep the unfinished fence intact.
+                var start = source.AsSpan(0, fence.Span.Start).LastIndexOfAny('\r', '\n') + 1;
+                return Body(source[start..]);
+            }
+
+            return RenderCode(snippet, fence.Info, canCopy: true);
         }
+
+        if (block is CodeBlock code)
+            return RenderCode(code.Lines.ToString(), null, canCopy: false);
 
         if (block is ParagraphBlock or HeadingBlock && block is LeafBlock { Inline: { } fragments })
         {
@@ -100,6 +102,42 @@ public sealed partial class ReplyText : UserControl
         // Markdig can include the paragraph separator in a list block's span.
         // The host panel already supplies spacing between adjacent blocks.
         return Body(source[block.Span.Start..(block.Span.End + 1)].TrimEnd('\r', '\n'));
+    }
+
+    private static Border RenderCode(string snippet, string? language, bool canCopy)
+    {
+        var text = Body(snippet);
+        text.FontFamily = new FontFamily("Consolas");
+        text.FontSize = 14;
+        text.LineHeight = 21;
+
+        var panel = new StackPanel { Spacing = 2 };
+        if (canCopy && snippet.Length > 0)
+        {
+            var header = new Grid { Margin = new Thickness(0, -4, -6, 0) };
+            header.Children.Add(new TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(language) ? "Code" : language,
+                Margin = new Thickness(0, 0, 40, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"]
+            });
+
+            var copy = CopyTextButton.ForCode(snippet);
+            copy.HorizontalAlignment = HorizontalAlignment.Right;
+            header.Children.Add(copy);
+            panel.Children.Add(header);
+        }
+
+        panel.Children.Add(text);
+        return new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(26, 128, 128, 128)),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(12, 8, 12, 8),
+            Child = panel
+        };
     }
 
     private static void Append(InlineCollection target, string source, ContainerInline fragments)

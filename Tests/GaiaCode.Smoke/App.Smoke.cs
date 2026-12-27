@@ -128,6 +128,22 @@ public partial class App
                 }
                 finally { workspace.Close(); }
             }
+            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_PATHS") == "1")
+            {
+                var workspace = new Workbench();
+                try
+                {
+                    await workspace.VerifyCopyPathsAsync().WaitAsync(TimeSpan.FromSeconds(35));
+                    File.WriteAllText(path, "PASS WinUI code snippets, incomplete fences, whole response, " +
+                        "repository paths in open documents and diff headers. " +
+                        "Rename, Unicode, missing metadata, folded headers, dirty editor, copy contents, " +
+                        "private clipboard options, retry, reset, repeated names and compact layout.");
+                }
+                finally
+                {
+                    workspace.Close();
+                }
+            }
             else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_WORKSPACE") == "1")
             {
                 var workspace = new Workbench();

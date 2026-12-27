@@ -226,7 +226,11 @@ public sealed partial class Workbench
                 case "file" when payload.TryGetProperty("mergeRevision", out var tip):
                     if (tip.GetString() == "source-tip" && payload.GetProperty("content").GetString() == "const gap = 10;") Saves++;
                     return task with { Version = 4 };
-                case "file": return new CodeFile("src/main.js", Saves == 0 ? "const gap = 8;" : "const gap = 10;", "blob");
+                case "file":
+                    var query = route.Split("?path=", 2);
+                    var path = query.Length == 2 ? Uri.UnescapeDataString(query[1]) : "src/main.js";
+                    return new CodeFile(path, Saves == 0 ? "const gap = 8;" : "const gap = 10;", "blob");
+
                 case "terminal":
                     if (payload.GetProperty("extensionRevision").GetString() == extension.Revision) Extensions++;
                     return new CodeCommandResult("""

@@ -942,7 +942,7 @@
                         </StackPanel>
                     </ScrollViewer>
                     <Grid x:Name="Editor" Margin="12,0" Grid.Row="1" Visibility="Collapsed" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
                             <TabView x:Name="FileTabs" Visibility="Collapsed" TabWidthMode="SizeToContent"
                                      IsAddTabButtonVisible="False" CanReorderTabs="False" CanDragTabs="False"
                                      SelectionChanged="ChooseDocument" TabCloseRequested="CloseDocument"
@@ -977,6 +977,8 @@
                                     </Flyout>
                                 </Button.Flyout>
                             </Button>
+                            <controls:CopyTextButton Grid.Column="2" x:Name="CopyDocumentPath"
+                                                     Style="{StaticResource SubtleButtonStyle}"/>
                         </Grid>
                         <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="4">
                             <Button x:Name="Browse" Click="ToggleTree" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="Show file tree" ToolTipService.ToolTip="Show file tree"><FontIcon Glyph="&#xE8B7;" FontSize="16"/></Button>

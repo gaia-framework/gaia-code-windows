@@ -24,6 +24,7 @@ public sealed partial class Workbench
         DocumentPicker.Hide();
         DocumentResults.ItemsSource = null;
         FindDocument.Text = "";
+        CopyDocumentPath.TextToCopy = null;
         PreviewPage.Visibility = FileTabs.Visibility = AllDocuments.Visibility = Visibility.Collapsed;
         SourcePanel.Visibility = Visibility.Visible;
         documents.Clear();
@@ -60,6 +61,9 @@ public sealed partial class Workbench
     private void UpdateDocumentControls(bool available)
     {
         FileTabs.IsEnabled = AllDocuments.IsEnabled = available && CanSwitchFile;
+        CopyDocumentPath.TextToCopy = opened?.Path;
+        CopyDocumentPath.IsEnabled = available;
+
         TogglePreview.Visibility = Show(opened != null && DocumentPreview.Supports(opened.Path));
         CopyDocument.Visibility = Show(opened != null);
         RunFile.Visibility = Show(SupportsShell && LiveAppViewModel.IsHtml(opened?.Path));

@@ -52,6 +52,10 @@ The workspace panel supports a split or expanded view. Narrow windows keep the c
 
 The **Files** and **Terminal** tabs require a reviewable session and an interactive grant. File saves bind the session version and the original file digest. Copy unsaved edits before reloading a conflict. Closing a window leaves background agent tasks running.
 
+Use **Copy path** beside the open file tabs or on a file header in **Changes** to copy a repository-relative path. A check mark confirms the copy. Renamed files use their new path. The separate **Copy file contents** button includes unsaved changes. Both commands opt out of clipboard history and device sync.
+
+In a reply, **Copy code** copies one complete fenced snippet, preserving indentation and internal line endings. It omits the fences and the line break that introduces the closing fence. **Copy response** still copies the complete Markdown answer. An unfinished snippet remains plain text until its closing fence arrives.
+
 ### Run a web app
 
 Opening Markdown or HTML in **Files** shows a static preview without running repository scripts. Use **View source** to edit it. JavaScript applications may have little or no visible content until you choose **Run app**. Previews share one private WebView2 within the workspace. Closing the last Markdown or HTML tab releases the renderer.
@@ -316,6 +320,8 @@ For the native control smoke test, run `dotnet build $app -p:GaiaSmoke=true`. Th
 For an optional hardware check on a quiet test PC, set `GAIA_SMOKE_ACOUSTIC=default-devices` for a single smoke launch. This opens the default microphone and monitors the Windows output mix for about 1.25 seconds while playing one quiet 260 ms sweep. Both signals are measured in memory and discarded. The report distinguishes whether Windows rendered the sweep from whether the microphone picked it up. It never sends audio to a provider or changes volume or mute settings. Leave that variable unset for normal smoke runs.
 
 For the recovery test, set `GAIA_SMOKE_RECOVERY=1` for the smoke process. The loopback fixture applies a debugger step, text and a click before returning HTTP 503. The test checks that reconnect retrieves the latest state and a fresh frame without duplicating input. It also exercises stale gestures and a second outage during recovery.
+
+Set `GAIA_SMOKE_PATHS=1` for the snippet, file and diff clipboard checks. The local fixture intercepts clipboard writes, checks exact paths and content, and simulates a failed write and retry. It exercises multiple snippets, unfinished replies, folded and renamed files, tab switching and narrow layouts without changing your clipboard.
 
 For a paired test on the disposable Field Notes browser fixture, set `GAIA_SMOKE_LIVE_APP=1`, `GAIA_SMOKE_LOST_CLICK=1` and `GAIA_SMOKE_CAPTURE=1`. The guest executes **Add item**. The test discards the result before it reaches the window, reconnects and checks that the same guest advanced exactly one more operation for a new capture. Compare `app-running.png`, `app-lost-reply.png` and `app-recovered.png` to confirm the count advanced from zero to one.
 
