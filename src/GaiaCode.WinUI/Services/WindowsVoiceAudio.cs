@@ -15,10 +15,12 @@ internal sealed class WindowsVoiceAudio : IVoiceAudio
     private readonly object gate = new();
     private WaveInEvent? input;
     private WaveOutEvent? output;
-    private BufferedWaveProvider? buffer;
+    private CallPlaybackBuffer? buffer;
     private volatile bool routeChanged;
 
     public bool RouteChanged => routeChanged;
+
+    public bool InputDropped { get; private set; }
 
     internal WindowsVoiceAudio()
     {
@@ -54,7 +56,7 @@ internal sealed class WindowsVoiceAudio : IVoiceAudio
         {
             routeChanged = true;
             frames.Clear();
-            buffer?.ClearBuffer();
+            buffer?.Clear();
         }
     }
 
@@ -120,7 +122,10 @@ internal sealed class WindowsVoiceAudio : IVoiceAudio
     public byte[]? TakeFrame()
     {
         lock (gate)
+        {
+            InputDropped = frames.Overrun;
             return routeChanged ? null : frames.Take();
+        }
     }
 
     public void OpenPlayback()
@@ -128,7 +133,7 @@ internal sealed class WindowsVoiceAudio : IVoiceAudio
         if (output != null || routeChanged)
             return;
 
-        buffer = new BufferedWaveProvider(format) { BufferDuration = TimeSpan.FromSeconds(20) };
+        buffer = new CallPlaybackBuffer(format);
         output = new WaveOutEvent { DeviceNumber = -1, DesiredLatency = 90 };
         output.PlaybackStopped += OnStopped;
         output.Init(buffer);
@@ -141,11 +146,11 @@ internal sealed class WindowsVoiceAudio : IVoiceAudio
         lock (gate)
         {
             if (!routeChanged)
-                buffer!.AddSamples(pcm, 0, pcm.Length);
+                buffer!.Add(pcm);
         }
     }
 
-    public void Clear() => buffer?.ClearBuffer();
+    public void Clear() => buffer?.Clear();
 
     public async Task FinishPlaybackAsync(CancellationToken token)
     {
@@ -154,6 +159,7 @@ internal sealed class WindowsVoiceAudio : IVoiceAudio
 
         // A provider may close its stream in the same response as the final speech frame.
         // Let the Windows device finish playing the queued audio before releasing it.
+        pending.Drain();
         var remaining = pending.BufferedDuration + TimeSpan.FromSeconds(1);
         long deadline = Environment.TickCount64 + (long)remaining.TotalMilliseconds;
         while (pending.BufferedBytes > 0 && !routeChanged && Environment.TickCount64 < deadline)

@@ -9,6 +9,18 @@ public partial class App
         var path = Path.Combine(AppContext.BaseDirectory, "smoke.txt");
         try
         {
+            if (int.TryParse(Environment.GetEnvironmentVariable("GAIA_SMOKE_ENDURANCE"), out int seconds))
+            {
+                File.WriteAllText(path, await Workbench.VerifyEnduranceAsync(seconds));
+                return;
+            }
+
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_TIMING") == "1")
+            {
+                File.WriteAllText(path, await Workbench.VerifyVoiceTimingAsync());
+                return;
+            }
+
             if (Environment.GetEnvironmentVariable("GAIA_SMOKE_ACOUSTIC") == "default-devices")
             {
                 File.WriteAllText(path, await Workbench.VerifyAcousticPathAsync());

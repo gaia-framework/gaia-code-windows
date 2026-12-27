@@ -67,11 +67,16 @@ public sealed partial class Workbench
                             length = int.Parse(header.Split(':')[1]);
                     }
                     var content = new StringBuilder();
+                    // The voice fixture accepts a full 500 ms PCM frame including base64
+                    // and JSON escaping. Keep the smaller limit for every other request.
+                    int maximum = Endurance != null && route == "/api/v1/code/voice/exchange"
+                        ? 96 * 1024
+                        : 8192;
                     do
                     {
                         if (chunked) length = Convert.ToInt32(await reader.ReadLineAsync(token), 16);
                         if (length == 0) break;
-                        if (length > 8192 - content.Length) throw new InvalidDataException();
+                        if (length > maximum - content.Length) throw new InvalidDataException();
                         var block = new char[length];
                         await reader.ReadBlockAsync(block, token);
                         content.Append(block);
@@ -82,7 +87,12 @@ public sealed partial class Workbench
                     if (WithTools && route.Contains("/activity/", StringComparison.Ordinal)) Ensure(request[0] == "GET" && authenticated);
                     object reply;
                     var status = "200 OK";
-                    if (FailPageOnce && route.StartsWith("/api/v1/code/sessions/demo/history?", StringComparison.Ordinal))
+                    if (Endurance != null && route == "/api/v1/code/voice/exchange")
+                    {
+                        Ensure(authenticated && request[0] == "POST");
+                        (reply, status) = await Endurance.ExchangeAsync(payload.RootElement, token);
+                    }
+                    else if (FailPageOnce && route.StartsWith("/api/v1/code/sessions/demo/history?", StringComparison.Ordinal))
                     {
                         Ensure(authenticated && request[0] == "GET");
                         FailPageOnce = false;

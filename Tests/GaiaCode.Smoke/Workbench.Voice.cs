@@ -19,11 +19,13 @@ public sealed partial class Workbench
 {
     // Provider tests use only silence or a fixed phrase synthesized on this PC.
     // The sink counts PCM bytes without routing provider audio to the speakers.
-    private sealed class SilentCallDevice(bool fixture = true, byte[]? sample = null) : IVoiceAudio
+    private sealed class SilentCallDevice(bool fixture = true, byte[]? sample = null, IVoiceAudio? output = null) : IVoiceAudio
     {
         public bool Recording { get; private set; }
 
         public bool RouteChanged { get; set; }
+
+        public bool InputDropped { get; set; }
 
         public bool PlaybackOpened { get; private set; }
 
@@ -46,6 +48,10 @@ public sealed partial class Workbench
         private int sampleStart = 11;
         private byte[]? lastFixtureFrame;
 
+        public bool FrameCleared => lastFixtureFrame == null || lastFixtureFrame.All(value => value == 0);
+
+        public ContinuousCapture? Capture { get; init; }
+
         public void OpenPlayback()
         {
             Ensure(!Disposed);
@@ -65,16 +71,26 @@ public sealed partial class Workbench
             Recording = enabled;
         }
 
-        public byte[] TakeFrame()
+        public byte[]? TakeFrame()
         {
             Ensure(!Disposed && Recording);
+            if (Capture != null)
+            {
+                Ensure(FrameCleared);
+                lastFixtureFrame = Capture.Take();
+                if (lastFixtureFrame != null)
+                    Frames++;
+
+                return lastFixtureFrame;
+            }
+
             Frames++;
             var frame = new byte[4800];
             if (fixture)
             {
                 // Mark only loopback requests. Production clients must clear
                 // the previous frame once its exchange is complete.
-                Ensure(lastFixtureFrame == null || lastFixtureFrame.All(value => value == 0));
+                Ensure(FrameCleared);
                 frame[^1] = 1;
                 lastFixtureFrame = frame;
             }
@@ -91,6 +107,7 @@ public sealed partial class Workbench
             if (fixture)
                 Ensure(pcm.Length == 4800 && pcm.All(value => value == 0));
 
+            output?.Play(pcm);
             Received += pcm.Length;
             LastOutput = Environment.TickCount64;
             HeardSpeech |= pcm.Any(value => value != 0);
@@ -104,11 +121,12 @@ public sealed partial class Workbench
             token.ThrowIfCancellationRequested();
             Ensure(!Recording && !Disposed);
             PlaybackFinished = true;
-            return Task.CompletedTask;
+            return output?.FinishPlaybackAsync(token) ?? Task.CompletedTask;
         }
 
         public void Dispose()
         {
+            output?.Dispose();
             Recording = false;
             Disposed = true;
         }
@@ -481,22 +499,56 @@ public sealed partial class Workbench
     private static void VerifyMicrophoneBuffer()
     {
         var samples = new MicrophoneBuffer();
-        var pcm = Enumerable.Range(0, 28_800).Select(index => (byte)(index % 251)).ToArray();
+        var pcm = new byte[MicrophoneBuffer.Capacity + 4800];
+        for (int i = 0; i < pcm.Length; i++)
+            pcm[i] = (byte)(i % 251);
         for (int offset = 0; offset < 24_000; offset += 4800)
             samples.Append(pcm.AsSpan(offset, 4800));
 
         Ensure(samples.Take().AsSpan().SequenceEqual(pcm.AsSpan(0, 24_000)));
         Ensure(samples.Take() == null);
 
+        // Two retries can take more than one packet. Catch up in order.
         samples.Append(pcm.AsSpan(0, 23_000));
-        samples.Append(pcm.AsSpan(23_000));
-        Ensure(samples.Take().AsSpan().SequenceEqual(pcm.AsSpan(4800)));
-
-        samples.Append(pcm);
-        Ensure(samples.Take().AsSpan().SequenceEqual(pcm.AsSpan(4800)));
-        samples.Append(pcm.AsSpan(0, 4800));
-        samples.Clear();
+        samples.Append(pcm.AsSpan(23_000, 5800));
+        Ensure(!samples.Overrun);
+        Ensure(samples.Take().AsSpan().SequenceEqual(pcm.AsSpan(0, 24_000)));
+        Ensure(samples.Take().AsSpan().SequenceEqual(pcm.AsSpan(24_000, 4800)));
         Ensure(samples.Take() == null);
+
+        // Hold the full 18.6 s exchange budget plus callback jitter and keep
+        // capturing while the backlog drains. Exercise both sides of the ring.
+        int captured = 19 * 48_000;
+        int delivered = 0;
+        samples.Append(pcm.AsSpan(0, captured));
+        while (delivered < captured)
+        {
+            int length = Math.Min(captured - delivered, 24_000);
+            Ensure(!samples.Overrun && samples.Take().AsSpan().SequenceEqual(pcm.AsSpan(delivered, length)));
+            delivered += length;
+            if (captured < pcm.Length)
+            {
+                samples.Append(pcm.AsSpan(captured, 4800));
+                captured += 4800;
+            }
+        }
+
+        Ensure(samples.Take() == null);
+
+        // A longer stall keeps only the newest audio, even for one oversized callback.
+        for (int offset = 0; offset < pcm.Length; offset += 4800)
+            samples.Append(pcm.AsSpan(offset, 4800));
+
+        Ensure(samples.Overrun);
+        for (int offset = 4800; offset < pcm.Length; offset += 24_000)
+            Ensure(samples.Take().AsSpan().SequenceEqual(pcm.AsSpan(offset, 24_000)));
+
+        Ensure(!samples.Overrun && samples.Take() == null);
+        samples.Append(pcm);
+        Ensure(samples.Overrun);
+        Ensure(samples.Take().AsSpan().SequenceEqual(pcm.AsSpan(4800, 24_000)));
+        samples.Clear();
+        Ensure(!samples.Overrun && samples.Take() == null);
     }
 
     internal async Task VerifySpeechAsync()
@@ -602,7 +654,14 @@ public sealed partial class Workbench
             copied = false;
             InvokeButton((Button)liveActions.FindName("CopyAnswer"));
             Ensure(copied && liveActions.Answer == "The calendar now fits narrow screens.");
-            await VerifyAudioRouteAsync(panel, microphone!, fixture);
+            microphone!.InputDropped = true;
+            var gapHint = (TextBlock)panel.FindName("DeviceHint");
+            await AwaitVoiceAsync(() => gapHint.Text.Contains("Check the transcript"), "Missing audio warning");
+            microphone.InputDropped = false;
+            Ensure(gapHint.Visibility == Visibility.Visible && panel.Active && panel.Ready && !panel.AudioPaused);
+            await RenderProofAsync("voice-capture-gap", Frame);
+            await VerifyAudioRouteAsync(panel, microphone, fixture);
+            Ensure(gapHint.Visibility == Visibility.Collapsed);
             Ensure(microphone is { PlaybackOpened: true, Recording: false });
 
             InvokeButton(MuteCall);

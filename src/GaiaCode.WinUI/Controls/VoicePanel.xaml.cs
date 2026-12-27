@@ -43,7 +43,9 @@ public sealed partial class VoicePanel : UserControl, IDisposable
 
     internal bool CanType => call.CanType || call.Sending;
 
-    internal string Label => call.AudioPaused ? call.Status : $"{call.Status} · {voice}";
+    internal string Label => call.AudioPaused ? call.Status :
+        call.Retrying && call.Ready ? (call.Muted ? "Retrying · Muted" : "Retrying connection…") :
+        $"{call.Status} · {voice}";
 
     internal event Action? StateChanged;
 
@@ -264,7 +266,7 @@ public sealed partial class VoicePanel : UserControl, IDisposable
     {
         Visibility = Show(preview || opened || call.Active || call.Messages.Count > 0 || call.RetryHistory);
         Consent.Visibility = Show(preview && !call.Active);
-        DeviceHint.Text = call.AudioPauseHint;
+        DeviceHint.Text = call.AudioPaused ? call.AudioPauseHint : call.CaptureHint;
         DeviceHint.Visibility = Show(DeviceHint.Text.Length > 0);
         Notice.Text = error ?? call.Notice;
         Notice.Visibility = Show(!string.IsNullOrEmpty(Notice.Text));

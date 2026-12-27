@@ -209,6 +209,7 @@ public sealed partial class VoiceCallViewModel(
 
     private readonly CallTranscript transcript = new();
     private IVoiceAudio? audio;
+    private long captureGeneration;
     private CancellationTokenSource? call;
     private string? pendingText;
     private int historyVersion;
@@ -251,6 +252,12 @@ public sealed partial class VoiceCallViewModel(
     public partial string AudioPauseHint { get; private set; } = "";
 
     public bool AudioPaused => AudioPauseHint.Length > 0;
+
+    [ObservableProperty]
+    public partial bool Retrying { get; private set; }
+
+    [ObservableProperty]
+    public partial string CaptureHint { get; private set; } = "";
 
     [ObservableProperty]
     public partial bool Sending { get; private set; }
@@ -316,6 +323,7 @@ public sealed partial class VoiceCallViewModel(
 
     private void ReleaseAudio()
     {
+        captureGeneration++;
         var device = audio;
         audio = null;
         try
@@ -361,6 +369,7 @@ public sealed partial class VoiceCallViewModel(
 
         try
         {
+            captureGeneration++;
             audio.SetMicrophone(Muted);
             Muted = !Muted;
             Status = Muted ? "Microphone off" : "Listening";
@@ -378,6 +387,7 @@ public sealed partial class VoiceCallViewModel(
     {
         ReleaseAudio();
         Muted = true;
+        CaptureHint = "";
         AudioPauseHint = "Check your audio devices, then resume. Your microphone will stay off.";
         Status = "Audio paused";
     }
@@ -446,6 +456,7 @@ public sealed partial class VoiceCallViewModel(
             token.ThrowIfCancellationRequested();
             audio = openAudio();
             int sequence = 0;
+            long hintUntil = 0;
             while (!token.IsCancellationRequested)
             {
                 long began = Environment.TickCount64;
@@ -454,6 +465,17 @@ public sealed partial class VoiceCallViewModel(
 
                 string? text = Ready ? pendingText : null;
                 byte[]? pcm = text == null && Ready && !Muted ? audio?.TakeFrame() : null;
+                if (pcm != null && audio?.InputDropped == true)
+                {
+                    CaptureHint = "Some microphone audio was lost. Check the transcript before repeating a request.";
+                    hintUntil = began + 12_000;
+                }
+                else if (hintUntil != 0 && began >= hintUntil)
+                {
+                    CaptureHint = "";
+                    hintUntil = 0;
+                }
+
                 var reply = await ExchangeAsync(id, sequence, pcm, text, token);
                 sequence++;
                 token.ThrowIfCancellationRequested();
@@ -483,6 +505,7 @@ public sealed partial class VoiceCallViewModel(
                 }
 
                 closed = reply.Closed;
+                bool providerFailed = false;
                 foreach (var item in reply.Events)
                 {
                     switch (item.Type)
@@ -498,12 +521,15 @@ public sealed partial class VoiceCallViewModel(
                                 item.Clip, item.CallId, item.Kind));
                             break;
                         case "error":
+                            providerFailed = true;
                             Notice = "The voice provider could not continue this call. Try again or select another model.";
-                            return;
+                            break;
                     }
                 }
 
-                if (closed)
+                // A final reply can share a batch with a provider failure. Stop capture
+                // immediately, but allow already received speech to finish playing.
+                if (closed || providerFailed)
                 {
                     Ready = false;
                     Muted = true;
@@ -545,6 +571,8 @@ public sealed partial class VoiceCallViewModel(
         {
             Notice = error switch
             {
+                CaptureInterruptedException =>
+                    "The microphone changed before the server confirmed receipt. Check the transcript before restarting the call.",
                 GaiaApiException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized } =>
                     "Access ended. Pair again before starting a call.",
                 GaiaApiException { StatusCode: HttpStatusCode.Conflict } =>
@@ -558,6 +586,7 @@ public sealed partial class VoiceCallViewModel(
         {
             Ready = false;
             AudioPauseHint = "";
+            CaptureHint = "";
             Muted = true;
             Sending = false;
             pendingText = null;
@@ -582,24 +611,63 @@ public sealed partial class VoiceCallViewModel(
         }
     }
 
-    private async Task<CodeVoiceExchange> ExchangeAsync(string id, int sequence, byte[]? pcm, string? text, CancellationToken token)
+    private sealed class CaptureInterruptedException : Exception { }
+
+    private static bool Recoverable(Exception error)
     {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(TimeSpan.FromSeconds(12));
+        static bool Temporary(HttpStatusCode status) => status is HttpStatusCode.RequestTimeout or
+            HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout;
+
+        return error switch
+        {
+            GaiaApiException apiError => apiError.Retryable != false && apiError.Uncertain != true &&
+                Temporary(apiError.StatusCode),
+            HttpIOException io => io.HttpRequestError is HttpRequestError.ResponseEnded or HttpRequestError.ConnectionError,
+            HttpRequestException transport => transport.StatusCode == null || Temporary(transport.StatusCode.Value),
+            OperationCanceledException => true,
+            _ => false
+        };
+    }
+
+    private async Task<CodeVoiceExchange> ExchangeAsync(string id, int sequence, byte[]? pcm, string? text,
+        CancellationToken token)
+    {
+        var generation = captureGeneration;
         try
         {
-            return await api.ExchangeAsync(id, sequence, pcm, text, limit.Token);
-        }
-        catch (HttpRequestException error) when (error.StatusCode == null && !limit.IsCancellationRequested)
-        {
-            // Only a transport interruption may retry. Reuse the exact same sequence and frame.
-            return await api.ExchangeAsync(id, sequence, pcm, text, limit.Token);
+            // The server retains the last reply by sequence and frame. Retry only this exchange,
+            // never start, hang-up or a separate task request. Keep below the 30 s inactivity lease.
+            for (int attempt = 0; ; attempt++)
+            {
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+                limit.CancelAfter(VoiceExchangeTiming.AttemptTimeout);
+                try
+                {
+                    token.ThrowIfCancellationRequested();
+                    // A rapid mute and unmute can restore the same device. Never replay its old
+                    // samples. An ambiguous sequence cannot safely be replaced with silence.
+                    if (pcm != null && (generation != captureGeneration || Muted || audio?.RouteChanged != false))
+                        throw new CaptureInterruptedException();
+
+                    return await api.ExchangeAsync(id, sequence, pcm, text, limit.Token);
+                }
+                catch (Exception error) when (attempt < VoiceExchangeTiming.RetryDelays.Count &&
+                    !token.IsCancellationRequested && Recoverable(error))
+                {
+                    // Keep a single quick retry invisible. Surface longer disruptions.
+                    if (attempt > 0 || error is OperationCanceledException)
+                        Retrying = true;
+
+                    await Task.Delay(VoiceExchangeTiming.RetryDelays[attempt], token);
+                }
+            }
         }
         finally
         {
             // Keep the microphone frame through a retry, then release its contents
             // on success, cancellation and transport failures alike.
             if (pcm != null) Array.Clear(pcm);
+            Retrying = false;
         }
     }
 }

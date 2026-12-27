@@ -2,6 +2,19 @@ using Gaia.Sdk.Code;
 
 namespace GaiaCode.Services;
 
+/// <summary>Keep microphone capacity in sync with the longest retriable exchange.</summary>
+public static class VoiceExchangeTiming
+{
+    internal static TimeSpan AttemptTimeout { get; } = TimeSpan.FromSeconds(6);
+
+    internal static IReadOnlyList<TimeSpan> RetryDelays { get; } =
+        [TimeSpan.FromMilliseconds(150), TimeSpan.FromMilliseconds(450)];
+
+    // Round up and allow another second for capture callbacks and scheduling.
+    public static int CaptureSeconds { get; } = 1 + (int)Math.Ceiling(
+        AttemptTimeout.TotalSeconds * (RetryDelays.Count + 1) + RetryDelays.Sum(delay => delay.TotalSeconds));
+}
+
 public interface IVoiceAudio : IDisposable
 {
     /// <summary>True if the active devices stopped or Windows selected new defaults.</summary>
@@ -10,6 +23,9 @@ public interface IVoiceAudio : IDisposable
     void OpenPlayback();
 
     void SetMicrophone(bool enabled);
+
+    /// <summary>The most recent frame follows a gap in the microphone buffer.</summary>
+    bool InputDropped { get; }
 
     /// <summary>Transfers ownership of the next PCM frame. The caller clears it after sending.</summary>
     byte[]? TakeFrame();
