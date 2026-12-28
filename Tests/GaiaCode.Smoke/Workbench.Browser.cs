@@ -356,7 +356,10 @@ public sealed partial class Workbench
         var setup = BrowserField<ScrollViewer>("Setup");
         var bottom = refresh.TransformToVisual(setup).TransformPoint(new(0, refresh.ActualHeight));
         Ensure(bottom.Y > 0 && bottom.Y <= setup.ViewportHeight + 1);
-        Ensure(AutomationProperties.GetName(copy) == "Copy Chrome extensions address");
+        var store = BrowserField<HyperlinkButton>("ChromeStore");
+        var listing = store.NavigateUri?.AbsoluteUri;
+        Ensure((store.Visibility == Visibility.Visible) == (listing != null));
+        Ensure(AutomationProperties.GetName(copy) == (listing == null ? "Copy Chrome extensions address" : "Copy Chrome Web Store link"));
         Ensure(BrowserField<TextBlock>("ChromeExample").Text.StartsWith("@chrome youtube.com ", StringComparison.Ordinal));
 
         // Copy to an in-memory fixture so the desktop clipboard stays untouched.
@@ -372,7 +375,7 @@ public sealed partial class Workbench
         {
             InvokeButton(copy);
             var data = await copied.Task.WaitAsync(TimeSpan.FromSeconds(2));
-            Ensure(await data.GetView().GetTextAsync() == "chrome://extensions");
+            Ensure(await data.GetView().GetTextAsync() == (listing ?? "chrome://extensions"));
         }
         finally
         {

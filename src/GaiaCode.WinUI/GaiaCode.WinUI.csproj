@@ -16,6 +16,7 @@
     <DefineConstants Condition="'$(GaiaSmoke)' == 'true'">$(DefineConstants);GAIA_SMOKE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <AssemblyMetadata Include="GaiaCodeChromeExtensionId" Value="$(GAIA_CODE_CHROME_EXTENSION_ID)" />
     <Content Update="Assets/Gaia.png;Assets/Gaia.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../GaiaCode.Shared/GaiaCode.Shared.csproj" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.1721" />

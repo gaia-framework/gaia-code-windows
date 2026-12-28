@@ -29,6 +29,7 @@ public sealed partial class SharedBrowser : UserControl
     public SharedBrowser()
     {
         InitializeComponent();
+        InitializeChromeSetup();
         reader.Tick += ReadFrame;
         resize.Tick += ResizeFrame;
         InitializeKeys();

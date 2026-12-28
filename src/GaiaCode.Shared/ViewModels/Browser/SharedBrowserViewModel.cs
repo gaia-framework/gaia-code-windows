@@ -28,6 +28,11 @@ public sealed class SharedBrowserViewModel(IBrowserLink link) : IDisposable
 
     public bool WorkspaceReady { get; private set; }
 
+    public static Uri? ChromeListing(string? id) =>
+        id is { Length: 32 } && id.All(letter => letter is >= 'a' and <= 'p')
+            ? new Uri("https://chromewebstore.google.com/detail/" + id)
+            : null;
+
     public void UpdateTask(CodeSession task)
     {
         var ready = task is { State: "review", Review: not null };

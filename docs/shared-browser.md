@@ -17,9 +17,13 @@ The server decides which destinations are available. Each task can have one acti
 
 ## Share a tab that is already open
 
-In **Browser**, expand **Share existing Chrome tabs**. You can use the setup panel even when the desktop isn't listed. The copy button places `chrome://extensions` on the clipboard. Paste it into the address bar of the desktop Chrome profile where the site is open.
+In **Browser**, expand **Install Chrome extension** even when the desktop isn't listed. Choose **Open Chrome Web Store** if available, or copy the link to the Chrome profile where the site is open. Review the permissions and confirm in Chrome. When no listing is configured, the copy button copies `chrome://extensions` for local setup.
+
+Set the MSBuild property `GAIA_CODE_CHROME_EXTENSION_ID` to the verified listing ID when building a published client. Only 32 lowercase letters from a through p enable the store link.
 
 For the developer build, run `node apps/local-agent/browser/native/prepare.mjs <new-folder>` from the GAIA Framework root and follow the setup instructions. In Chrome enable **Developer mode**, choose **Load unpacked** and select the prepared extension folder. For toolbar sharing only, you can select the reviewed `apps/local-agent/browser/extension` folder instead. Pin **GAIA Code** in the Extensions menu. The desktop needs its native messaging host registered for the extension ID and the server needs to authorize your desktop, account and site. Follow the framework's `apps/local-agent/docs/chrome.md` to configure the bridge. The Windows app doesn't change Chrome settings or install an extension in the background.
+
+For the store or chat build, enable **Toolbar sharing** in **Chrome access** before sharing tabs manually. Sharing sends sites, tab titles, screenshots, controls and page text, including off-screen text, to GAIA Code. Your model may receive this data and it may be saved with the run. Avoid sharing sensitive pages.
 
 ### Choose a single tab in chat
 

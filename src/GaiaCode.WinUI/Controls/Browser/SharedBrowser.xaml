@@ -66,22 +66,25 @@
                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                 <Button x:Name="OpenButton" Click="Open" Content="Open browser" Style="{StaticResource AccentButtonStyle}"
                         HorizontalAlignment="Stretch" IsEnabled="False"/>
-                <Expander x:Name="ChromeHelp" Header="Share existing Chrome tabs" Expanding="ShowChromeHelp"
+                <Expander x:Name="ChromeHelp" Header="Install Chrome extension" Expanding="ShowChromeHelp"
                           SizeChanged="RevealChromeSetup" Collapsed="HideChromeHelp"
                           HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                     <StackPanel Spacing="10">
-                        <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="Set up your desktop"/>
-                        <TextBlock TextWrapping="Wrap" Text="Open this address in the profile with your tabs. Enable Developer mode and use Load unpacked to select your GAIA Code extension folder. Pair your desktop bridge with the Code server."/>
+                        <TextBlock x:Name="ChromeInstallSteps" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                   Text="Open this address in desktop Chrome. Enable Developer mode and choose Load unpacked. For toolbar sharing only, select apps/local-agent/browser/extension in a trusted framework checkout. For Connect from chat, prepare a folder using apps/local-agent/docs/chrome.md."/>
                         <Grid ColumnDefinitions="*,Auto" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
                               Padding="10,2,2,2" CornerRadius="4">
-                            <TextBlock Text="chrome://extensions" TextWrapping="Wrap" FontFamily="Consolas"
+                            <HyperlinkButton x:Name="ChromeStore" Visibility="Collapsed" Padding="0">
+                                <TextBlock Text="Open Chrome Web Store" TextWrapping="Wrap"/>
+                            </HyperlinkButton>
+                            <TextBlock x:Name="ExtensionsAddress" Text="chrome://extensions" TextWrapping="Wrap" FontFamily="Consolas"
                                        VerticalAlignment="Center" IsTextSelectionEnabled="True"/>
                             <local:CopyTextButton x:Name="CopyExtensions" Grid.Column="1" TextToCopy="chrome://extensions"
                                                   AutomationProperties.Name="Copy Chrome extensions address"
                                                   Style="{StaticResource SubtleButtonStyle}"/>
                         </Grid>
-                        <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="Choose tabs in Chrome"/>
-                        <TextBlock TextWrapping="Wrap" Text="Click GAIA Code or use Ctrl+Shift+Y on each tab from the same approved site in one window. Refresh below, select your desktop and choose Connect to Chrome."/>
+                        <TextBlock TextWrapping="Wrap" Text="Register the extension ID with your desktop bridge and pair it with Code. Enable Toolbar sharing in Chrome access if prompted."/>
+                        <TextBlock TextWrapping="Wrap" Text="Click GAIA Code or press Ctrl+Shift+Y on each tab from one approved site in the same window. Refresh below, select your desktop and choose Connect to Chrome."/>
                         <Button x:Name="FindChrome" Click="FindSharedTabs" HorizontalAlignment="Stretch">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon Glyph="&#xE72C;" FontSize="14"/>
