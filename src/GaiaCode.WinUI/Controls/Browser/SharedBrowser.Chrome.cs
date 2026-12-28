@@ -15,9 +15,7 @@ public sealed partial class SharedBrowser
             .FirstOrDefault(item => item.Key == "GaiaCodeChromeExtensionId")?.Value;
         if (SharedBrowserViewModel.ChromeListing(id) is not { } listing) return;
 
-        ChromeInstallSteps.Text = "Sharing sends sites, tab titles, screenshots, controls and page text, including off-screen text, " +
-            "to GAIA Code. Your model may receive this data and it may be saved with the run. " +
-            "Review the permissions and confirm in desktop Chrome.";
+        ChromeInstallSteps.Text = "Review the permissions and confirm in desktop Chrome.";
         ExtensionsAddress.Visibility = Visibility.Collapsed;
         ChromeStore.NavigateUri = listing;
         ChromeStore.Visibility = Visibility.Visible;

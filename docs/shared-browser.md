@@ -25,20 +25,25 @@ For local development or while Store approval is pending, follow the [Windows an
 
 For the store or chat build, enable **Toolbar sharing** in **Chrome access** before sharing tabs manually. Sharing sends sites, tab titles, screenshots, controls and page text, including off-screen text, to GAIA Code. Your model may receive this data and it may be saved with the run. Avoid sharing sensitive pages.
 
-### Choose a single tab in chat
+### Choose a tab in chat
 
-If your server permits it, enable **Connect from chat** in the desktop extension's options and complete the one-time setup there. In an interactive paired task, start your prompt with `@chrome`, then the approved site or a quoted part of the tab title and an instruction.
+If your server supports it, enable **Connect from chat** in the Chrome extension on your paired desktop. Start a new task or send a direct follow-up when the task is idle. Chrome can stay in the background. You do not need to click the toolbar button.
 
-```text
-@chrome youtube.com Summarize this page
-@chrome "Calendar preview" Check the weekday headings
-```
+| What you want | Example request |
+| --- | --- |
+| An existing tab on a site | `Use my open YouTube tab and summarize it` |
+| Tab with a specific title | `Use my "Field notes" tab and read the heading` |
+| Active tab in the last focused Chrome window | `Check my active Chrome tab` |
+| List eligible tabs | `List my open Chrome tabs` |
+| Let the agent choose | `Search my open Chrome tabs for the supplies page and select it` |
+
+**Choosing one tab** keeps matching on your desktop. If more than one tab matches, GAIA stops and you can retry with a more specific quoted title. Once approved, the agent can control that tab for one turn. Review the page for sensitive information first. Use toolbar sharing to choose several tabs manually.
+
+**Listing or searching tabs** requires [tab discovery](https://github.com/gaia-framework/gaia-framework/blob/feature/gaia-code-pilot/apps/local-agent/docs/chrome.md#connect-from-a-task-message) and shares eligible tab titles and site names with the model. A list request alone does not grant control of any tab.
+
+You can also start a message with `@chrome youtube.com`, `@chrome "Field notes"`, `@chrome active` or `@chrome tabs` followed by your instructions.
 
 The desktop extension controls website permissions for every paired client. New setups ask before using an unapproved site. **Allow once** authorizes this request. **Allow for this site** remembers the exact origin on that Chrome profile. **Allow for all sites** also allows future tab lists without prompting, within the desktop and server policies. Manage saved sites in the extension options. A prompt for the tab directory covers titles and sites only.
-
-After approval, the handoff lasts for one turn. Select a page that is safe to share with the model. For multiple tabs, or to choose exactly which tab to share when titles are similar, use the toolbar.
-
-Use `@chrome active Read the heading.` for the active tab in the last focused normal Chrome window. For automatic selection, try `@chrome tabs Find the calendar demo and check the date.` This requires [tab discovery](https://github.com/gaia-framework/gaia-framework/blob/feature/gaia-code-pilot/apps/local-agent/docs/chrome.md#connect-from-a-task-message) and shares eligible site names and tab titles with the model. Chat needs no toolbar click. The desktop can still ask for a website or list decision.
 
 ### Choose tabs in Chrome
 

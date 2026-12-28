@@ -70,6 +70,8 @@
                           SizeChanged="RevealChromeSetup" Collapsed="HideChromeHelp"
                           HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                     <StackPanel Spacing="10">
+                        <TextBlock TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                                   Text="Sharing sends sites, tab titles, screenshots, controls and page text, including off-screen text, to GAIA Code. Your model may receive this data and it may be saved with the run."/>
                         <TextBlock x:Name="ChromeInstallSteps" TextWrapping="Wrap" IsTextSelectionEnabled="True"
                                    Text="Open this address in desktop Chrome. Enable Developer mode and choose Load unpacked. For toolbar sharing only, select apps/local-agent/browser/extension in a trusted framework checkout. For Connect from chat, prepare a folder using apps/local-agent/docs/chrome.md."/>
                         <Grid ColumnDefinitions="*,Auto" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
@@ -83,7 +85,9 @@
                                                   AutomationProperties.Name="Copy Chrome extensions address"
                                                   Style="{StaticResource SubtleButtonStyle}"/>
                         </Grid>
-                        <TextBlock TextWrapping="Wrap" Text="Register the extension ID with your desktop bridge and pair it with Code. Enable Toolbar sharing in Chrome access if prompted."/>
+                        <TextBlock TextWrapping="Wrap" Text="Register the extension ID with your desktop bridge and pair it with Code."/>
+                        <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="Share tabs manually"/>
+                        <TextBlock TextWrapping="Wrap" Text="Enable Toolbar sharing in Chrome access if prompted."/>
                         <TextBlock TextWrapping="Wrap" Text="Click GAIA Code or press Ctrl+Shift+Y on each tab from one approved site in the same window. Refresh below, select your desktop and choose Connect to Chrome."/>
                         <Button x:Name="FindChrome" Click="FindSharedTabs" HorizontalAlignment="Stretch">
                             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -93,11 +97,12 @@
                         </Button>
                         <TextBlock x:Name="ChromeStatus" TextWrapping="Wrap" Visibility="Collapsed"
                                    AutomationProperties.LiveSetting="Polite"/>
-                        <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="Or request one tab in chat"/>
-                        <TextBlock TextWrapping="Wrap" Text="If your server allows it, enable Connect from chat in the extension options. Start a prompt with the site or a quoted tab title to give control for one turn."/>
+                        <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="Or connect from chat"/>
+                        <TextBlock TextWrapping="Wrap" Text="If available, enable Connect from chat in the extension. In a task, try “Use my open YouTube tab and summarize it” or use the shortcut below."/>
                         <TextBlock x:Name="ChromeExample" TextWrapping="Wrap" Text="@chrome youtube.com Summarize this page"
                                    IsTextSelectionEnabled="True" FontFamily="Consolas"/>
-                        <TextBlock TextWrapping="Wrap" Text="To let the agent choose, start with @chrome tabs. This shares eligible site names and tab titles with your model."/>
+                        <TextBlock TextWrapping="Wrap" Text="Your desktop matches one tab for this turn. Chrome may ask for permission."/>
+                        <TextBlock TextWrapping="Wrap" Text="“List my open Chrome tabs” or @chrome tabs shares eligible tab titles and sites with your model."/>
                     </StackPanel>
                 </Expander>
             </StackPanel>
