@@ -30,7 +30,9 @@ If your server permits it, enable **Connect from chat** in the desktop extension
 @chrome "Calendar preview" Check the weekday headings
 ```
 
-This is an explicit handoff for one turn. Select a page that is safe to share with the model. For multiple tabs, or to choose exactly which tab to share when titles are similar, use the toolbar.
+The desktop extension controls website permissions for every paired client. New setups ask before using an unapproved site. **Allow once** authorizes this request. **Allow for this site** remembers the exact origin on that Chrome profile. **Allow for all sites** also allows future tab lists without prompting, within the desktop and server policies. Manage saved sites in the extension options. A prompt for the tab directory covers titles and sites only.
+
+After approval, the handoff lasts for one turn. Select a page that is safe to share with the model. For multiple tabs, or to choose exactly which tab to share when titles are similar, use the toolbar.
 
 To let the agent choose a page, use `@chrome tabs` followed by your instructions. This shares a list of eligible site names and tab titles with your model. Use a specific site or quoted title if you want to avoid sending that list.
 
