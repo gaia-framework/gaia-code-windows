@@ -1,0 +1,97 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using Gaia.Sdk.Code;
+
+namespace GaiaCode.ViewModels;
+
+/// <summary>Owns the selected session and its lightweight navigation index.</summary>
+public sealed partial class WorkbenchViewModel : ObservableObject
+{
+    public Navigator Navigator { get; } = new();
+    public ReviewModel Review { get; } = new();
+    public CodeModelChoice ModelChoice { get; } = new();
+    public ReasoningChoice Reasoning { get; } = new();
+    public PromptAttachments Attachments { get; } = new();
+
+    [ObservableProperty]
+    public partial CodeSession[] Sessions { get; private set; } = [];
+
+    [ObservableProperty]
+    public partial CodeSession? Current { get; private set; }
+
+    [ObservableProperty]
+    public partial ConversationViewModel Conversation { get; private set; } = new(null);
+
+    public void ReplaceSessions(IEnumerable<CodeSession> sessions)
+        => Sessions = sessions.Select(SummaryOnly).ToArray();
+
+    public void Accept(CodeSession snapshot)
+    {
+        var prior = Current?.Id == snapshot.Id ? Conversation : null;
+        // Validate the incoming tail before publishing any part of this session.
+        var conversation = new ConversationViewModel(snapshot, prior);
+        UpdateSummary(snapshot);
+        Current = snapshot;
+        Conversation = conversation;
+    }
+
+    /// <summary>Check a task before the window releases the previous workspace and its controls.</summary>
+    public void ValidateSelection(CodeSession snapshot)
+    {
+        CurrentSummary(snapshot);
+        ConversationViewModel.ValidateHistory(snapshot);
+    }
+
+    private CodeSession? CurrentSummary(CodeSession snapshot)
+    {
+        var current = Array.Find(Sessions, item => item.Id == snapshot.Id);
+        if (Current is { } selected && selected.Id == snapshot.Id && selected.Version > snapshot.Version ||
+            current?.Version > snapshot.Version)
+            throw new InvalidDataException("Stale session.");
+
+        return current;
+    }
+
+    /// <summary>Refresh a sidebar row without switching away from an open session or its drafts.</summary>
+    public void UpdateSummary(CodeSession snapshot)
+    {
+        var current = CurrentSummary(snapshot);
+        var summary = SummaryOnly(snapshot);
+        if (summary == current) return;
+
+        Sessions = Sessions.Where(item => item.Id != snapshot.Id)
+            .Append(summary)
+            .OrderByDescending(item => item.UpdatedAt).ToArray();
+    }
+
+    public void ClearSelection()
+    {
+        Attachments.Clear();
+        Current = null;
+        Conversation = new(null);
+    }
+
+    public void Disconnect()
+    {
+        ClearSelection();
+        Sessions = [];
+        Navigator.Load(null);
+        Review.Replace(null, "branch");
+    }
+
+    private static CodeSession SummaryOnly(CodeSession session) => session with
+    {
+        Review = null,
+        DebugEvidence = null,
+        Comments = null,
+        Message = null,
+        History = null,
+        Steering = null,
+        Checkpoints = null,
+        // A live voice draft can change without advancing the task version.
+        // Only the open conversation needs the choices and individual replies.
+        Question = session.Question is { } question ? question with { Options = [], Items = null } : null,
+        Approval = session.Approval is { } approval ? approval with { Tools = [] } : null,
+        QueuedPrompt = null,
+        QueuedAttachments = null
+    };
+}

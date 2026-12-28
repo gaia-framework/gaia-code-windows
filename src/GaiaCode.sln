@@ -23,15 +23,110 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Installer", "Installer", "{
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "GaiaCode.Smoke", "GaiaCode.Smoke", "{B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Automation", "Automation", "{EDCA5663-3BF3-4392-9601-B70A9AC5AE07}"
 	ProjectSection(SolutionItems) = preProject
-		..\Tests\GaiaCode.Smoke\App.Smoke.cs = ..\Tests\GaiaCode.Smoke\App.Smoke.cs
-		..\Tests\GaiaCode.Smoke\Advanced.Smoke.cs = ..\Tests\GaiaCode.Smoke\Advanced.Smoke.cs
-		..\Tests\GaiaCode.Smoke\LinkedTasks.Smoke.cs = ..\Tests\GaiaCode.Smoke\LinkedTasks.Smoke.cs
-		..\Tests\GaiaCode.Smoke\ReviewWindow.Smoke.cs = ..\Tests\GaiaCode.Smoke\ReviewWindow.Smoke.cs
-		..\Tests\GaiaCode.Smoke\Workbench.Smoke.cs = ..\Tests\GaiaCode.Smoke\Workbench.Smoke.cs
-		..\Tests\GaiaCode.Smoke\WindowsDebugger.Smoke.cs = ..\Tests\GaiaCode.Smoke\WindowsDebugger.Smoke.cs
-		..\Tests\GaiaCode.Smoke\Workspace.Smoke.cs = ..\Tests\GaiaCode.Smoke\Workspace.Smoke.cs
+		..\Tests\GaiaCode.Smoke\Automation\Workbench.Workflows.cs = ..\Tests\GaiaCode.Smoke\Automation\Workbench.Workflows.cs
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Browser", "Browser", "{86B0D357-855E-413C-ADCA-3257F7C20BEC}"
+	ProjectSection(SolutionItems) = preProject
+		..\Tests\GaiaCode.Smoke\Browser\Workbench.Browser.cs = ..\Tests\GaiaCode.Smoke\Browser\Workbench.Browser.cs
+		..\Tests\GaiaCode.Smoke\Browser\Workbench.BrowserRecording.cs = ..\Tests\GaiaCode.Smoke\Browser\Workbench.BrowserRecording.cs
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Conversation", "Conversation", "{E396D67E-3AB7-42D6-92E8-7B7BD3A91480}"
+	ProjectSection(SolutionItems) = preProject
+		..\Tests\GaiaCode.Smoke\Conversation\Workbench.Activity.cs = ..\Tests\GaiaCode.Smoke\Conversation\Workbench.Activity.cs
+		..\Tests\GaiaCode.Smoke\Conversation\Workbench.Agents.cs = ..\Tests\GaiaCode.Smoke\Conversation\Workbench.Agents.cs
+		..\Tests\GaiaCode.Smoke\Conversation\Workbench.Disclosure.cs = ..\Tests\GaiaCode.Smoke\Conversation\Workbench.Disclosure.cs
+		..\Tests\GaiaCode.Smoke\Conversation\Workbench.FollowUps.cs = ..\Tests\GaiaCode.Smoke\Conversation\Workbench.FollowUps.cs
+		..\Tests\GaiaCode.Smoke\Conversation\Workbench.Reasoning.cs = ..\Tests\GaiaCode.Smoke\Conversation\Workbench.Reasoning.cs
+		..\Tests\GaiaCode.Smoke\Conversation\Workbench.SteeringLive.cs = ..\Tests\GaiaCode.Smoke\Conversation\Workbench.SteeringLive.cs
+		..\Tests\GaiaCode.Smoke\Conversation\Workbench.Stop.cs = ..\Tests\GaiaCode.Smoke\Conversation\Workbench.Stop.cs
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Debugging", "Debugging", "{3EE84213-A324-4DEC-8EF0-9DD9612B57CD}"
+	ProjectSection(SolutionItems) = preProject
+		..\Tests\GaiaCode.Smoke\Debugging\New-DebugSource.ps1 = ..\Tests\GaiaCode.Smoke\Debugging\New-DebugSource.ps1
+		..\Tests\GaiaCode.Smoke\Debugging\WindowsDebugger.Smoke.cs = ..\Tests\GaiaCode.Smoke\Debugging\WindowsDebugger.Smoke.cs
+		..\Tests\GaiaCode.Smoke\Debugging\Workbench.DebugMatrix.cs = ..\Tests\GaiaCode.Smoke\Debugging\Workbench.DebugMatrix.cs
+		..\Tests\GaiaCode.Smoke\Debugging\Workbench.LiveApp.cs = ..\Tests\GaiaCode.Smoke\Debugging\Workbench.LiveApp.cs
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Editor", "Editor", "{B0BB0F96-392E-49A4-9B5A-4DF0A34F4F47}"
+	ProjectSection(SolutionItems) = preProject
+		..\Tests\GaiaCode.Smoke\Editor\Test-DraftRestart.ps1 = ..\Tests\GaiaCode.Smoke\Editor\Test-DraftRestart.ps1
+		..\Tests\GaiaCode.Smoke\Editor\Workbench.Documents.cs = ..\Tests\GaiaCode.Smoke\Editor\Workbench.Documents.cs
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Fixtures", "Fixtures", "{2CAC4A9B-28B3-41BA-8EAB-0C27A88DCB94}"
+	ProjectSection(SolutionItems) = preProject
 		..\Tests\GaiaCode.Smoke\Fixtures\calendar.json = ..\Tests\GaiaCode.Smoke\Fixtures\calendar.json
+		..\Tests\GaiaCode.Smoke\Fixtures\debug-source.json = ..\Tests\GaiaCode.Smoke\Fixtures\debug-source.json
+		..\Tests\GaiaCode.Smoke\Fixtures\preview-source.json = ..\Tests\GaiaCode.Smoke\Fixtures\preview-source.json
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Layout", "Layout", "{1BEEB711-7399-4186-9652-E3B196885063}"
+	ProjectSection(SolutionItems) = preProject
+		..\Tests\GaiaCode.Smoke\Layout\Workbench.Gallery.cs = ..\Tests\GaiaCode.Smoke\Layout\Workbench.Gallery.cs
+		..\Tests\GaiaCode.Smoke\Layout\Workbench.Responsive.cs = ..\Tests\GaiaCode.Smoke\Layout\Workbench.Responsive.cs
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "LinkedTasks", "LinkedTasks", "{CEC1EB1D-2A04-4599-8735-A5E6079D6058}"
+	ProjectSection(SolutionItems) = preProject
+		..\Tests\GaiaCode.Smoke\LinkedTasks\LinkedTasks.Smoke.cs = ..\Tests\GaiaCode.Smoke\LinkedTasks\LinkedTasks.Smoke.cs
+		..\Tests\GaiaCode.Smoke\LinkedTasks\Workbench.CheckGroups.cs = ..\Tests\GaiaCode.Smoke\LinkedTasks\Workbench.CheckGroups.cs
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Media", "Media", "{31C8ECC3-EB4B-4883-9C21-43F52CDAD5FF}"
+	ProjectSection(SolutionItems) = preProject
+		..\Tests\GaiaCode.Smoke\Media\Workbench.Media.cs = ..\Tests\GaiaCode.Smoke\Media\Workbench.Media.cs
+		..\Tests\GaiaCode.Smoke\Media\Workbench.MediaLive.cs = ..\Tests\GaiaCode.Smoke\Media\Workbench.MediaLive.cs
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Performance", "Performance", "{DBF2165C-B268-483D-B690-34A1CCCBF180}"
+	ProjectSection(SolutionItems) = preProject
+		..\Tests\GaiaCode.Smoke\Performance\Workbench.Endurance.cs = ..\Tests\GaiaCode.Smoke\Performance\Workbench.Endurance.cs
+		..\Tests\GaiaCode.Smoke\Performance\Workbench.Scale.cs = ..\Tests\GaiaCode.Smoke\Performance\Workbench.Scale.cs
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Requests", "Requests", "{1B2A1629-BD3B-473B-9CC6-49FC13D8DEC3}"
+	ProjectSection(SolutionItems) = preProject
+		..\Tests\GaiaCode.Smoke\Requests\Workbench.Approval.cs = ..\Tests\GaiaCode.Smoke\Requests\Workbench.Approval.cs
+		..\Tests\GaiaCode.Smoke\Requests\Workbench.GroupLive.cs = ..\Tests\GaiaCode.Smoke\Requests\Workbench.GroupLive.cs
+		..\Tests\GaiaCode.Smoke\Requests\Workbench.GroupVoice.cs = ..\Tests\GaiaCode.Smoke\Requests\Workbench.GroupVoice.cs
+		..\Tests\GaiaCode.Smoke\Requests\Workbench.QuestionGroup.cs = ..\Tests\GaiaCode.Smoke\Requests\Workbench.QuestionGroup.cs
+		..\Tests\GaiaCode.Smoke\Requests\Workbench.QuestionLayout.cs = ..\Tests\GaiaCode.Smoke\Requests\Workbench.QuestionLayout.cs
+		..\Tests\GaiaCode.Smoke\Requests\Workbench.Questions.cs = ..\Tests\GaiaCode.Smoke\Requests\Workbench.Questions.cs
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Review", "Review", "{E924765E-E8CD-4439-B671-2E4F72E26E34}"
+	ProjectSection(SolutionItems) = preProject
+		..\Tests\GaiaCode.Smoke\Review\Workbench.Git.cs = ..\Tests\GaiaCode.Smoke\Review\Workbench.Git.cs
+		..\Tests\GaiaCode.Smoke\Review\Workbench.GitStress.cs = ..\Tests\GaiaCode.Smoke\Review\Workbench.GitStress.cs
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Speech", "Speech", "{A8B7095F-5A5D-4657-86BA-08305D635BCE}"
+	ProjectSection(SolutionItems) = preProject
+		..\Tests\GaiaCode.Smoke\Speech\Workbench.Acoustic.cs = ..\Tests\GaiaCode.Smoke\Speech\Workbench.Acoustic.cs
+		..\Tests\GaiaCode.Smoke\Speech\Workbench.InputRecovery.cs = ..\Tests\GaiaCode.Smoke\Speech\Workbench.InputRecovery.cs
+		..\Tests\GaiaCode.Smoke\Speech\Workbench.Voice.cs = ..\Tests\GaiaCode.Smoke\Speech\Workbench.Voice.cs
+		..\Tests\GaiaCode.Smoke\Speech\Workbench.VoiceTiming.cs = ..\Tests\GaiaCode.Smoke\Speech\Workbench.VoiceTiming.cs
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Startup", "Startup", "{94A5A800-8272-4251-8072-EC936E6A09BB}"
+	ProjectSection(SolutionItems) = preProject
+		..\Tests\GaiaCode.Smoke\Startup\App.Smoke.cs = ..\Tests\GaiaCode.Smoke\Startup\App.Smoke.cs
+		..\Tests\GaiaCode.Smoke\Startup\ReviewWindow.Smoke.cs = ..\Tests\GaiaCode.Smoke\Startup\ReviewWindow.Smoke.cs
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Workspace", "Workspace", "{5591597E-C5A5-4099-86FA-6D6F9FFD18C0}"
+	ProjectSection(SolutionItems) = preProject
+		..\Tests\GaiaCode.Smoke\Workspace\Advanced.Smoke.cs = ..\Tests\GaiaCode.Smoke\Workspace\Advanced.Smoke.cs
+		..\Tests\GaiaCode.Smoke\Workspace\Workbench.CopyPaths.cs = ..\Tests\GaiaCode.Smoke\Workspace\Workbench.CopyPaths.cs
+		..\Tests\GaiaCode.Smoke\Workspace\Workbench.Smoke.cs = ..\Tests\GaiaCode.Smoke\Workspace\Workbench.Smoke.cs
+		..\Tests\GaiaCode.Smoke\Workspace\Workspace.Smoke.cs = ..\Tests\GaiaCode.Smoke\Workspace\Workspace.Smoke.cs
 	EndProjectSection
 EndProject
 Global
@@ -83,5 +178,22 @@ Global
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{EDCA5663-3BF3-4392-9601-B70A9AC5AE07} = {B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}
+		{86B0D357-855E-413C-ADCA-3257F7C20BEC} = {B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}
+		{E396D67E-3AB7-42D6-92E8-7B7BD3A91480} = {B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}
+		{3EE84213-A324-4DEC-8EF0-9DD9612B57CD} = {B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}
+		{B0BB0F96-392E-49A4-9B5A-4DF0A34F4F47} = {B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}
+		{2CAC4A9B-28B3-41BA-8EAB-0C27A88DCB94} = {B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}
+		{1BEEB711-7399-4186-9652-E3B196885063} = {B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}
+		{CEC1EB1D-2A04-4599-8735-A5E6079D6058} = {B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}
+		{31C8ECC3-EB4B-4883-9C21-43F52CDAD5FF} = {B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}
+		{DBF2165C-B268-483D-B690-34A1CCCBF180} = {B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}
+		{1B2A1629-BD3B-473B-9CC6-49FC13D8DEC3} = {B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}
+		{E924765E-E8CD-4439-B671-2E4F72E26E34} = {B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}
+		{A8B7095F-5A5D-4657-86BA-08305D635BCE} = {B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}
+		{94A5A800-8272-4251-8072-EC936E6A09BB} = {B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}
+		{5591597E-C5A5-4099-86FA-6D6F9FFD18C0} = {B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}
 	EndGlobalSection
 EndGlobal

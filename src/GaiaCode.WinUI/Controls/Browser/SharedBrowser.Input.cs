@@ -1,3 +1,4 @@
+using GaiaCode.Models;
 using Gaia.Sdk.Code;
 using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;

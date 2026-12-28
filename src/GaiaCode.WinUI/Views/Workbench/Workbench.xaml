@@ -1043,7 +1043,7 @@
                                                       SelectionMode="Single" ItemClick="OpenDocumentResult"
                                                       AutomationProperties.Name="Matching open files">
                                                 <ListView.ItemTemplate>
-                                                    <DataTemplate x:DataType="vm:OpenDocument">
+                                                    <DataTemplate x:DataType="models:OpenDocument">
                                                         <StackPanel Padding="0,4,8,4" ToolTipService.ToolTip="{x:Bind Path}">
                                                             <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis"/>
                                                             <TextBlock Text="{x:Bind Folder}" TextWrapping="Wrap" MaxLines="2"

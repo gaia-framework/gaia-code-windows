@@ -26,7 +26,7 @@
   </ItemGroup>
   <ItemGroup Condition="'$(GaiaSmoke)' == 'true'">
     <PackageReference Include="NAudio.Wasapi" Version="2.3.0" PrivateAssets="all" />
-    <Compile Include="../../Tests/GaiaCode.Smoke/*.cs" Link="Smoke/%(Filename)%(Extension)" />
+    <Compile Include="../../Tests/GaiaCode.Smoke/**/*.cs" Link="Smoke/%(RecursiveDir)%(Filename)%(Extension)" />
     <None Include="../../Tests/GaiaCode.Smoke/Fixtures/calendar.json" Link="calendar.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
   </ItemGroup>
   <Target Name="BlockSmokePublication" BeforeTargets="PrepareForPublish;Publish" Condition="'$(GaiaSmoke)' == 'true'">

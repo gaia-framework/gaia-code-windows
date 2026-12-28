@@ -40,7 +40,7 @@ For a paired test on the disposable Field Notes browser fixture, set `GAIA_SMOKE
 
 ## Live debugger and branch fixtures
 
-Run `./Tests/GaiaCode.Smoke/New-DebugSource.ps1` to create a fresh temporary Git repository. It has no remote. The files use stable line numbers for [the WinUI debugger matrix](../Tests/GaiaCode.Smoke/Workbench.DebugMatrix.cs). Keep the Java package aligned with its directory and retain the Python test package markers. The optional debugger images run only on the lab backend.
+Run `./Tests/GaiaCode.Smoke/Debugging/New-DebugSource.ps1` to create a fresh temporary Git repository. It has no remote. The files use stable line numbers for [the WinUI debugger matrix](../Tests/GaiaCode.Smoke/Debugging/Workbench.DebugMatrix.cs). Keep the Java package aligned with its directory and retain the Python test package markers. The optional debugger images run only on the lab backend.
 
 The generator uses the .NET 10 SDK to build a test assembly with portable symbols mapped to the container source path. No precompiled executable is stored in this repository.
 
@@ -54,15 +54,15 @@ Use an isolated Code QA backend at `http://127.0.0.1:24794/api/v1` with that rep
 
 The separate `GAIA_SMOKE_GITSTRESS=1` case rewrites an unpublished test branch. Use a fresh managed task for `gitqa` named `Git stress` with no destination and no existing commits on its task branch. Begin with `info.md` containing `initial`, a text `asset.bin`, and `docs/source.txt` starting with `First`. The lab fixture renames the file to `docs/task.txt` in the task index and `docs/incoming.txt` upstream. It makes a competing text edit in the task and commits a binary replacement upstream. The test verifies both conflicts, keeps the upstream binary and task path, and checks that a second commit survives replay. Use only a disposable repository for this test.
 
-To verify encrypted drafts across process loss, run `./Tests/GaiaCode.Smoke/Test-DraftRestart.ps1 -Executable <path-to-smoke-GaiaCode.exe>` from the repository root. The script starts a disposable writer, terminates only that child after all 24 drafts are protected, then starts a reader under the same Windows account. The reader verifies each draft, rejects changed base revisions and removes the fixtures. No pairing or live repository is required.
+To verify encrypted drafts across process loss, run `./Tests/GaiaCode.Smoke/Editor/Test-DraftRestart.ps1 -Executable <path-to-smoke-GaiaCode.exe>` from the repository root. The script starts a disposable writer, terminates only that child after all 24 drafts are protected, then starts a reader under the same Windows account. The reader verifies each draft, rejects changed base revisions and removes the fixtures. No pairing or live repository is required.
 
-Run `./Tests/GaiaCode.Smoke/New-DebugSource.ps1 -IncludePreviews` for a fresh collection of
+Run `./Tests/GaiaCode.Smoke/Debugging/New-DebugSource.ps1 -IncludePreviews` for a fresh collection of
 example files. Use it as the `example` repository named `Windows smoke fixtures` in the disposable
 Windows lab on loopback port 24794. Set `GAIA_SMOKE_PREVIEW=1` on the paired smoke build.
 Add `GAIA_SMOKE_DOCUMENTS=1` for twelve simultaneous drafts, search by path, switching between
 edited documents, previewing unsaved styling and an independent save and restore of
 `docs/testing.md`. Run this check only against the disposable fixture described in
-[the native document test](../Tests/GaiaCode.Smoke/Workbench.Documents.cs).
+[the native document test](../Tests/GaiaCode.Smoke/Editor/Workbench.Documents.cs).
 Add `GAIA_SMOKE_RENDERER=1` to exercise local heading links, cross-file fragments, theme changes
 and the large table in the disposable renderer fixture. The test captures the actual WebView2
 surface and records file-loading and preview preparation time separately from screen rendering.
