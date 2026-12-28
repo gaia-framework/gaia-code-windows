@@ -15,7 +15,7 @@ public sealed partial class SharedBrowser
             .FirstOrDefault(item => item.Key == "GaiaCodeChromeExtensionId")?.Value;
         if (SharedBrowserViewModel.ChromeListing(id) is not { } listing) return;
 
-        ChromeInstallSteps.Text = "Review the permissions and confirm in desktop Chrome.";
+        ChromeInstallSteps.Text = "Open the link in the Chrome profile with your tabs. Choose Add to Chrome and review the permissions before confirming.";
         ExtensionsAddress.Visibility = Visibility.Collapsed;
         ChromeStore.NavigateUri = listing;
         ChromeStore.Visibility = Visibility.Visible;

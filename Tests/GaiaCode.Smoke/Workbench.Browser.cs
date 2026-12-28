@@ -362,6 +362,8 @@ public sealed partial class Workbench
         var store = BrowserField<HyperlinkButton>("ChromeStore");
         var listing = store.NavigateUri?.AbsoluteUri;
         Ensure((store.Visibility == Visibility.Visible) == (listing != null));
+        Ensure((BrowserField<TextBlock>("ExtensionsAddress").Visibility == Visibility.Visible) == (listing == null));
+        Ensure(listing == null || listing.StartsWith("https://chromewebstore.google.com/detail/", StringComparison.Ordinal));
         Ensure(AutomationProperties.GetName(copy) == (listing == null ? "Copy Chrome extensions address" : "Copy Chrome Web Store link"));
         Ensure(BrowserField<TextBlock>("ChromeExample").Text.StartsWith("@chrome youtube.com ", StringComparison.Ordinal));
 

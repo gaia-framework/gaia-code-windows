@@ -13,6 +13,7 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PlatformTarget>x64</PlatformTarget>
+    <GAIA_CODE_CHROME_EXTENSION_ID Condition="'$(GAIA_CODE_CHROME_EXTENSION_ID)' == ''">gdmfihlgaffpcdicfglppceflbikpmhg</GAIA_CODE_CHROME_EXTENSION_ID>
     <DefineConstants Condition="'$(GaiaSmoke)' == 'true'">$(DefineConstants);GAIA_SMOKE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>

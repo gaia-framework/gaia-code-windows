@@ -14,7 +14,7 @@ public sealed class SharedBrowserTests
         var id = string.Concat(Enumerable.Repeat("abcdefghijklmnop", 2));
         Assert.Equal("https://chromewebstore.google.com/detail/" + id,
             SharedBrowserViewModel.ChromeListing(id)?.AbsoluteUri);
-        foreach (var invalid in new[] { null, "", id[1..], id + "a", id.ToUpperInvariant(), new string('q', 32),
+        foreach (var invalid in new[] { null, "", "unpacked", id[1..], id + "a", id.ToUpperInvariant(), new string('q', 32),
             id + "\n", "https://example.test/" + id })
             Assert.Null(SharedBrowserViewModel.ChromeListing(invalid));
     }

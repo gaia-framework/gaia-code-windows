@@ -17,9 +17,9 @@ The server decides which destinations are available. Each task can have one acti
 
 ## Share a tab that is already open
 
-In **Browser**, expand **Install Chrome extension** even when the desktop isn't listed. Choose **Open Chrome Web Store** if available, or copy the link to the Chrome profile where the site is open. Review the permissions and confirm in Chrome. When no listing is configured, the copy button copies `chrome://extensions` for local setup.
+In **Browser**, expand **Install Chrome extension** even when the desktop isn't listed. Choose **Open Chrome Web Store** or copy the link to the Chrome profile with your tabs. Choose **Add to Chrome** and review the permissions before confirming. In local setup mode the copy button copies `chrome://extensions`.
 
-Set the MSBuild property `GAIA_CODE_CHROME_EXTENSION_ID` to the verified listing ID when building a published client. Only 32 lowercase letters from a through p enable the store link.
+The client uses the GAIA listing by default. Override the MSBuild property `GAIA_CODE_CHROME_EXTENSION_ID` to use a different listing. Use `-p:GAIA_CODE_CHROME_EXTENSION_ID=unpacked` for local setup. An override must contain exactly 32 lowercase letters from a through p to enable the Store action. Other values show local setup.
 
 [GAIA Code · Connect from chat](https://chromewebstore.google.com/detail/gdmfihlgaffpcdicfglppceflbikpmhg) is unlisted. Use the direct link in desktop Chrome. The [desktop bridge](https://github.com/gaia-framework/gaia-framework/blob/feature/gaia-code-pilot/apps/local-agent/docs/chrome.md#check-register-or-update) must allow the ID of the installed extension. An unpacked copy can have a different ID.
 
