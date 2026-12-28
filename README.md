@@ -97,7 +97,7 @@ In a reply, **Copy code** copies one complete fenced snippet, preserving indenta
 
 ### Share a browser
 
-In a paired task, choose **+** in the workspace pane and select **Browser**. Choose a saved app or a destination offered by your server. **Give control** lets the coding agent inspect and interact with that page. **Take over** returns input to you. See [Browser sharing](docs/shared-browser.md) for privacy, controls and recovery.
+In a paired task, choose **+** in the workspace pane and select **Browser**. Choose a saved app or a destination offered by your server. **Give control** lets the coding agent inspect and interact with that page. **Take over** returns input to you. See [Browser sharing](docs/shared-browser.md) to set up Chrome without the Store, enable `@chrome` requests or share tabs manually.
 
 ### Run a web app
 
