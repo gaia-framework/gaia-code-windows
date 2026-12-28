@@ -323,6 +323,9 @@ public sealed partial class Workbench
             }
 
             await UseBrowserButtonAsync("OpenButton", () => BrowserView.Model?.Session?.Kind == kind);
+            var activity = kind == "computer" ? "Desktop activity" : "Browser activity";
+            Ensure(AutomationProperties.GetName(BrowserField<Button>("Activity")) == activity);
+            Ensure(AutomationProperties.GetName(image) == (kind == "computer" ? "Desktop view" : "Browser view"));
             if (kind == "chrome") await VerifyChromeGroupAsync();
             if (kind == "computer")
             {

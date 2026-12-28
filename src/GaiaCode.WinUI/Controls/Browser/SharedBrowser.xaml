@@ -22,7 +22,7 @@
                 <Button.Flyout>
                     <Flyout Opening="ActivityOpening">
                         <StackPanel Spacing="10" Width="270">
-                            <TextBlock Text="Browser activity" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="ActivityTitle" Text="Browser activity" FontWeight="SemiBold"/>
                             <ScrollViewer MaxHeight="300">
                                 <TextBlock x:Name="ActivityText" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                             </ScrollViewer>

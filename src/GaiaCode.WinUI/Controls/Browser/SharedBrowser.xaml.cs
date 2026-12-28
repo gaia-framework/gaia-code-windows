@@ -159,7 +159,7 @@ public sealed partial class SharedBrowser : UserControl
 
         if (!model.Busy && !model.NeedsRefresh)
             ActivityChanged?.Invoke(page == null ? null : new(page.Label, page.Controller,
-                page.Events.LastOrDefault()?.Title ?? "Open browser", page.Events.Length));
+                page.Events.LastOrDefault()?.Title ?? (page.Kind == "computer" ? "Open desktop" : "Open browser"), page.Events.Length));
     }
 
     private void RenderSetup(SharedBrowserViewModel model)
@@ -191,6 +191,7 @@ public sealed partial class SharedBrowser : UserControl
         var approved = target?.Origins ?? [];
         OpenButton.Visibility = Show(target != null);
         UpdateSetupHeading(ChromeHelp.IsExpanded);
+        UpdateSessionLabels(target?.Kind == "computer");
         SetupTitle.Text = target?.Kind switch
         {
             "computer" => "Use a private desktop",
@@ -225,8 +226,27 @@ public sealed partial class SharedBrowser : UserControl
         UpdateAddresses();
     }
 
+    private void UpdateSessionLabels(bool desktop)
+    {
+        var title = desktop ? "Desktop activity" : "Browser activity";
+        if (ActivityTitle.Text == title) return;
+
+        ActivityTitle.Text = title;
+        AutomationProperties.SetName(Activity, title);
+        ToolTipService.SetToolTip(Activity, title);
+        AutomationProperties.SetName(PageImage, desktop ? "Desktop view" : "Browser view");
+        AutomationProperties.SetName(Typing, desktop ? "Text to send to desktop" : "Text to send to page");
+        var refresh = desktop ? "Refresh desktop session" : "Refresh browser session";
+        AutomationProperties.SetName(RefreshButton, refresh);
+        ToolTipService.SetToolTip(RefreshButton, refresh);
+        ToolTipService.SetToolTip(CheckState, desktop
+            ? "Check the desktop state without repeating the last action"
+            : "Check the browser state without repeating the last action");
+    }
+
     private void RenderPage(SharedBrowserViewModel model, CodeBrowserSession page)
     {
+        UpdateSessionLabels(page.Kind == "computer");
         var owner = page.Controller == "agent" ? "Agent in control" : "You’re in control";
         if (page.Kind == "chrome" && page.Tabs.Length > 1) owner += $" · {page.Tabs.Length} shared tabs";
         ControlState.Text = model.Paused ? owner + " · Viewing paused" :
@@ -325,6 +345,7 @@ public sealed partial class SharedBrowser : UserControl
             {
                 { NeedsRefresh: true } => "Refresh to resume viewing.",
                 { Paused: true } when page.Controller == "agent" => "Viewing paused. The agent can still interact with the page.",
+                { Paused: true } when page.Kind == "computer" => "Viewing paused. You still have desktop control.",
                 { Paused: true } when page.Kind == "chrome" => "Viewing paused. Chrome is still sharing.",
                 { Paused: true } => "Viewing paused. The browser is still open.",
                 _ => "Waiting for a frame…"
