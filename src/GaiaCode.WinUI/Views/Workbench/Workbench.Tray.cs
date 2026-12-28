@@ -16,7 +16,6 @@ public sealed partial class Workbench
     internal void StartTray()
     {
         ConfigureTray(trayStore.Load());
-        AppWindow.Changed += PresenterChanged;
     }
 
     private void ConfigureTray(TrayBehavior behavior)
@@ -58,6 +57,8 @@ public sealed partial class Workbench
 
     private void PresenterChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
+        if (args.DidPresenterChange || args.DidVisibilityChange)
+            DispatcherQueue.TryEnqueue(SyncBrowser);
         if (args.DidPresenterChange && Visible && ShouldHide(true) &&
             sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized })
             HideInTray();
@@ -70,6 +71,7 @@ public sealed partial class Workbench
 
         // Never leave an unseen microphone recording, even during call setup.
         PauseSpeech();
+        BrowserView.Disconnect();
         AppWindow.Hide();
         UpdateTerminal();
     }

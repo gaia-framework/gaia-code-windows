@@ -51,6 +51,13 @@ public sealed partial class Workbench : Window
         SelectedMedia.RemoveRequested += RemoveAttachment;
         History.ItemsSource = turns.Rows;
         View.Changed += ChooseView;
+        VisibilityChanged += (_, args) =>
+        {
+            if (!args.Visible) BrowserView.Disconnect();
+            else DispatcherQueue.TryEnqueue(SyncBrowser);
+        };
+        AppWindow.Changed += PresenterChanged;
+        BrowserView.ActivityChanged += RenderBrowserActivity;
         View.LastClosed += () => ClosePane(View, new RoutedEventArgs());
         TrackPairingActivity();
         Divider.Adjust += ResizeSplit;
@@ -76,6 +83,7 @@ public sealed partial class Workbench : Window
         Closed += (_, _) =>
         {
             closed = true;
+            BrowserView.Close();
             uploading?.Cancel();
             CancelPage();
             Activated -= OnWindowActivated;
@@ -727,6 +735,7 @@ public sealed partial class Workbench : Window
 
     private void ResetWorkspace()
     {
+        BrowserView.Disconnect();
         applyNewTaskDefault = true;
         StopSpeech();
         ClearDocuments();
@@ -887,6 +896,8 @@ public sealed partial class Workbench : Window
         var showTerminal = CanUseTerminal || SupportsShell;
         TerminalTab.Visibility = Show(showTerminal);
         AppTab.Visibility = Show(SupportsShell);
+        BrowserTab.Visibility = Show(BrowserAvailable);
+        RenderBrowserActivity(BrowserSnapshot());
         TerminalTab.Header = LocalDebugger ? "Debugger" : "Terminal";
         View.RefreshTools();
         if (live == null || live.Review == null || priorReview != (live.Id, live.Version) ||
@@ -932,6 +943,7 @@ public sealed partial class Workbench : Window
         Editor.Visibility = Show(View.SelectedItem == FilesTab);
         Terminal.Visibility = Show(View.SelectedItem == TerminalTab);
         LiveApp.Visibility = Show(View.SelectedItem == AppTab);
+        SyncBrowser();
         SidePane.Visibility = Show(View.SelectedItem == SideTab);
         UpdateTerminal();
         Composer.Visibility = Show(Queued.Visibility == Visibility.Visible || HasSavedPermissions || access?.CanCreate == true &&

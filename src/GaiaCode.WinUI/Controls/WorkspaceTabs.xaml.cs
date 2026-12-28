@@ -15,9 +15,10 @@ public sealed partial class WorkspaceTabs : UserControl
         Tool("Changes", "\uE8A5"),
         Tool("Checks", "\uE930"),
         Tool("Files", "\uE8B7"),
-        Tool("App", "\uE774"),
+        Tool("App", "\uECAA"),
         Tool("Terminal", "\uE756"),
-        Tool("Side chat", "\uE8F2")
+        Tool("Side chat", "\uE8F2"),
+        Tool("Browser", "\uE774")
     ];
 
     internal int OpenCount => Strip.TabItems.Count;

@@ -14,6 +14,7 @@ public sealed partial class Workbench
     private TabViewItem AppTab => View.Items[3];
     private TabViewItem TerminalTab => View.Items[4];
     private TabViewItem SideTab => View.Items[5];
+    private TabViewItem BrowserTab => View.Items[6];
 
     private ReviewModel review => ViewModel.Review;
     private bool paneOpen = true;
@@ -44,7 +45,8 @@ public sealed partial class Workbench
     private void AdjustLayout(object sender, SizeChangedEventArgs args) => LayoutPanes();
 
     private bool WaitingForReview => detail is { Review: null } && !Interactive && !SupportsShell;
-    private bool WorkspaceAvailable => detail != null && (!WaitingForReview || access?.SideChat == true);
+    private bool BrowserAvailable => access?.OffersBrowser(detail) == true;
+    private bool WorkspaceAvailable => detail != null && (!WaitingForReview || access?.SideChat == true || BrowserAvailable);
 
     private void UpdateComposerLimit()
     {
@@ -79,7 +81,7 @@ public sealed partial class Workbench
 
         // A stopped run may have no review at all. Never replace the thread with an empty pane.
         bool visible = WorkspaceAvailable && paneOpen && (WaitingForReview
-            ? View.SelectedItem == SideTab
+            ? View.SelectedItem == SideTab || View.SelectedItem == BrowserTab
             : requestedPane || expanded || CanvasGrid.ActualWidth >= 950 ||
                 View.SelectedItem != View.Items[0] || review.Scope != "branch");
         bool twoColumns = visible && !expanded && CanvasGrid.ActualWidth >= 950;
@@ -106,12 +108,13 @@ public sealed partial class Workbench
         ToolTipService.SetToolTip(Expand, expanded ? "Restore split view" : "Expand workspace panel");
         FilePanel.OpenPaneLength = Math.Clamp(Body.ActualWidth - 24, 180, 300);
         FilePanel.DisplayMode = Body.ActualWidth >= 820 ? SplitViewDisplayMode.Inline : SplitViewDisplayMode.Overlay;
+        SyncBrowser();
     }
 
     private void ReopenTools(object sender, RoutedEventArgs args)
     {
-        if (WaitingForReview && access?.SideChat == true)
-            View.SelectedItem = SideTab;
+        if (WaitingForReview && View.SelectedItem != BrowserTab)
+            View.SelectedItem = access?.SideChat == true ? SideTab : BrowserTab;
 
         requestedPane = true;
         paneOpen = true;
@@ -122,7 +125,7 @@ public sealed partial class Workbench
     private void OpenPane(object sender, RoutedEventArgs args)
     {
         if (dirty || busy) return;
-        View.SelectedItem = WaitingForReview && access?.SideChat == true ? SideTab : View.Items[0];
+        View.SelectedItem = WaitingForReview ? (access?.SideChat == true ? SideTab : BrowserTab) : View.Items[0];
         ReopenTools(sender, args);
     }
 
@@ -222,8 +225,10 @@ public sealed partial class Workbench
         Scope.Visibility = Show(access?.ReviewScopes == true && live is { State: "review" });
         Scope.SelectedIndex = 0;
         ApplyReview(live?.Review, "branch");
-        ReviewIcon.Glyph = WaitingForReview ? "\uE8BD" : "\uE8A5";
-        ReviewLabel.Text = WaitingForReview ? "Open side chat" : live?.Review == null ? "Open workspace" :
+        var browserOnly = BrowserAvailable && access?.SideChat != true;
+        ReviewIcon.Glyph = WaitingForReview ? (browserOnly ? "\uE774" : "\uE8BD") : "\uE8A5";
+        ReviewLabel.Text = WaitingForReview ? (browserOnly ? "Open browser" : "Open side chat") :
+            live?.Review == null ? "Open workspace" :
             review.Files.Length == 0 ? "Open workspace · No file changes" : $"Review changes   ·   {review.Totals}";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ShowReview, ReviewLabel.Text);
     }

@@ -6,9 +6,9 @@ namespace GaiaCode.Controls;
 
 internal static class CaptureImage
 {
-    public static Task<BitmapImage> DecodeAsync(string jpeg, int maxWidth = 1280)
+    public static Task<BitmapImage> DecodeAsync(string jpeg, int maxWidth = 1280, int maxEncodedLength = 4_000_000)
     {
-        if (string.IsNullOrEmpty(jpeg) || jpeg.Length > 4_000_000)
+        if (string.IsNullOrEmpty(jpeg) || jpeg.Length > maxEncodedLength)
             throw new InvalidDataException();
 
         return DecodeAsync(Convert.FromBase64String(jpeg), maxWidth);
@@ -26,7 +26,7 @@ internal static class CaptureImage
 
         stream.Seek(0);
         var decoder = await BitmapDecoder.CreateAsync(BitmapDecoder.JpegDecoderId, stream);
-        if ((long)decoder.PixelWidth * decoder.PixelHeight > 16_000_000)
+        if ((long)decoder.PixelWidth * decoder.PixelHeight > 16_777_216)
             throw new InvalidDataException();
 
         var image = new BitmapImage { DecodePixelWidth = (int)Math.Min(maxWidth, decoder.PixelWidth) };

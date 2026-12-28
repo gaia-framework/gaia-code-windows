@@ -130,6 +130,14 @@ public sealed partial class Workbench
                         Ensure(authenticated && request[0] == "POST");
                         (reply, status) = StopResponse(payload.RootElement);
                     }
+                    else if (RejectFirstBrowser && route == "/api/v1/code/sessions/demo/browser" &&
+                        payload.RootElement.GetProperty("op").GetString() == "open")
+                    {
+                        Ensure(authenticated && request[0] == "POST");
+                        RejectFirstBrowser = false;
+                        reply = new { message = "Workspace launch unavailable." };
+                        status = "503 Service Unavailable";
+                    }
                     else if (FailStatusRead && route == "/api/v1/code/sessions/demo")
                     {
                         Ensure(authenticated && request[0] == "GET");
@@ -198,6 +206,7 @@ public sealed partial class Workbench
                 return SpeechReply(endpoint, payload);
             switch (endpoint)
             {
+                case "browser" when WithBrowser: return BrowserResponse(payload);
                 case "speech": return new CodeSpeechCatalog([], []);
                 case "history": return new { messages = Array.Empty<CodeVoiceMessage>() };
                 case "calendar" or "layout" when WithAgents: return AgentResponse(endpoint, route);
@@ -222,6 +231,7 @@ public sealed partial class Workbench
                     }],
                     Interactive: true, ReviewScopes: true, Projects: WithQuestions)
                     {
+                        BrowserSessions = WithBrowser,
                         DelegationModes = WithAgents ? ["standard", "team"] : null,
                         AgentEdits = WithAgents,
                         MediaInputs = WithMedia ? new()

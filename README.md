@@ -95,6 +95,10 @@ Use **Copy path** beside the open file tabs or on a file header in **Changes** t
 
 In a reply, **Copy code** copies one complete fenced snippet, preserving indentation and internal line endings. It omits the fences and the line break that introduces the closing fence. **Copy response** still copies the complete Markdown answer. An unfinished snippet remains plain text until its closing fence arrives.
 
+### Share a browser
+
+In a paired task, choose **+** in the workspace pane and select **Browser**. Choose a saved app or a destination offered by your server. **Give control** lets the coding agent inspect and interact with that page. **Take over** returns input to you. See [Browser sharing](docs/shared-browser.md) for privacy, controls and recovery.
+
 ### Run a web app
 
 Opening Markdown or HTML in **Files** shows a static preview without running repository scripts. Use **View source** to edit it. JavaScript applications may have little or no visible content until you choose **Run app**. Previews share one private WebView2 within the workspace. Closing the last Markdown or HTML tab releases the renderer.
@@ -356,7 +360,7 @@ $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
 dotnet run --project $app --no-build
 ```
 
-The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.40` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
+The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.42` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
 
 With a Debug build compiled using `-p:GaiaSmoke=true`, set `GAIA_SMOKE_VOICE=1` to exercise the speech UI against a private loopback fixture. It uses synthetic PCM input and silent WAV clips. No microphone, real account or provider is used. It checks multipart reading and cancellation, account settings, typed input, interruption, clip replay, task creation, reconnect, draft retention and teardown. It simulates device loss while listening and muted, an unavailable output, continued exchanges and explicit resumption. The executable writes `voice-*.png`, `voice-memory.csv` and `smoke.txt` beside the build. The memory file samples repeated calls to help identify regressions.
 

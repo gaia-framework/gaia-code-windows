@@ -90,6 +90,19 @@ public partial class App
                     window.Close();
                 }
             }
+            else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_BROWSER") == "1")
+            {
+                var workspace = new Workbench("browser");
+                try
+                {
+                    await workspace.VerifySharedBrowserAsync().WaitAsync(TimeSpan.FromSeconds(125));
+                    File.WriteAllText(path, "PASS WinUI browser, ownership, rendering, input, pause and cleanup");
+                }
+                finally
+                {
+                    workspace.Close();
+                }
+            }
             else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_AGENTS") is { Length: > 0 } mode)
             {
                 var workspace = new Workbench("specialists");
