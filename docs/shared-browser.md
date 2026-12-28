@@ -15,6 +15,34 @@ The server decides which destinations are available. Each task can have one acti
 
 **Files** still offers static file previews. The existing **App** tab runs saved HTML in an interactive shell and has separate controls. Closing a shared browser leaves that shell alone.
 
+## Share a tab that is already open
+
+In **Browser**, expand **Share existing Chrome tabs**. You can use the setup panel even when the desktop isn't listed. The copy button places `chrome://extensions` on the clipboard. Paste it into the address bar of the desktop Chrome profile where the site is open.
+
+For the developer build, run `node apps/local-agent/browser/native/prepare.mjs <new-folder>` from the GAIA Framework root and follow the setup instructions. In Chrome enable **Developer mode**, choose **Load unpacked** and select the prepared extension folder. For toolbar sharing only, you can select the reviewed `apps/local-agent/browser/extension` folder instead. Pin **GAIA Code** in the Extensions menu. The desktop needs its native messaging host registered for the extension ID and the server needs to authorize your desktop, account and site. Follow the framework's `apps/local-agent/docs/chrome.md` to configure the bridge. The Windows app doesn't change Chrome settings or install an extension in the background.
+
+### Choose a single tab in chat
+
+If your server permits it, enable **Connect from chat** in the desktop extension's options and complete the one-time setup there. In an interactive paired task, start your prompt with `@chrome`, then the approved site or a quoted part of the tab title and an instruction.
+
+```text
+@chrome youtube.com Summarize this page
+@chrome "Calendar preview" Check the weekday headings
+```
+
+This is an explicit handoff for one turn. Select a page that is safe to share with the model. For multiple tabs, or to choose exactly which tab to share when titles are similar, use the toolbar.
+
+To let the agent choose a page, use `@chrome tabs` followed by your instructions. This shares a list of eligible site names and tab titles with your model. Use a specific site or quoted title if you want to avoid sending that list.
+
+### Choose tabs in Chrome
+
+1. In Chrome, select a tab and click **GAIA Code** in the toolbar or use Ctrl+Shift+Y on Windows (Command+Shift+Y on Mac) if available. Repeat on each tab you want to include from the same approved site in one window. Choose all the tabs before connecting. Dragging another tab into a Chrome group does not share it.
+2. In the WinUI setup panel choose **Refresh destinations**. When only one Chrome desktop is available the app selects it. If more than one is available, choose the one you want. Verify the site, then choose **Connect to Chrome**.
+3. You own input initially. Check the shared tabs before giving the agent access. The handoff confirmation lists the titles of all tabs in a multi-tab share. **Pause viewing** hides the view locally. **Take over** reclaims input. **Stop** ends the whole share and leaves the pages open on your desktop.
+4. To share a different set, stop first and repeat the selection in Chrome. The old destination is removed on Stop. Refresh to discover the new share.
+
+Refresh only checks availability. It never grants the agent access. If the desktop is missing, check that Chrome is still sharing, the site is approved and the desktop bridge can reach the server. Automatic approvals for workspace operations do not authorize a Chrome tab.
+
 ## Work with the agent
 
 1. Start the browser. You own input initially. Click a field, type below the page and use **Send text**. The keyboard menu sends individual keys such as **Tab** or **Enter**. Use the wheel to scroll.

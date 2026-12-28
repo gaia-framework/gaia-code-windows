@@ -87,6 +87,14 @@ public sealed class SharedBrowserViewModel(IBrowserLink link) : IDisposable
                 if (token.IsCancellationRequested) return;
                 Session = null;
                 Paused = false;
+                if (source.Kind == "chrome")
+                {
+                    // Stop consumes the desktop's offer. The same desktop ID may
+                    // reappear only after a new share is explicitly discovered.
+                    Targets = Targets.Where(item => item.Id != source.TargetId).ToArray();
+                    Notice = "Sharing ended. To reconnect, share tabs in Chrome and refresh destinations.";
+                }
+
                 return;
             }
 

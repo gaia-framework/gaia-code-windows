@@ -12,6 +12,7 @@ public sealed class SharedBrowserTests
     {
         public readonly CodeBrowserTarget Files = new("files", "Files", "workspace");
         public readonly CodeBrowserTarget Site = new("sites", "Private", "private", ["https://example.test"]);
+        public CodeBrowserTarget[] Additional { get; set; } = [];
         public readonly List<string> Calls = [];
         public TaskCompletionSource? Waiting;
         public HttpStatusCode? Reject;
@@ -21,7 +22,7 @@ public sealed class SharedBrowserTests
         public Task<CodeBrowserCatalog> DiscoverAsync(CancellationToken token)
         {
             Calls.Add("list");
-            return Task.FromResult(new CodeBrowserCatalog([Files, Site], Page));
+            return Task.FromResult(new CodeBrowserCatalog([Files, Site, .. Additional], Page));
         }
 
         public Task<CodeBrowserSession> OpenAsync(CodeBrowserTarget target, string? address, BrowserViewport size,
@@ -225,6 +226,27 @@ public sealed class SharedBrowserTests
         Assert.Equal("human", model.Session?.Controller);
         Assert.NotEmpty(model.Notice);
         Assert.Equal(["list", "read"], server.Calls);
+    }
+
+    [Fact]
+    public async Task StopRemovesOnlyTheConsumedChromeOfferUntilTheNextRefresh()
+    {
+        var desktop = new CodeBrowserTarget("home", "Home desktop", "chrome");
+        var laptop = new CodeBrowserTarget("laptop", "Laptop", "chrome");
+        var server = new Browser { Page = null, Additional = [desktop, laptop] };
+        using var model = new SharedBrowserViewModel(server);
+        var size = new BrowserViewport(400, 300);
+        Assert.True(await model.RefreshAsync());
+        Assert.True(await model.OpenAsync(desktop, null, size));
+        Assert.True(await model.SendAsync(new("close")));
+        Assert.DoesNotContain(desktop, model.Targets);
+        Assert.True(model.CanOpen(laptop, null));
+        Assert.False(await model.OpenAsync(desktop, null, size));
+        Assert.Contains("refresh", model.Notice);
+        Assert.True(await model.RefreshAsync());
+        Assert.True(model.CanOpen(desktop, null));
+        Assert.Empty(model.Notice);
+        Assert.Equal(["list", "open", "close", "list"], server.Calls);
     }
 
     [Fact]

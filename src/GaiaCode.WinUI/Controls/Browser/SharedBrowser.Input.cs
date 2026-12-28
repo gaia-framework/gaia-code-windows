@@ -86,10 +86,11 @@ public sealed partial class SharedBrowser
     private void HandoffOpening(object sender, object args)
     {
         confirmingHandoff = Model?.CanSend("release") == true;
+        ListSharedTabs(Model?.Session);
         HandoffScope.Text = Model?.Session switch
         {
             { Kind: "chrome", Tabs.Length: > 1 } page =>
-                $"Your next prompt can use all {page.Tabs.Length} approved Chrome tabs. They stay shared in the background until you choose Stop. Take over pauses agent input.",
+                $"Your next prompt can use all {page.Tabs.Length} approved Chrome tabs, even in the background. Take over pauses agent input. Stop ends sharing.",
             { Kind: "chrome" } =>
                 "Your next prompt can use this Chrome tab. It stays shared in the background until you choose Stop. Take over pauses agent input.",
             _ => "Your next prompt can use this tab. Switching views keeps it shared. Choose Take over to pause agent input."
@@ -107,6 +108,7 @@ public sealed partial class SharedBrowser
 
     private async void Refresh(object sender, RoutedEventArgs args)
     {
+        SetChromeStatus("");
         if (Model != null) await Model.RefreshAsync();
     }
 

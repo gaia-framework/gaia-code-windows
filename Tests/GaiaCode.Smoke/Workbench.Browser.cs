@@ -1,8 +1,12 @@
 #if GAIA_SMOKE
 using Gaia.Sdk.Code;
+using GaiaCode.Controls;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using System.Text.Json;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace GaiaCode.Views;
 
@@ -15,6 +19,7 @@ public sealed partial class Workbench
         internal bool RejectFirstBrowser { get; set; }
 
         private CodeBrowserSession? browser;
+        private bool waitingForChrome;
         private static readonly CodeBrowserTarget[] destinations =
         [
             new("files", "Workspace", "workspace"),
@@ -26,7 +31,15 @@ public sealed partial class Workbench
         private object BrowserResponse(JsonElement payload)
         {
             var op = payload.GetProperty("op").GetString();
-            if (op == "list") return new CodeBrowserCatalog(destinations, browser);
+            if (op == "list")
+            {
+                // The next discovery after Stop sees a desktop still waiting
+                // for the user to choose a fresh set of tabs.
+                var offers = waitingForChrome ? Array.Empty<CodeBrowserTarget>() : destinations;
+                waitingForChrome = false;
+                return new CodeBrowserCatalog(offers, browser);
+            }
+
             if (op == "open")
             {
                 var target = destinations.Single(x => x.Id == payload.GetProperty("targetId").GetString());
@@ -56,6 +69,7 @@ public sealed partial class Workbench
             switch (op)
             {
                 case "close":
+                    waitingForChrome = browser.Kind == "chrome";
                     browser = null;
                     return new { closed = true };
                 case "resize":
@@ -317,7 +331,62 @@ public sealed partial class Workbench
             }
 
             await UseBrowserButtonAsync("StopButton", () => BrowserView.Model?.Session == null);
+            if (kind == "chrome")
+            {
+                Ensure(!BrowserView.Model!.Targets.Any(item => item.Kind == "chrome"));
+                Ensure(BrowserView.Model.Notice.Contains("refresh"));
+                await VerifyChromeSetupAsync();
+            }
         }
+    }
+
+    private async Task VerifyChromeSetupAsync()
+    {
+        var help = BrowserField<Expander>("ChromeHelp");
+        var refresh = BrowserField<Button>("FindChrome");
+        var copy = BrowserField<CopyTextButton>("CopyExtensions");
+        var picker = BrowserField<ComboBox>("Targets");
+        // WinUI gives keyboard focus to the expander's header toggle.
+        Ensure(picker.SelectedItem == null && BrowserField<Button>("OpenButton").Visibility == Visibility.Collapsed);
+        Ensure(Descendants<ToggleButton>(help).Any(toggle => toggle.IsTabStop));
+        Ensure(refresh.IsTabStop && copy.IsTabStop);
+        help.IsExpanded = true;
+        await AwaitVoiceAsync(() => refresh.IsLoaded && refresh.ActualWidth > 0, "Chrome setup");
+        await CaptureAsync("browser-chrome-setup", ElementTheme.Dark);
+        var setup = BrowserField<ScrollViewer>("Setup");
+        var bottom = refresh.TransformToVisual(setup).TransformPoint(new(0, refresh.ActualHeight));
+        Ensure(bottom.Y > 0 && bottom.Y <= setup.ViewportHeight + 1);
+        Ensure(AutomationProperties.GetName(copy) == "Copy Chrome extensions address");
+        Ensure(BrowserField<TextBlock>("ChromeExample").Text.StartsWith("@chrome youtube.com ", StringComparison.Ordinal));
+
+        // Copy to an in-memory fixture so the desktop clipboard stays untouched.
+        var original = copy.Copy;
+        var copied = new TaskCompletionSource<DataPackage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        copy.Copy = (data, options) =>
+        {
+            Ensure(!options.IsAllowedInHistory && !options.IsRoamable);
+            copied.SetResult(data);
+            return true;
+        };
+        try
+        {
+            InvokeButton(copy);
+            var data = await copied.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            Ensure(await data.GetView().GetTextAsync() == "chrome://extensions");
+        }
+        finally
+        {
+            copy.Copy = original;
+        }
+
+        var status = BrowserField<TextBlock>("ChromeStatus");
+        await UseBrowserButtonAsync("FindChrome", () => status.Visibility == Visibility.Visible);
+        Ensure(help.IsExpanded && status.Text.Contains("No Chrome tabs found"));
+        Ensure(picker.Visibility == Visibility.Collapsed && BrowserView.Model!.Session == null);
+        await CaptureAsync("browser-chrome-waiting", ElementTheme.Light);
+        await UseBrowserButtonAsync("FindChrome", () => !help.IsExpanded);
+        Ensure(BrowserView.Model!.Session == null && picker.SelectedItem is CodeBrowserTarget { Kind: "chrome" });
+        await CaptureAsync("browser-chrome-discovered", ElementTheme.Light);
     }
 
     private async Task VerifyChromeGroupAsync()
@@ -336,6 +405,9 @@ public sealed partial class Workbench
         await ShowHandoffWarningAsync("browser-chrome-confirm");
         var scope = BrowserField<TextBlock>("HandoffScope").Text;
         Ensure(scope.Contains("2 approved Chrome tabs") && scope.Contains("background"));
+        var approvals = BrowserField<TextBlock>("HandoffTabs");
+        Ensure(approvals.Visibility == Visibility.Visible && approvals.Text.Contains("Calendar") &&
+            approvals.Text.Contains("Meetings"));
         await UseBrowserButtonAsync("ConfirmDelegate", () => BrowserView.Model?.Session?.Controller == "agent");
         Ensure(!tabs.IsEnabled);
         await UseBrowserButtonAsync("TakeOver", () => BrowserView.Model?.Session?.Controller == "human");

@@ -64,7 +64,8 @@ public sealed partial class SharedBrowser : UserControl
         taskId = null;
         sessionId = null;
         currentVersion = null;
-        Activity.Flyout.Hide();
+        ChromeHelp.IsExpanded = false;
+        SetChromeStatus("");
         Targets.ItemsSource = Origins.ItemsSource = Tabs.ItemsSource = null;
         Heading.Text = ControlState.Text = ActivityText.Text = Hint.Text = Notice.Text = StartAddress.Text = "";
         ClearPage();
@@ -81,17 +82,30 @@ public sealed partial class SharedBrowser : UserControl
     private void ClearPage()
     {
         DismissPageActions();
-        generation++;
-        PageImage.Source = null;
-        address = tabId = imageData = null;
+        Activity.Flyout.Hide();
+        ActivityText.Text = "";
+        Tabs.ItemsSource = null;
+        ToolTipService.SetToolTip(Tabs, null);
+        ClearFrame();
+        address = tabId = null;
         Typing.Text = Address.Text = "";
         attemptedSize = null;
+    }
+
+    private void ClearFrame()
+    {
+        generation++;
+        imageData = null;
+        PageImage.Source = null;
+        PageImage.IsHitTestVisible = false;
     }
 
     private void DismissPageActions()
     {
         confirmingHandoff = false;
         Delegate.Flyout.Hide();
+        HandoffTabs.Text = "";
+        HandoffTabs.Visibility = Visibility.Collapsed;
         KeyButton.Flyout.Hide();
     }
 
@@ -106,6 +120,8 @@ public sealed partial class SharedBrowser : UserControl
         {
             sessionId = page?.Id;
             ClearPage();
+            ChromeHelp.IsExpanded = false;
+            SetChromeStatus("");
         }
 
         binding = true;
@@ -148,20 +164,23 @@ public sealed partial class SharedBrowser : UserControl
     private void RenderSetup(SharedBrowserViewModel model)
     {
         ControlState.Text = model.Busy ? "Connecting…" : "Choose a destination";
-        var id = (Targets.SelectedItem as CodeBrowserTarget)?.Id;
         if (Targets.ItemsSource != model.Targets)
         {
+            var prior = Targets.SelectedItem as CodeBrowserTarget;
             var previous = StartAddress.Text;
             Targets.ItemsSource = model.Targets;
-            Targets.SelectedItem = model.Targets.FirstOrDefault(item => item.Id == id) ??
-                model.Targets.FirstOrDefault();
+            // Never silently switch a disappeared desktop to a workspace launch.
+            Targets.SelectedItem = prior == null ? model.Targets.FirstOrDefault() :
+                model.Targets.FirstOrDefault(item => item.Id == prior.Id && item.Kind == prior.Kind);
             PopulateTarget();
-            if (!string.IsNullOrEmpty(id) && Targets.SelectedItem is CodeBrowserTarget target &&
-                target.Id == id && target.AllowsAddress(previous))
+            if (prior != null && Targets.SelectedItem is CodeBrowserTarget target && target.AllowsAddress(previous))
                 StartAddress.Text = previous;
         }
 
         Targets.IsEnabled = Origins.IsEnabled = StartAddress.IsEnabled = !model.Busy && !model.NeedsRefresh;
+        Targets.Visibility = Show(model.Targets.Length > 0);
+        UpdateSetupHeading(ChromeHelp.IsExpanded);
+        FindChrome.IsEnabled = !model.Busy;
         UpdateAddresses();
     }
 
@@ -169,10 +188,12 @@ public sealed partial class SharedBrowser : UserControl
     {
         var target = Targets.SelectedItem as CodeBrowserTarget;
         var approved = target?.Origins ?? [];
+        OpenButton.Visibility = Show(target != null);
+        UpdateSetupHeading(ChromeHelp.IsExpanded);
         SetupTitle.Text = target?.Kind switch
         {
             "computer" => "Use a private desktop",
-            "chrome" => "Connect to Chrome",
+            "chrome" => "Shared Chrome tabs",
             _ => "Open a browser"
         };
         SetupIntro.Text = target?.Kind == "computer" ?
@@ -194,9 +215,9 @@ public sealed partial class SharedBrowser : UserControl
         {
             "workspace" => "Enter the path to a saved HTML or script entry.",
             "private" => "Only approved sites are available. Check the address before sharing.",
-            "chrome" => "Check for private content first. Approved tabs stay shared in the background until you choose Stop.",
+            "chrome" => "Check for private content. Tabs stay shared in the background until you choose Stop.",
             "computer" => "This shares a connected screen. Close any private windows before opening.",
-            _ => Model?.Busy == true ? "" : "No destinations available. Refresh or check with your server administrator."
+            _ => "No destinations available. Share tabs in Chrome or check with your server administrator."
         };
         Hint.Text = string.IsNullOrEmpty(target?.Hint) ? description :
             target.Kind is "chrome" or "computer" ? target.Hint + "\n" + description : target.Hint;
@@ -205,12 +226,6 @@ public sealed partial class SharedBrowser : UserControl
 
     private void RenderPage(SharedBrowserViewModel model, CodeBrowserSession page)
     {
-        if (currentVersion != page.Version)
-        {
-            currentVersion = page.Version;
-            address = null;
-        }
-
         var owner = page.Controller == "agent" ? "Agent in control" : "You’re in control";
         if (page.Kind == "chrome" && page.Tabs.Length > 1) owner += $" · {page.Tabs.Length} shared tabs";
         ControlState.Text = model.Paused ? owner + " · Viewing paused" :
@@ -249,7 +264,9 @@ public sealed partial class SharedBrowser : UserControl
         {
             if (page.Kind == "chrome") DismissPageActions();
             Tabs.ItemsSource = page.Tabs;
-            Tabs.SelectedItem = page.Tabs.FirstOrDefault(tab => tab.Active);
+            var selected = page.Tabs.FirstOrDefault(tab => tab.Active);
+            Tabs.SelectedItem = selected;
+            ToolTipService.SetToolTip(Tabs, selected?.Title);
         }
 
         Tabs.IsEnabled = model.CanSend("selectTab");
@@ -265,9 +282,12 @@ public sealed partial class SharedBrowser : UserControl
         Reload.IsEnabled = model.CanSend("reload");
         Address.IsReadOnly = !model.CanSend("navigate") && !model.CanSend("newTab");
         var activeTab = page.Tabs.FirstOrDefault(tab => tab.Active)?.Id;
-        if (address != page.Address || tabId != activeTab)
+        var changedPage = address != page.Address || tabId != activeTab;
+        if (changedPage || currentVersion != page.Version)
         {
             DismissPageActions();
+            if (changedPage) ClearFrame();
+            currentVersion = page.Version;
             tabId = activeTab;
             address = page.Address;
             Address.Text = page.Address;
@@ -298,12 +318,16 @@ public sealed partial class SharedBrowser : UserControl
     {
         if (page.Jpeg is not { Length: > 0 } jpeg)
         {
-            generation++;
-            imageData = null;
-            PageImage.Source = null;
+            ClearFrame();
             Placeholder.Visibility = Visibility.Visible;
-            PlaceholderText.Text = model.Paused ? "Viewing paused. The browser is still open." :
-                model.NeedsRefresh ? "Refresh to resume viewing." : "Waiting for a frame…";
+            PlaceholderText.Text = model switch
+            {
+                { NeedsRefresh: true } => "Refresh to resume viewing.",
+                { Paused: true } when page.Controller == "agent" => "Viewing paused. The agent can still interact with the page.",
+                { Paused: true } when page.Kind == "chrome" => "Viewing paused. Chrome is still sharing.",
+                { Paused: true } => "Viewing paused. The browser is still open.",
+                _ => "Waiting for a frame…"
+            };
             return;
         }
 
