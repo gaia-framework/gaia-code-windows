@@ -41,11 +41,12 @@ Open the generated `Code.wsb` once on the same host. Networking, clipboard shari
 For the protected Actions builds, approval steps and signing receipts see the
 [Windows release runbook](windows-signing.md).
 
-Use the Framework release helper at
-`apps/local-agent/installers/windows/Invoke-ArtifactSigning.ps1` and its
-adjacent signing guide. For Public Trust, use the privacy settings in
+For a local build, follow the Framework guide at
+`apps/local-agent/installers/windows/README.md`. Its signing helpers live under
+`apps/local-agent/installers/windows/Signing/`. Use `Invoke-ArtifactSigning.ps1`
+for a single artifact. For Public Trust, use the privacy settings in
 `PublicTrustProfile.json`. Inspect the profile preview and run
-`Test-SigningPrivacy.ps1` before signing. The helper rejects certificates that
+`Tests/Test-SigningPrivacy.ps1` before signing. The helper rejects certificates that
 contain a street address or postal code.
 Before requesting a signature, run the guide's read-only
 `Test-ArtifactSigningAccess.ps1` check with the release identity and
@@ -61,8 +62,14 @@ third-party signatures intact. Sign and verify the resulting MSI separately,
 then calculate the distribution hash. Repeat install, upgrade and removal
 tests on the signed package. Ordinary local builds stay unsigned.
 
+The protected runner downloads helpers with
+[Get-SigningTools.ps1](../eng/Signing/Get-SigningTools.ps1) from a pinned
+Framework revision that predates the `Signing/` folder. Keep the original path
+for that revision. When upgrading the pin, review the helper code, source
+paths and SHA-256 digests together.
+
 Before the Sandbox rehearsal, run the Framework helper
-`apps/local-agent/installers/windows/Test-SignedInstaller.ps1` with
+`apps/local-agent/installers/windows/Signing/Test-SignedInstaller.ps1` with
 `-Product Code -Package $msi -Publisher $publisher` for both versions.
 It checks the MSI and the embedded GaiaCode.exe, GaiaCode.dll,
 GaiaCode.Shared.dll and Gaia.Sdk.dll. Compare against the signed publish
