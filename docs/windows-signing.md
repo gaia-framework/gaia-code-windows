@@ -1,16 +1,15 @@
-# Windows release runbook
+# Signing Windows installers
 
-Use the private Windows repository for GAIA Code and Local Agent. The workflows
+The [source release](releases.md) is separate. The Code and Local Agent signing workflows
 are manual. They produce private artifacts for seven days. Neither workflow
 creates a GitHub release, changes an update feed or deploys an installer.
 
 ## Before the first release
 
-Both workflow files and the scripts in this folder must be on the default
+The build and signing workflows and [their scripts](../eng/Signing) must be on the default
 `develop` branch. Use a reviewed revision. Keep that revision unchanged from
 the first build through the final signature. If the branch advances, restart
-from the build. The WinUI app, public SDK and Framework inputs and external actions are
-pinned to commits. Review those pins with every release.
+from the build. The WinUI source comes from the exact dispatch commit. The public SDK, Framework inputs and external actions are pinned to commits. Review those pins with every release.
 
 1. Confirm that `windows-signing` allows only the `develop` branch, requires a
    human reviewer and disallows administrator bypass. The configured reviewer
@@ -89,8 +88,8 @@ historical receipts outside short-lived Actions artifacts.
    exact deployment branch and eight non-secret variables. Never copy credentials.
 2. Read the new repository and owner IDs and its actual OIDC configuration.
    Set the ordered claims above, update both workflows' repository checks,
-   the API paths, run checks and test fixtures in this folder, and replace
-   the WinUI commit pin with the reviewed commit from the new history.
+   the API paths, run checks and test fixtures in `eng/Signing`.
+   Verify the reviewed WinUI commit in the new history.
 3. Add a single exact federated credential to the existing managed identity.
    Match the new immutable prefix, environment, workflow path, branch and
    dispatch event. Verify the issuer and Azure token exchange audience.

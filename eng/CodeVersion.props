@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <!-- Source builds work without Git history. CI supplies GitVersion's validated SemVer. -->
+    <GaiaCodeVersion Condition="'$(GaiaCodeVersion)' == ''">0.1.0</GaiaCodeVersion>
+    <Version>$(GaiaCodeVersion)</Version>
+    <!-- Windows Installer accepts only the numeric part of a version. -->
+    <ProductVersion Condition="'$(ProductVersion)' == ''">$(GaiaCodeVersion.Split('-')[0])</ProductVersion>
+  </PropertyGroup>
+</Project>

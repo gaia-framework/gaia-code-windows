@@ -1,11 +1,27 @@
 <Project Sdk="WixToolset.Sdk/5.0.2">
+  <Import Project="../eng/CodeVersion.props" />
   <PropertyGroup>
     <InstallerPlatform>x64</InstallerPlatform>
     <OutputName>GaiaCode-preview-x64</OutputName>
+    <!-- This package is per-user only. Test-Package rejects any ALLUSERS scope. -->
+    <SuppressIces>$(SuppressIces);ICE91</SuppressIces>
     <CodeDirectory Condition="'$(CodeDirectory)' == ''">$(MSBuildThisFileDirectory)..\src\GaiaCode.WinUI\bin\Release\net10.0-windows10.0.22621.0\win-x64\publish</CodeDirectory>
-    <ProductVersion Condition="'$(ProductVersion)' == ''">0.1.0</ProductVersion>
     <DefineConstants>CodeDirectory=$(CodeDirectory);ProductVersion=$(ProductVersion)</DefineConstants>
   </PropertyGroup>
+  <!-- Servicing updates change the diagnostic library's build number. Keep the payload allowlist exact. -->
+  <Target Name="ResolveRuntimeDac" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <RuntimeDac Include="$(CodeDirectory)\mscordaccore_amd64_amd64_10.0.*.dll" />
+    </ItemGroup>
+    <PropertyGroup>
+      <RuntimeDacName>@(RuntimeDac->'%(Filename)%(Extension)')</RuntimeDacName>
+    </PropertyGroup>
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(RuntimeDacName)', '^mscordaccore_amd64_amd64_10\.0\.[0-9]+\.[0-9]+\.dll$'))"
+           Text="Expected exactly one versioned .NET 10 x64 diagnostic library in the publish directory." />
+    <PropertyGroup>
+      <DefineConstants>$(DefineConstants);RuntimeDacName=$(RuntimeDacName)</DefineConstants>
+    </PropertyGroup>
+  </Target>
   <Target Name="NormalizeWinUILanguages" AfterTargets="CoreCompile"
           Condition="'$(_WixBuildExitCode)' == '0'">
     <Exec Command="pwsh -NoProfile -NonInteractive -File &quot;$(MSBuildThisFileDirectory)Normalize-WinUI.ps1&quot; -Database &quot;%(_WixBuildOutputFile.FullPath)&quot;" />

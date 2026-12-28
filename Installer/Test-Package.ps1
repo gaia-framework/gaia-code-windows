@@ -3,12 +3,17 @@
 param(
     [string]$Package = "$PSScriptRoot\bin\Release\GaiaCode-preview-x64.msi",
     [string]$Published = "$PSScriptRoot\..\src\GaiaCode.WinUI\bin\Release\net10.0-windows10.0.22621.0\win-x64\publish",
-    [string]$Wix = "$HOME\.nuget\packages\wixtoolset.sdk\5.0.2\tools\net472\x64\wix.exe",
+    [string]$Wix,
     [string]$PreviousPackage,
     [switch]$RollbackFixture,
     [hashtable]$Receipt
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Wix) {
+    $packages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { "$HOME/.nuget/packages" }
+    $Wix = Join-Path $packages 'wixtoolset.sdk/5.0.2/tools/net472/x64/wix.exe'
+}
+
 if ($RollbackFixture -and -not $PreviousPackage) { throw 'A rollback fixture needs the baseline package.' }
 function Get-CodePackageIdentity($Database) {
     $properties = @{}
@@ -58,7 +63,9 @@ try {
     [xml] $xml = Get-Content -LiteralPath "$lab\package.wxs" -Raw
     $payload = $xml.SelectNodes("//*[local-name()='File']")
     $expected = @(Get-ChildItem -LiteralPath $source -File -Recurse | Where-Object Extension -ne '.pdb')
-    if ($payload.Count -ne $expected.Count) { throw 'Payload does not match publish output.' }
+    if ($payload.Count -ne $expected.Count) {
+        throw "MSI has $($payload.Count) files, publish output has $($expected.Count). Review the installer allowlist."
+    }
     $root = [System.IO.Directory]::CreateDirectory("$lab\app").FullName
     $version = $xml.Wix.Package.Version
     $gate = $xml.SelectSingleNode("//*[local-name()='CustomAction' and @Id='CheckCode']")

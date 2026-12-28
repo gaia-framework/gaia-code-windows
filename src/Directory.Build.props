@@ -1,4 +1,5 @@
 <Project>
+  <Import Project="../eng/CodeVersion.props" />
   <PropertyGroup>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

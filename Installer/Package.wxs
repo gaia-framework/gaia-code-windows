@@ -69,7 +69,36 @@
             <File Id="Repository" Source="$(var.CodeDirectory)\Controls\RepositoryAccess.xbf"/>
             <File Id="LinkedTasks" Source="$(var.CodeDirectory)\Controls\LinkedTasksView.xbf"/>
             <File Id="WorkflowView" Source="$(var.CodeDirectory)\Controls\WorkflowView.xbf"/>
+            <File Id="ModelMenu" Source="$(var.CodeDirectory)\Controls\ModelMenu.xbf"/>
+            <File Id="ReplyActions" Source="$(var.CodeDirectory)\Controls\ReplyActions.xbf"/>
+            <File Id="RunActivityView" Source="$(var.CodeDirectory)\Controls\RunActivityView.xbf"/>
+            <File Id="SpeechSettingsPanel" Source="$(var.CodeDirectory)\Controls\SpeechSettingsPanel.xbf"/>
+            <File Id="TrayHost" Source="$(var.CodeDirectory)\Controls\TrayHost.xbf"/>
+            <File Id="VoicePanel" Source="$(var.CodeDirectory)\Controls\VoicePanel.xbf"/>
+            <File Id="WorkspaceTabs" Source="$(var.CodeDirectory)\Controls\WorkspaceTabs.xbf"/>
           </Component>
+          <Directory Id="AgentsFolder" Name="Agents">
+            <Component Id="AgentViews" Guid="06987AE8-0047-4AB8-ACF8-E9A083AED6DE">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Agents" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveAgents" On="uninstall"/>
+              <File Id="AgentPage" Source="$(var.CodeDirectory)\Controls\Agents\AgentPage.xbf"/>
+              <File Id="AgentSheet" Source="$(var.CodeDirectory)\Controls\Agents\AgentSheet.xbf"/>
+            </Component>
+          </Directory>
+          <Directory Id="BrowserFolder" Name="Browser">
+            <Component Id="BrowserViews" Guid="261D5CAE-F24F-4C76-9799-F00A894930B3">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Browser" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveBrowser" On="uninstall"/>
+              <File Id="SharedBrowser" Source="$(var.CodeDirectory)\Controls\Browser\SharedBrowser.xbf"/>
+            </Component>
+          </Directory>
+          <Directory Id="ContextFolder" Name="Context">
+            <Component Id="ContextViews" Guid="4B0CCFE1-36BF-49E8-9332-F273EFC6F46C">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Context" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveContext" On="uninstall"/>
+              <File Id="ContextButton" Source="$(var.CodeDirectory)\Controls\Context\ContextButton.xbf"/>
+            </Component>
+          </Directory>
         </Directory>
       </Directory>
     </StandardDirectory>
@@ -83,6 +112,9 @@
       <ComponentRef Id="Shortcut"/>
       <ComponentRef Id="Application"/>
       <ComponentRef Id="Views"/>
+      <ComponentRef Id="AgentViews"/>
+      <ComponentRef Id="BrowserViews"/>
+      <ComponentRef Id="ContextViews"/>
       <ComponentRef Id="Assets"/>
       <ComponentRef Id="BrandAssets"/>
       <ComponentRef Id="WorkbenchView"/>
