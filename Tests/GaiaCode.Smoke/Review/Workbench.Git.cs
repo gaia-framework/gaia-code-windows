@@ -71,7 +71,7 @@ public sealed partial class Workbench
         Accept(result);
         await CheckAsync();
         await ReadFileAsync(path);
-        Ensure(opened!.Content.Contains(incoming) && opened.Content.Contains(original));
+        Ensure(opened.Content.Contains(incoming) && opened.Content.Contains(original));
     }
 }
 #endif

@@ -88,7 +88,7 @@ public sealed partial class WindowsDebugger
                 // No process is available to attach to in this session.
             }
 
-            File.AppendAllText(Path.Combine(destination, "App.xbf"), "changed");
+            await File.AppendAllTextAsync(Path.Combine(destination, "App.xbf"), "changed");
             try
             {
                 candidate.StartApp();
@@ -146,7 +146,7 @@ public sealed partial class WindowsDebugger
             {
                 Surface.RequestedTheme = ElementTheme.Dark;
                 await DecideAsync(true, true);
-                await WaitForAsync(() => session?.OwnsRunningApp == true && !session.IsConnected);
+                await WaitForAsync(() => session?.OwnsRunningApp is true && !session.IsConnected);
                 await Task.Delay(1200);
             }
 

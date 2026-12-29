@@ -30,7 +30,7 @@ foreach ($file in $files) {
     $hashes[$file.Name] = (Get-FileHash -LiteralPath $file.FullName).Hash
     & "$Tools/Invoke-ArtifactSigning.ps1" @options -File $file.FullName
 }
-if (!$Sign) { return }
+if (-not $Sign) { return }
 
 # This is the only path that requests signatures. Do not sign build scripts,
 # third-party dependencies, branch builds or any file outside the reviewed ZIP.

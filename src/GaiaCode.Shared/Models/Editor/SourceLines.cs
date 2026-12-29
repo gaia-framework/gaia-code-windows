@@ -6,12 +6,15 @@ public static class SourceLines
     public static int[] Starts(string text)
     {
         List<int> result = [0];
-        for (var cursor = 0; cursor < text.Length; cursor++)
+        int cursor = 0;
+        while (cursor < text.Length)
         {
-            if (text[cursor] is not ('\r' or '\n')) continue;
-            if (text[cursor] == '\r' && cursor + 1 < text.Length && text[cursor + 1] == '\n')
+            var next = text.AsSpan(cursor).IndexOfAny('\r', '\n');
+            if (next < 0) break;
+            cursor += next + 1;
+            if (text[cursor - 1] == '\r' && cursor < text.Length && text[cursor] == '\n')
                 cursor++;
-            result.Add(cursor + 1);
+            result.Add(cursor);
         }
         return [.. result];
     }

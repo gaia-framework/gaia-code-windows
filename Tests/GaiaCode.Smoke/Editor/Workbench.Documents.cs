@@ -6,6 +6,10 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private const string StatusPath = "docs/status.html";
+
+    private const string GuidePath = "docs/guide.md";
+
     private async Task VerifyCopyAsync(string expected, Microsoft.UI.Xaml.Controls.Button? button = null)
     {
         var prior = copyPage;
@@ -41,14 +45,14 @@ public sealed partial class Workbench
         await LoadFilesAsync();
         FilePanel.IsPaneOpen = false;
         SetBusy(false);
-        await SwitchDocumentAsync("docs/guide.md");
-        Ensure(opened?.Path == "docs/guide.md" && PreviewPage.Visibility == Visibility.Visible);
+        await SwitchDocumentAsync(GuidePath);
+        Ensure(opened?.Path == GuidePath && PreviewPage.Visibility == Visibility.Visible);
         await PreviewPage.CaptureAsync("preview-markdown");
         await VerifyCopyAsync(opened!.Content);
 
         ToggleDocument(this, new RoutedEventArgs());
         Ensure(SourcePanel.Visibility == Visibility.Visible && Source.Text.Contains("# Release readiness"));
-        var original = opened!.Content;
+        var original = opened.Content;
         Source.Text += "\rUnpublished edit";
         MeasureEdit();
         Ensure(dirty && CanSwitchFile);
@@ -59,9 +63,9 @@ public sealed partial class Workbench
         await SetDocumentModeAsync(true);
         await PreviewPage.CaptureAsync("preview-unsaved");
         await PreviewPage.ClickGuideLinkAsync();
-        for (int i = 0; i < 260 && (opened?.Path != "docs/status.html" || busy); i++) await Task.Delay(100);
-        Ensure(opened?.Path == "docs/status.html" && !dirty && FileTabs.TabItems.Count == 2);
-        Ensure(protectedTabs.Contains("docs/guide.md"));
+        for (int i = 0; i < 260 && (opened?.Path != StatusPath || busy); i++) await Task.Delay(100);
+        Ensure(opened?.Path == StatusPath && !dirty && FileTabs.TabItems.Count == 2);
+        Ensure(protectedTabs.Contains(GuidePath));
         await PreviewPage.CaptureAsync("preview-html");
         await VerifyCopyAsync(opened!.Content);
 
@@ -70,10 +74,10 @@ public sealed partial class Workbench
         await Task.Delay(450);
         await PreviewPage.CaptureAsync("preview-html-narrow");
         Ensure(CopyDocument.TransformToVisual(Editor).TransformPoint(default).X + CopyDocument.ActualWidth <= Editor.ActualWidth + 1);
-        FileTabs.SelectedItem = documents["docs/guide.md"];
+        FileTabs.SelectedItem = documents[GuidePath];
         for (int i = 0; i < 100 && busy; i++) await Task.Delay(100);
-        Ensure(opened?.Path == "docs/guide.md" && dirty && Source.Text.EndsWith("Unpublished edit"));
-        Ensure(SourcePanel.Visibility == Visibility.Visible && !protectedTabs.Contains("docs/guide.md"));
+        Ensure(opened?.Path == GuidePath && dirty && Source.Text.EndsWith("Unpublished edit"));
+        Ensure(SourcePanel.Visibility == Visibility.Visible && !protectedTabs.Contains(GuidePath));
         await CaptureAsync("preview-tabs", ElementTheme.Light);
         await SetDocumentModeAsync(true);
         await PreviewPage.CaptureAsync("preview-markdown-narrow");
@@ -90,26 +94,11 @@ public sealed partial class Workbench
             detail is { TargetId: "example", Repository: "Windows smoke fixtures" });
         string[] files =
         [
-            "docs/guide.md", "docs/style.css", "docs/status.html", "lib/Data.cs", "lib/Data.csproj",
+            GuidePath, "docs/style.css", StatusPath, "lib/Data.cs", "lib/Data.csproj",
             "project/Program.cs", "run/node/demo.js", "run/python/demo.py", "server/Program.cs",
             "server/Server.csproj", "src/checkout.js", "docs/testing.md"
         ];
-        var originals = new Dictionary<string, string>();
-        var edits = new Dictionary<string, string>();
-        foreach (var path in files)
-        {
-            await SwitchDocumentAsync(path);
-            Ensure(opened?.Path == path && !dirty);
-            if (PreviewPage.Visibility == Visibility.Visible) await ToggleDocumentAsync();
-            var original = opened!.Content;
-            var suffix = path == "docs/style.css" ? "h1 { color:#ac3275 }" : $"Unsaved in {path}";
-            originals.Add(path, original);
-            Source.Text = original + "\n" + suffix + "\n";
-            MeasureEdit();
-            edits.Add(path, EditedText());
-            Ensure(dirty && CanSwitchFile && !documents[path].IsClosable);
-            if (path == "docs/guide.md") await ToggleDocumentAsync();
-        }
+        var (originals, edits) = await EditDocumentsAsync(files);
         Ensure(FileTabs.TabItems.Count == files.Length && protectedTabs.Count == files.Length - 1);
         Ensure(AllDocuments.Visibility == Visibility.Visible && AllDocuments.IsEnabled);
         Ensure(await HasInactiveDraftsAsync());
@@ -152,23 +141,15 @@ public sealed partial class Workbench
         AppWindow.ResizeClient(new(1380, 840));
         Frame.RequestedTheme = ElementTheme.Dark;
         await Task.Delay(450);
-        await SwitchDocumentAsync("docs/guide.md");
+        await SwitchDocumentAsync(GuidePath);
         Ensure(PreviewPage.Visibility == Visibility.Visible && dirty);
         await PreviewPage.CaptureAsync("preview-recovered-markdown");
-        await SwitchDocumentAsync("docs/status.html");
+        await SwitchDocumentAsync(StatusPath);
         Ensure(SourcePanel.Visibility == Visibility.Visible && dirty);
         await ToggleDocumentAsync();
         await PreviewPage.CaptureAsync("preview-draft-styles");
 
-        foreach (var path in files.SkipLast(1).Reverse())
-        {
-            await SwitchDocumentAsync(path);
-            Ensure(dirty && opened?.Path == path && EditedText() == edits[path]);
-            if (PreviewPage.Visibility == Visibility.Visible) await ToggleDocumentAsync();
-            Source.Text = originals[path];
-            MeasureEdit();
-            Ensure(!dirty && documents[path].IsClosable);
-        }
+        await RestoreDocumentsAsync(files, edits, originals);
 
         Ensure(documents.Count == files.Length && protectedTabs.Count == 0);
         Ensure(!await HasInactiveDraftsAsync());
@@ -179,6 +160,40 @@ public sealed partial class Workbench
             await SwitchDocumentAsync("docs/setup.mdx");
             Ensure(PreviewPage.Visibility == Visibility.Visible && documents.Count == files.Length + 1);
             await PreviewPage.CaptureAsync("preview-static-mdx");
+        }
+    }
+
+    private async Task<(Dictionary<string, string> Originals, Dictionary<string, string> Edits)> EditDocumentsAsync(string[] files)
+    {
+        var originals = new Dictionary<string, string>();
+        var edits = new Dictionary<string, string>();
+        foreach (var path in files)
+        {
+            await SwitchDocumentAsync(path);
+            Ensure(opened?.Path == path && !dirty);
+            if (PreviewPage.Visibility == Visibility.Visible) await ToggleDocumentAsync();
+            var original = opened!.Content;
+            var suffix = path == "docs/style.css" ? "h1 { color:#ac3275 }" : $"Unsaved in {path}";
+            originals.Add(path, original);
+            Source.Text = original + "\n" + suffix + "\n";
+            MeasureEdit();
+            edits.Add(path, EditedText());
+            Ensure(dirty && CanSwitchFile && !documents[path].IsClosable);
+            if (path == GuidePath) await ToggleDocumentAsync();
+        }
+        return (originals, edits);
+    }
+
+    private async Task RestoreDocumentsAsync(string[] files, Dictionary<string, string> edits, Dictionary<string, string> originals)
+    {
+        foreach (var path in files.SkipLast(1).Reverse())
+        {
+            await SwitchDocumentAsync(path);
+            Ensure(dirty && opened?.Path == path && EditedText() == edits[path]);
+            if (PreviewPage.Visibility == Visibility.Visible) await ToggleDocumentAsync();
+            Source.Text = originals[path];
+            MeasureEdit();
+            Ensure(!dirty && documents[path].IsClosable);
         }
     }
 

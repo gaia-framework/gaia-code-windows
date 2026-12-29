@@ -9,6 +9,13 @@ using Microsoft.UI.Xaml.Input;
 
 namespace GaiaCode.Controls;
 
+internal sealed record VoicePanelServices(
+    ClipPlayback Player,
+    Func<IVoiceAudio> OpenAudio,
+    Action<string>? Draft,
+    Func<string, bool> Copy,
+    Func<string, string, CancellationToken, Task<CodeSpeechAudio>> ReadClip);
+
 public sealed partial class VoicePanel : UserControl, IDisposable
 {
     private readonly VoiceCallViewModel call;
@@ -43,9 +50,13 @@ public sealed partial class VoicePanel : UserControl, IDisposable
 
     internal bool CanType => call.CanType || call.Sending;
 
-    internal string Label => call.AudioPaused ? call.Status :
-        call.Retrying && call.Ready ? (call.Muted ? "Retrying · Muted" : "Retrying connection…") :
-        $"{call.Status} · {voice}";
+    internal string Label => call switch
+    {
+        { AudioPaused: true } => call.Status,
+        { Retrying: true, Ready: true, Muted: true } => "Retrying · Muted",
+        { Retrying: true, Ready: true } => "Retrying connection…",
+        _ => $"{call.Status} · {voice}"
+    };
 
     internal event Action? StateChanged;
 
@@ -55,16 +66,15 @@ public sealed partial class VoicePanel : UserControl, IDisposable
 
     internal event Action? Dismissed;
 
-    internal VoicePanel(CodeSpeechClient api, string? session, CodeVoiceTask? task, string description, SpeechPicker selected, ClipPlayback player,
-        Func<IVoiceAudio> openAudio, Action<string>? draft, Func<string, bool> copy,
-        Func<string, string, CancellationToken, Task<CodeSpeechAudio>> readClip)
+    internal VoicePanel(CodeSpeechClient api, string? session, CodeVoiceTask? task, string description,
+        SpeechPicker selected, VoicePanelServices services)
     {
-        this.readClip = readClip;
-        this.copy = copy;
+        readClip = services.ReadClip;
+        copy = services.Copy;
         voice = selected.Voice?.Label ?? "Voice call";
-        this.player = player;
-        this.draft = draft;
-        call = new(api, session, task, selected.Choice, openAudio, selected.Model?.TextInput == true);
+        player = services.Player;
+        draft = services.Draft;
+        call = new(api, session, task, selected.Choice, services.OpenAudio, selected.Model?.TextInput is true);
         InitializeComponent();
         TargetInfo.Text = description;
         Model.Text = selected.Choice == null ? "Saved calls" :
@@ -96,17 +106,19 @@ public sealed partial class VoicePanel : UserControl, IDisposable
             typing = !typing;
         Render();
         SetTranscriptOpen(!preview);
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (disposed)
-                return;
+        DispatcherQueue.TryEnqueue(() => RevealTranscript(type));
+    }
 
-            if (type && typing && call.CanType)
-                Message.Focus(FocusState.Programmatic);
-            if (transcriptOpen && Transcript.Items.Count > 0)
-                Transcript.ScrollIntoView(call.Active ? Transcript.Items[^1] : Transcript.Items[0]);
-            ScrollRequested?.Invoke();
-        });
+    private void RevealTranscript(bool type)
+    {
+        if (disposed)
+            return;
+
+        if (type && typing && call.CanType)
+            Message.Focus(FocusState.Programmatic);
+        if (transcriptOpen && Transcript.Items.Count > 0)
+            Transcript.ScrollIntoView(call.Active ? Transcript.Items[^1] : Transcript.Items[0]);
+        ScrollRequested?.Invoke();
     }
 
     internal void ToggleMute() => call.ToggleMute();
@@ -117,17 +129,17 @@ public sealed partial class VoicePanel : UserControl, IDisposable
     {
         // WinUI also uses the item template in the closed selector. Show the preview
         // in its drop-down only, since the transcript itself follows the selector.
-        var preview = (TextBlock)sender;
-        DependencyObject? parent = preview;
+        var sample = (TextBlock)sender;
+        DependencyObject? parent = sample;
         while (parent != null && parent is not (ComboBoxItem or ComboBox))
             parent = VisualTreeHelper.GetParent(parent);
 
         // WinUI measures the popup at its preferred width. Constrain the preview
         // to the field, allowing room for item padding and the vertical scrollbar.
         if (parent is ComboBoxItem)
-            preview.MaxWidth = Math.Max(1, CallPicker.ActualWidth - 48);
+            sample.MaxWidth = Math.Max(1, this.CallPicker.ActualWidth - 48);
 
-        preview.Visibility = Show(parent is ComboBoxItem);
+        sample.Visibility = Show(parent is ComboBoxItem);
     }
 
     private async void ReloadHistory(object sender, RoutedEventArgs args)
@@ -166,24 +178,25 @@ public sealed partial class VoicePanel : UserControl, IDisposable
         await call.LoadAsync(lifetime.Token, direction);
         loading = false;
         failedPage = call.RetryHistory ? direction : 0;
-        if (!disposed)
+        if (disposed) return;
+        if (!call.RetryHistory && !call.Active)
+            RestoreCallSelection(prior);
+        Render();
+        if (transcriptOpen && Transcript.Items.Count > 0)
         {
-            if (!call.RetryHistory && !call.Active)
-            {
-                // One long recording may span more than one page of messages.
-                // Follow the same call across that boundary without accumulating old pages.
-                var match = prior == null ? -1 : Array.FindIndex(call.History, item => item.CallId == prior);
-                CallPicker.ItemsSource = call.History;
-                CallPicker.SelectedIndex = call.History.Length == 0 ? -1 : Math.Max(0, match);
-                ShowSelectedCall();
-            }
-            Render();
-            if (transcriptOpen && Transcript.Items.Count > 0)
-            {
-                Transcript.ScrollIntoView(call.Active ? Transcript.Items[^1] : Transcript.Items[0]);
-                ScrollRequested?.Invoke();
-            }
+            Transcript.ScrollIntoView(call.Active ? Transcript.Items[^1] : Transcript.Items[0]);
+            ScrollRequested?.Invoke();
         }
+    }
+
+    private void RestoreCallSelection(string? prior)
+    {
+        // One long recording may span more than one page of messages.
+        // Follow the same call across that boundary without accumulating old pages.
+        var match = prior == null ? -1 : Array.FindIndex(call.History, item => item.CallId == prior);
+        CallPicker.ItemsSource = call.History;
+        CallPicker.SelectedIndex = call.History.Length == 0 ? -1 : Math.Max(0, match);
+        ShowSelectedCall();
     }
 
     private void SelectCall(object sender, SelectionChangedEventArgs args)
@@ -250,7 +263,7 @@ public sealed partial class VoicePanel : UserControl, IDisposable
     {
         // A wrapped receipt may be taller than the virtualized row estimate.
         // Align this list only so someone reading older task messages stays put.
-        for (DependencyObject? parent = Transcript.ItemsPanelRoot; parent != null && parent != Transcript;
+        for (DependencyObject? parent = this.Transcript.ItemsPanelRoot; parent != null && parent != this.Transcript;
             parent = VisualTreeHelper.GetParent(parent))
         {
             if (parent is not ScrollViewer scroller) continue;
@@ -272,6 +285,14 @@ public sealed partial class VoicePanel : UserControl, IDisposable
         Notice.Visibility = Show(!string.IsNullOrEmpty(Notice.Text));
         RetryHistory.Visibility = Show(call.RetryHistory && !loading);
         StartCall.IsEnabled = !loading && running == null;
+        RenderHistoryControls();
+        RenderMessageControls();
+        UpdateRows();
+        StateChanged?.Invoke();
+    }
+
+    private void RenderHistoryControls()
+    {
         Details.Visibility = Show(call.Active || call.Messages.Count > 0 || opened && !preview);
         CallPicker.Visibility = Show(!call.Active && call.History.Length > 1);
         TranscriptNavigation.Visibility = Show(!call.Active && (call.CanLoadEarlier || call.CanLoadLater));
@@ -282,14 +303,21 @@ public sealed partial class VoicePanel : UserControl, IDisposable
         SingleCallDate.Text = !call.Active && call.History is [var saved] ? saved.Label : "";
         SingleCallDate.Visibility = Show(SingleCallDate.Text.Length > 0);
         UpdateDisclosure();
+    }
+
+    private void RenderMessageControls()
+    {
         TextInput.Visibility = Show(typing && CanType);
         Message.IsEnabled = call.CanType;
         Send.IsEnabled = call.CanType && !string.IsNullOrWhiteSpace(Message.Text);
         Empty.Visibility = Show(call.Messages.Count == 0 && !call.RetryHistory);
-        Empty.Text = loading ? "Loading saved calls…" : call.Active ? "Your conversation will appear here." :
-            call.SessionId == null ? "No task was started." : "No saved calls for this task.";
-        UpdateRows();
-        StateChanged?.Invoke();
+        Empty.Text = call switch
+        {
+            _ when loading => "Loading saved calls…",
+            { Active: true } => "Your conversation will appear here.",
+            { SessionId: null } => "No task was started.",
+            _ => "No saved calls for this task."
+        };
     }
 
     private async void Start(object sender, RoutedEventArgs args)

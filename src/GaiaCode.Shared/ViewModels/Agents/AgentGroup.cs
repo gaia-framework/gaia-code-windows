@@ -34,17 +34,31 @@ public sealed record Specialist(CodeRunAgent Agent)
 
     public string FileCount => Files.Length == 1 ? "1 changed file" : $"{Files.Length:N0} changed files";
 
-    public string AgentMetadata => Files.Length == 0 ? Model :
-        $"{Model} · {Files.Length:N0} {(Files.Length == 1 ? "file" : "files")} " +
-        $"+{Files.Sum(file => (long)file.Change.Additions):N0} −{Files.Sum(file => (long)file.Change.Deletions):N0}";
-
-    public string Workspace => Agent.Workspace == "shared" ? "Shared workspace" : Agent.Integration switch
+    public string AgentMetadata
     {
+        get
+        {
+            if (Files.Length == 0) return Model;
+            var count = Files.Length == 1 ? "1 file" : $"{Files.Length:N0} files";
+            long added = 0, removed = 0;
+            foreach (var change in Files.Select(file => file.Change))
+            {
+                added += change.Additions;
+                removed += change.Deletions;
+            }
+            return $"{Model} · {count} +{added:N0} −{removed:N0}";
+        }
+    }
+
+    public string Workspace => Agent.Integration switch
+    {
+        _ when Agent.Workspace == "shared" => "Shared workspace",
         "applied" => "Imported by the lead",
         "conflict" => "Import conflict",
         "discarded" => "Changes discarded",
         "pending" => "Awaiting import",
-        _ => Isolated ? "Isolated workspace" : ""
+        _ when Isolated => "Isolated workspace",
+        _ => ""
     };
 
     public string WorkspaceDescription => Agent.Workspace == "shared"
@@ -95,7 +109,12 @@ public sealed class AgentGroup
         var active = members.Count(agent => agent.Active);
         var failed = members.Count(agent => agent.Agent.Status == "failed");
         var stopped = members.Count(agent => agent.Agent.Status == "stopped");
-        var state = active > 0 ? $"{active} active" : failed == 0 && stopped == 0 ? "Completed" : "Finished";
+        var state = active switch
+        {
+            > 0 => $"{active} active",
+            _ when failed == 0 && stopped == 0 => "Completed",
+            _ => "Finished"
+        };
         Heading = $"{count} · {state}";
         if (failed > 0) Heading += $" · {failed} failed";
         if (stopped > 0) Heading += $" · {stopped} stopped";

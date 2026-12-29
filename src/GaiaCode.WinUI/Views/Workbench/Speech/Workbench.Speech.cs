@@ -20,7 +20,7 @@ public sealed partial class Workbench
     private CodeSpeechCatalog catalog = new([], []);
     private SpeechSettings speech = new(new([], []), new());
     private string? speechScope;
-    private CancellationTokenSource? discovery;
+    private readonly WorkbenchOperation discovery = new();
     private Task? catalogLoad;
     private bool hasCatalog;
     private bool applyNewTaskDefault = true;
@@ -33,8 +33,7 @@ public sealed partial class Workbench
 
     private async Task DiscoverSpeechAsync(CodeConnection peer)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-        discovery = timeout;
+        using var timeout = discovery.Start(TimeSpan.FromSeconds(8));
         CodeSpeechCatalog next = new([], []);
         bool available = false;
         try
@@ -47,13 +46,8 @@ public sealed partial class Workbench
         {
             // Speech is optional on older servers. Its availability must not block access to a task.
         }
-        finally
-        {
-            if (discovery == timeout)
-                discovery = null;
-        }
 
-        if (closed || peer != connection)
+        if (closed || peer != connection || !timeout.IsCurrent)
             return;
 
         hasCatalog = available;
@@ -62,14 +56,14 @@ public sealed partial class Workbench
         speech = new(catalog, preferences.Load(pairedEndpoint, speechScope));
         Frame.RequestedTheme = (ElementTheme)speech.Theme;
         if (detail == null && ActiveModel == access?.Model && string.IsNullOrWhiteSpace(Prompt.Text) &&
-            speech.CodingModel is { } model && access?.CanChooseModel(null) == true && access.ModelChoices.Contains(model))
+            speech.CodingModel is { } model && access?.CanChooseModel(null) is true && access.ModelChoices.Contains(model))
             Generation.ModelList.SelectedItem = model;
         SyncSpeech();
     }
 
     private async void ShowSettings(object sender, RoutedEventArgs args)
     {
-        if (busy || connection is not { } peer || settingsDialog != null || callPanel?.Active == true)
+        if (busy || connection is not { } peer || settingsDialog != null || callPanel?.Active is true)
             return;
 
         SettingsButton.IsEnabled = false;
@@ -85,7 +79,7 @@ public sealed partial class Workbench
             var edit = new SpeechSettings(catalog, speech.Selected);
             var panel = new SpeechSettingsPanel(pairedEndpoint, catalog, edit, string.IsNullOrEmpty(speechScope)
                 ? "The tray choice stays on this PC. Other settings last until you disconnect."
-                : "The tray choice applies across GAIA accounts on this PC. Other settings are specific to this account.", access?.CanChooseModel(null) == true ? access.ModelChoices : []);
+                : "The tray choice applies across GAIA accounts on this PC. Other settings are specific to this account.", access?.CanChooseModel(null) is true ? access.ModelChoices : []);
             panel.TrayBehavior = trayBehavior;
             settingsDialog = new ContentDialog
             {
@@ -99,23 +93,7 @@ public sealed partial class Workbench
             if (await settingsDialog.ShowAsync() != ContentDialogResult.Primary || peer != connection || closed)
                 return;
 
-            playback.Stop();
-            StopSpeech();
-            if (detail == null && speech.CodingModel != edit.CodingModel)
-                applyNewTaskDefault = true;
-            var behavior = panel.TrayBehavior;
-            if (trayBehavior != behavior)
-            {
-                ConfigureTray(behavior);
-                if (!trayStore.Save(behavior))
-                    Warn("The system tray preference applies until you restart GAIA Code.");
-            }
-
-            speech = edit;
-            Frame.RequestedTheme = (ElementTheme)speech.Theme;
-            if (!string.IsNullOrWhiteSpace(speechScope) && !preferences.Save(pairedEndpoint, speechScope, speech.Selected))
-                Warn("Settings applied for this connection. Windows could not save them on this device.");
-            Render();
+            SaveSettings(edit, panel);
         }
         finally
         {
@@ -154,7 +132,7 @@ public sealed partial class Workbench
             string? answer = detail?.History?.LastOrDefault()?.Summary;
             var active = current.TurnSummary.Length > 0 ? TurnActions : SummaryActions;
             if (bar == active)
-                bar.Attach(CurrentRun, turns.LatestIndex, answer ?? "", playback, speech.Read.Available && callPanel?.Active != true, SpeakAsync, CopyAnswer);
+                bar.Attach(CurrentRun, turns.LatestIndex, answer ?? "", playback, speech.Read.Available && callPanel?.Active is not true, SpeakAsync, CopyAnswer);
             else
             {
                 if (ReferenceEquals(playback.Owner, bar))
@@ -164,7 +142,7 @@ public sealed partial class Workbench
         }
         else if (bar.DataContext is ConversationTurn turn && bar.Parent is FrameworkElement { Parent: StackPanel row } &&
             row.Children.OfType<RunActivityView>().FirstOrDefault() is { } activity)
-            bar.Attach(activity, turn.Index, turn.Summary, playback, speech.Read.Available && callPanel?.Active != true, SpeakAsync, CopyAnswer);
+            bar.Attach(activity, turn.Index, turn.Summary, playback, speech.Read.Available && callPanel?.Active is not true, SpeakAsync, CopyAnswer);
 
         UpdateQuoteAction(bar);
     }
@@ -202,7 +180,7 @@ public sealed partial class Workbench
             return;
         }
 
-        if (callPanel?.Active == true || connection is not { } peer || detail is not { } session ||
+        if (callPanel?.Active is true || connection is not { } peer || detail is not { } session ||
             speech.Read.Choice is not { } choice || bar.Index < 0 ||
             !(bar.Index == turns.LatestIndex && session.History?.LastOrDefault()?.Summary == bar.Answer ||
               turns.HasAnswer(bar.Index, bar.Answer)))
@@ -230,13 +208,34 @@ public sealed partial class Workbench
         }
     }
 
+    private void SaveSettings(SpeechSettings edit, SpeechSettingsPanel panel)
+    {
+        playback.Stop();
+        StopSpeech();
+        if (detail == null && speech.CodingModel != edit.CodingModel)
+            applyNewTaskDefault = true;
+        var behavior = panel.TrayBehavior;
+        if (trayBehavior != behavior)
+        {
+            ConfigureTray(behavior);
+            if (!trayStore.Save(behavior))
+                Warn("The system tray preference applies until you restart GAIA Code.");
+        }
+
+        speech = edit;
+        Frame.RequestedTheme = (ElementTheme)speech.Theme;
+        if (!string.IsNullOrWhiteSpace(speechScope) && !preferences.Save(pairedEndpoint, speechScope, speech.Selected))
+            Warn("Settings applied for this connection. Windows could not save them on this device.");
+        Render();
+    }
+
     private async void OpenCall(object sender, RoutedEventArgs args)
     {
         if (settingsDialog != null || !hasCatalog || busy ||
             connection is not { } peer || access == null)
             return;
 
-        if (callPanel?.Active == true || ReferenceEquals(sender, VoiceHistory) && callPanel != null)
+        if (callPanel?.Active is true || ReferenceEquals(sender, VoiceHistory) && callPanel != null)
         {
             ShowInlineVoice(sender, args);
             return;
@@ -255,30 +254,8 @@ public sealed partial class Workbench
         CodeVoiceTask? task = null;
         if (detail == null)
         {
-            if (!access.CanCreate || Target.SelectedItem is not CodeTarget target ||
-                (ActiveModel ?? access.Model) is not { Length: > 0 } model)
-            {
-                Warn("Select a repository and coding model before starting a voice task.");
-                return;
-            }
-
-            string? expected = null;
-            var workspace = RequestedAgentWorkspace;
-            if (target.Local)
-            {
-                await GuardedAsync(async () =>
-                {
-                    var snapshot = await peer.RepositoryStatusAsync(target.Id);
-                    var description = DescribeBranch(target, snapshot, model, workspace);
-                    if (await ConfirmAsync("Use a new worktree for voice tasks?", description, "Continue"))
-                        expected = snapshot.Base;
-                }, submitting: true);
-                if (expected == null || connection != peer || closed || detail != null || !ReferenceEquals(Target.SelectedItem, target))
-                    return;
-            }
-
-            task = new(target.Id, model, ViewModel.Reasoning.ForRequest(access, model), RequestedPermissions(),
-                CurrentProject?.Id, expected) { Delegation = RequestedDelegation, AgentWorkspace = workspace };
+            task = await PrepareVoiceTaskAsync(peer, access);
+            if (task == null) return;
         }
 
         StopSpeech();
@@ -291,12 +268,43 @@ public sealed partial class Workbench
         FocusVoice();
     }
 
-    private void MountVoice(CodeConnection peer, CodeVoiceTask? task, bool setup)
+    private async Task<CodeVoiceTask?> PrepareVoiceTaskAsync(CodeConnection peer, CodeCapabilities capabilities)
+    {
+        if (!capabilities.CanCreate || Target.SelectedItem is not CodeTarget target ||
+            (ActiveModel ?? capabilities.Model) is not { Length: > 0 } model)
+        {
+            Warn("Select a repository and coding model before starting a voice task.");
+            return null;
+        }
+
+        string? expected = null;
+        var workspace = RequestedAgentWorkspace;
+        if (target.Local)
+        {
+            await GuardedAsync(async () =>
+            {
+                var snapshot = await peer.RepositoryStatusAsync(target.Id);
+                var description = DescribeBranch(target, snapshot, model, workspace);
+                if (await ConfirmAsync("Use a new worktree for voice tasks?", description, "Continue"))
+                    expected = snapshot.Base;
+            }, submitting: true);
+            if (expected == null || !ReferenceEquals(Target.SelectedItem, target))
+                return null;
+        }
+
+        if (access == null || peer != connection || closed || detail != null) return null;
+
+        return new(target.Id, model, ViewModel.Reasoning.ForRequest(access, model), RequestedPermissions(),
+            CurrentProject?.Id, expected)
+        { Delegation = RequestedDelegation, AgentWorkspace = workspace };
+    }
+
+    private string VoiceTaskDescription(CodeVoiceTask? task)
     {
         var session = detail;
         var grants = session?.Permissions ?? task?.Permissions;
-        string policy = grants?.AutoApprove == true ? "Auto for eligible tools" : "Ask when required";
-        string debugging = grants?.Debug == true ? "Debugging on" : "Debugging off";
+        string policy = grants?.AutoApprove is true ? "Auto for eligible tools" : "Ask when required";
+        string debugging = grants?.Debug is true ? "Debugging on" : "Debugging off";
         string repository = session?.Repository ?? (Target.SelectedItem as CodeTarget)?.Name ?? "New session";
         string description = $"{repository} · {task?.Model ?? session?.Model}\n{policy} · {debugging}";
         if (DelegationMode.For(task?.Delegation ?? session?.Delegation) is { } delegation)
@@ -308,6 +316,13 @@ public sealed partial class Workbench
         if (session != null)
             description += " · Saved session permissions";
 
+        return description;
+    }
+
+    private void MountVoice(CodeConnection peer, CodeVoiceTask? task, bool setup)
+    {
+        var session = detail;
+        var description = VoiceTaskDescription(task);
         void AddTranscript(string text)
         {
             if (closed || peer != connection || callPanel?.SessionId != detail?.Id || Prompt.Visibility != Visibility.Visible)
@@ -328,8 +343,8 @@ public sealed partial class Workbench
             return await peer.Speech.ReplayAsync(sessionId, clipId, token);
         }
 
-        var panel = new VoicePanel(peer.Speech, session?.Id, task, description, speech.Call, playback, voiceDevice,
-            AddTranscript, CopyAnswer, ReadClipAsync);
+        var panel = new VoicePanel(peer.Speech, session?.Id, task, description, speech.Call,
+            new(playback, voiceDevice, AddTranscript, CopyAnswer, ReadClipAsync));
         callPanel = panel;
         VoiceHost.Content = panel;
         panel.StateChanged += UpdateCallStrip;
@@ -352,12 +367,12 @@ public sealed partial class Workbench
 
     private void UpdateCallStrip()
     {
-        bool active = callPanel?.Active == true;
+        bool active = callPanel?.Active is true;
         bool changed = active != (CallStrip.Visibility == Visibility.Visible);
         CallStrip.Visibility = Show(active);
-        VoiceHistory.Visibility = Show(!active && hasCatalog && detail != null && callPanel?.HistoryUnavailable != true);
+        VoiceHistory.Visibility = Show(!active && hasCatalog && detail != null && callPanel?.HistoryUnavailable is not true);
         VoiceButton.Visibility = Show(!active && hasCatalog && speech.Call.Available &&
-            (detail != null || access?.CanCreate == true));
+            (detail != null || access?.CanCreate is true));
         SettingsButton.IsEnabled = !active;
         if (changed)
             foreach (var bar in actionBars)
@@ -376,14 +391,19 @@ public sealed partial class Workbench
             return;
         }
 
-        VoiceGroupHelp.Visibility = Show(access?.GroupedQuestions == true);
+        VoiceGroupHelp.Visibility = Show(access?.GroupedQuestions is true);
         if (CallLabel.Text != panel.Label)
             CallLabel.Text = panel.Label;
         TypeInCall.Visibility = Show(panel.CanType);
         MuteCall.IsEnabled = panel.Ready;
         ResumeAudioLabel.Visibility = Show(panel.AudioPaused);
-        MuteGlyph.Glyph = panel.AudioPaused ? "\uE768" : panel.Muted ? "\uE74F" : "\uE720";
-        string action = panel.AudioPaused ? "Resume audio with microphone off" : panel.Muted ? "Unmute" : "Mute";
+        var (glyph, action) = panel switch
+        {
+            { AudioPaused: true } => ("\uE768", "Resume audio with microphone off"),
+            { Muted: true } => ("\uE74F", "Unmute"),
+            _ => ("\uE720", "Mute")
+        };
+        MuteGlyph.Glyph = glyph;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(MuteCall, action);
         ToolTipService.SetToolTip(MuteCall, action);
     }
@@ -401,7 +421,7 @@ public sealed partial class Workbench
         LayoutPanes();
         // On short windows the review can fill the thread. Give the transcript
         // room only when requested. The question and tool decision stay reachable.
-        if (callPanel?.Active == true && QuestionCard.Visibility == Visibility.Visible &&
+        if (callPanel?.Active is true && QuestionCard.Visibility == Visibility.Visible &&
             Conversation.ViewportHeight < (type ? 260 : 180))
         {
             SetQuestionFolded(true);
@@ -429,7 +449,7 @@ public sealed partial class Workbench
     {
         // The code task can add messages above a full transcript. Its own size
         // does not change, but the last spoken reply moves below the viewport.
-        if (args.NewSize.Height != args.PreviousSize.Height && args.NewSize.Height > 0)
+        if (args.NewSize.Height > 0 && Math.Abs(args.NewSize.Height - args.PreviousSize.Height) > 0.01)
             QueueVoiceAnchor();
     }
 
@@ -451,7 +471,7 @@ public sealed partial class Workbench
         if (args.NewSize.Height <= args.PreviousSize.Height)
             return;
 
-        if (callPanel?.Active != true)
+        if (callPanel?.Active is not true)
         {
             // A saved transcript can arrive just after the first scroll to the latest turn.
             // Only follow the new disclosure if the reader was already at the end.
@@ -491,63 +511,72 @@ public sealed partial class Workbench
         if (peer != connection || panel != callPanel || panel.SessionId is not { } id)
             return;
 
+        await GuardedAsync(() => LoadVoiceSessionAsync(peer, panel, task, id));
+    }
+
+    private async Task LoadVoiceSessionAsync(CodeConnection peer, VoicePanel panel, CodeVoiceTask? task, string id)
+    {
         bool created = task != null && detail == null;
-        await GuardedAsync(async () =>
+        CodeSession next;
+        try
         {
-            CodeSession next;
-            try
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            next = await peer.Sessions.GetAsync(id, limit.Token);
+        }
+        catch (Exception error) when (ReadRetry.TemporaryFailure(error))
+        {
+            // The command already has a task ID. Retry only its read on the
+            // regular poll, including when there is no selected task yet.
+            if (!closed && peer == connection && panel == callPanel)
             {
-                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                next = await peer.Sessions.GetAsync(id, limit.Token);
-            }
-            catch (Exception error) when (ReadRetry.TemporaryFailure(error))
-            {
-                // The command already has a task ID. Retry only its read on the
-                // regular poll, including when there is no selected task yet.
-                if (!closed && peer == connection && panel == callPanel)
-                {
-                    pendingVoiceRead ??= pending;
-                    retryRead.Fail(Environment.TickCount64);
-                    Warn(Offline);
-                }
-
-                return;
+                pendingVoiceRead ??= (peer, panel, task);
+                retryRead.Fail(Environment.TickCount64);
+                Warn(Offline);
             }
 
-            if (closed || peer != connection || callPanel != panel || dirty)
-                return;
+            return;
+        }
 
-            Recovered();
+        if (closed || peer != connection || callPanel != panel || dirty)
+            return;
+
+        Recovered();
+        if (created) ShowNewVoiceSession();
+
+        await ApplyVoiceSnapshotAsync(next, created);
+        if (created && access?.Projects is true && task is { ProjectId.Length: > 0 })
+        {
+            navigator.Load(await peer.ProjectsAsync());
+            RefreshProjects();
+        }
+    }
+
+    private async Task ApplyVoiceSnapshotAsync(CodeSession next, bool created)
+    {
+        if (next.Version >= (detail?.Version ?? 0))
+        {
+            if (next.Version != detail?.Version)
+                ResetFiles();
+            Accept(next);
             if (created)
-            {
-                Search.Text = "";
-                SelectAllSessions();
-                if (CanvasGrid.ActualWidth < 950)
-                {
-                    Workspace.IsPaneOpen = false;
-                    paneOpen = false;
-                }
-                // Keep typed work as a follow-up draft. It was never part of the spoken request.
-                lastTurn = null;
-                permissionOwner = null;
-            }
+                DispatcherQueue.TryEnqueue(ScrollToVoice);
+            if (HasLocalWorktree && access?.WorktreeStatus is true)
+                await VerifyLocalAsync();
+        }
+    }
 
-            if (next.Version >= (detail?.Version ?? 0))
-            {
-                if (next.Version != detail?.Version)
-                    ResetFiles();
-                Accept(next);
-                if (created)
-                    DispatcherQueue.TryEnqueue(ScrollToVoice);
-                if (HasLocalWorktree && access?.WorktreeStatus == true)
-                    await VerifyLocalAsync();
-            }
-            if (created && access?.Projects == true && !string.IsNullOrEmpty(task?.ProjectId))
-            {
-                navigator.Load(await peer.ProjectsAsync());
-                RefreshProjects();
-            }
-        });
+    private void ShowNewVoiceSession()
+    {
+        Search.Text = "";
+        SelectAllSessions();
+        if (CanvasGrid.ActualWidth < 950)
+        {
+            Workspace.IsPaneOpen = false;
+            paneOpen = false;
+        }
+        // Keep typed work as a follow-up draft. It was never part of the spoken request.
+        lastTurn = null;
+        permissionOwner = null;
     }
 
     private void PauseSpeech()
@@ -578,7 +607,7 @@ public sealed partial class Workbench
         StopSpeech();
         settingsDialog?.Hide();
         catalogLoad = null;
-        await Task.WhenAll(discovery?.CancelAsync() ?? Task.CompletedTask, panel?.StopAsync() ?? Task.CompletedTask);
+        await Task.WhenAll(discovery.CancelAsync(), panel?.StopAsync() ?? Task.CompletedTask);
         catalog = new([], []);
         hasCatalog = false;
         speech = new(catalog, new());

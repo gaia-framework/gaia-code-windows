@@ -11,14 +11,15 @@ public sealed class Navigator
 
     public IReadOnlyList<ProjectChoice> Filters { get; } = [new(null, "All sessions"), new("", "Pinned")];
 
-    public ProjectChoice[] Choices => [.. (Projects?.Projects ?? [])
-        .OrderByDescending(item => item.Pinned)
-        .ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
-        .Select(item => new ProjectChoice(item.Id, item.Name, item.Pinned))];
+    public ProjectChoice[] Choices { get; private set; } = [];
 
     public void Load(CodeProjects? value)
     {
         Projects = value;
+        Choices = [.. (value?.Projects ?? [])
+            .OrderByDescending(item => item.Pinned)
+            .ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(item => new ProjectChoice(item.Id, item.Name, item.Pinned))];
         assignments.Clear();
         projects.Clear();
         if (value == null) return;
@@ -63,7 +64,7 @@ public sealed class Navigator
         {
             var relation = Find(item.Id);
             if (archived.HasValue && (relation?.ArchivedVersion == item.Version) != archived.Value) continue;
-            var pinned = relation?.Pinned == true;
+            var pinned = relation?.Pinned is true;
             if (projectId == "" && !pinned || !string.IsNullOrEmpty(projectId) && relation?.ProjectId != projectId) continue;
 
             var project = relation?.ProjectId is { } id ? projects.GetValueOrDefault(id) : null;

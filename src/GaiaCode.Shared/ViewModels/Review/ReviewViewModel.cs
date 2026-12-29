@@ -36,8 +36,8 @@ public sealed class ReviewViewModel
         if (!ReferenceEquals(current, indexed))
         {
             paths.Clear();
-            foreach (var item in current.Files ?? [])
-                if (!string.IsNullOrWhiteSpace(item?.Path)) paths.Add(item.Path);
+            paths.UnionWith((current.Files ?? []).OfType<CodeChange>()
+                .Select(item => item.Path).Where(path => !string.IsNullOrWhiteSpace(path)));
             indexed = current;
         }
         return paths.Contains(file.Path);
@@ -53,7 +53,7 @@ public sealed class ReviewViewModel
         displayed.Clear();
         displayed.UnionWith(Files);
         var count = Files.Length;
-        Totals = (review?.Truncated == true ? "Partial · " : "") +
+        Totals = (review?.Truncated is true ? "Partial · " : "") +
             $"{count} {(count == 1 ? "file" : "files")}   +{Files.Sum(file => file.Additions)}  −{Files.Sum(file => file.Deletions)}";
     }
 }

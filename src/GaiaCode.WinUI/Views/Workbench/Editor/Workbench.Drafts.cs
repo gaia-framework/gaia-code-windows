@@ -33,7 +33,7 @@ public sealed partial class Workbench
     private readonly EditorDraftStore drafts = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GAIA Code", "Drafts"),
         new UserProtection());
-    private CancellationTokenSource? savingDraft;
+    private readonly WorkbenchOperation savingDraft = new();
     private EditorFile? editedDraft;
 
     private EditorScope? AccountScope => EditorScope.Create(pairedEndpoint, access?.DraftScope);
@@ -64,13 +64,10 @@ public sealed partial class Workbench
 
     private async Task<bool> PersistDraftAsync(EditorFile file, bool debounce)
     {
-        // Publish the replacement before yielding so another edit can cancel it.
-        var previous = savingDraft;
-        using var pending = new CancellationTokenSource();
-        savingDraft = pending;
+        using var pending = savingDraft.Replace(out var cancellation);
         try
         {
-            if (previous != null) await previous.CancelAsync();
+            await cancellation;
             pending.Token.ThrowIfCancellationRequested();
             if (debounce)
                 await Task.Delay(300, pending.Token);
@@ -80,24 +77,19 @@ public sealed partial class Workbench
 
             var record = file.Capture(opened, EditedText(), mergeDraft?.MergeRevision, DateTimeOffset.UtcNow);
             await drafts.StoreAsync(file, record, pending.Token);
-            if (!closed && !pending.IsCancellationRequested && CurrentDraft == file && mergeDraft == null &&
+            if (!closed && !pending.Token.IsCancellationRequested && CurrentDraft == file && mergeDraft == null &&
                 PreviewPage.Visibility != Visibility.Visible)
                 FileStatus.Text = "Unsaved changes · Encrypted draft on this PC";
 
-            return !pending.IsCancellationRequested;
+            return !pending.Token.IsCancellationRequested;
         }
-        catch (OperationCanceledException) when (pending.IsCancellationRequested) { return false; }
+        catch (OperationCanceledException) when (pending.Token.IsCancellationRequested) { return false; }
         catch (Exception error) when (StorageFailure(error))
         {
             if (!closed && file == CurrentDraft)
                 Warn("The draft could not be protected on this PC. Keep the editor open or copy your changes.");
 
             return false;
-        }
-        finally
-        {
-            if (savingDraft == pending)
-                savingDraft = null;
         }
     }
 
@@ -108,7 +100,7 @@ public sealed partial class Workbench
         try
         {
             // Queue deletion on the store gate before a new edit can start saving.
-            await Task.WhenAll(savingDraft?.CancelAsync() ?? Task.CompletedTask,
+            await Task.WhenAll(savingDraft.CancelAsync(),
                 file == null ? Task.CompletedTask : drafts.RemoveAsync(file));
             return true;
         }
@@ -131,8 +123,7 @@ public sealed partial class Workbench
         var scope = AccountScope ?? resume?.Scope;
         try
         {
-            await Task.WhenAll(writingGroup?.CancelAsync() ?? Task.CompletedTask,
-                savingDraft?.CancelAsync() ?? Task.CompletedTask,
+            await Task.WhenAll(writingGroup.CancelAsync(), savingDraft.CancelAsync(),
                 preserve || scope == null ? Task.CompletedTask : drafts.ForgetAsync(scope));
         }
         catch (Exception error) when (StorageFailure(error))
@@ -155,25 +146,24 @@ public sealed partial class Workbench
 
     private async Task<bool> MayCloseWithDraftAsync()
     {
-        if ((group?.HasLocalChanges == true && !await StoreGroupAsync(debounce: false)) || windowGroups.Count > 0)
-        {
-            if (!await ConfirmAsync("Close without saving replies?", "Some question drafts are only available in this window.", "Close"))
-                return false;
-        }
+        var unsavedReplies = group?.HasLocalChanges is true && !await StoreGroupAsync(debounce: false);
+        if ((unsavedReplies || windowGroups.Count > 0) &&
+            !await ConfirmAsync("Close without saving replies?", "Some question drafts are only available in this window.", "Close"))
+            return false;
 
         if (resume != null)
             return await ConfirmAsync("Close the workspace?", resume.Fallback == null
                 ? "Unsent messages will be lost. Encrypted file drafts stay on this PC."
                 : "Windows could not protect the pending file edits. Closing will lose them. Pair again to recover them.", "Close");
 
-        if (!dirty || CurrentDraft is not { } file)
+        if (!dirty || opened == null || CurrentDraft is not { } file)
             return await MayLeaveAsync();
 
         var decision = await new ContentDialog
         {
             XamlRoot = Frame.XamlRoot,
             Title = "Keep your file changes?",
-            Content = $"Keep an encrypted draft of {opened!.Path} on this PC for up to seven days. " +
+            Content = $"Keep an encrypted draft of {opened.Path} on this PC for up to seven days. " +
                 "Reopen this file after pairing to recover it. Other unsent messages will be discarded.",
             PrimaryButtonText = "Keep draft",
             SecondaryButtonText = "Discard",
@@ -226,6 +216,12 @@ public sealed partial class Workbench
             return;
         }
 
+        await ReviewDraftAsync(current, file, draft, peer, task, Authorized);
+    }
+
+    private async Task ReviewDraftAsync(CodeFile current, EditorFile file, EditorDraft draft, CodeConnection peer,
+        CodeSession task, Func<bool> authorized)
+    {
         bool matches = draft.Matches(current);
         if (protectedTabs.Remove(current.Path) && matches && draft.MergeRevision == null)
         {
@@ -246,9 +242,7 @@ public sealed partial class Workbench
             DefaultButton = ContentDialogButton.Close
         }.ShowAsync();
 
-        if (!Authorized())
-            return;
-
+        if (!authorized()) return;
         if (decision == ContentDialogResult.Secondary)
         {
             editedDraft = file;
@@ -258,49 +252,55 @@ public sealed partial class Workbench
 
         if (decision == ContentDialogResult.Primary)
         {
-            // Revalidate after the prompt. A grant or file can change while the dialog is open.
-            CodeFile fresh;
-            try { fresh = await peer.ReadAsync(task.Id, current.Path); }
-            catch
-            {
-                DeferDraft();
-                throw;
-            }
-            if (!Authorized())
-                return;
-
-            CodeMergePreview? merge = null;
-            if (matches && fresh == current && draft.MergeRevision != null &&
-                CanUseTerminal && access?.MergePreview == true)
-            {
-                merge = await peer.Sessions.PreviewMergeAsync(access, task, fresh);
-                if (!Authorized())
-                    return;
-            }
-
-            if (matches && fresh == current && draft.MergeRevision == merge?.MergeRevision)
-            {
-                mergeDraft = merge;
-                Source.Text = draft.Text;
-                MeasureEdit();
-                return;
-            }
-
-            await new ContentDialog
-            {
-                XamlRoot = Frame.XamlRoot,
-                Title = "Draft for a different version",
-                Content = new TextBox
-                {
-                    Header = "Copy any changes you need. The original file is unchanged.",
-                    Text = draft.Text,
-                    IsReadOnly = true,
-                    AcceptsReturn = true,
-                    MaxHeight = 320
-                },
-                CloseButtonText = "Keep draft"
-            }.ShowAsync();
+            await RecoverDraftAsync(current, draft, peer, task, matches, authorized);
+            return;
         }
+        DeferDraft();
+    }
+
+    private async Task RecoverDraftAsync(CodeFile current, EditorDraft draft, CodeConnection peer, CodeSession task,
+        bool matches, Func<bool> authorized)
+    {
+        // Revalidate after the prompt. A grant or file can change while the dialog is open.
+        CodeFile fresh;
+        try { fresh = await peer.ReadAsync(task.Id, current.Path); }
+        catch
+        {
+            DeferDraft();
+            throw;
+        }
+        if (!authorized()) return;
+
+        CodeMergePreview? merge = null;
+        if (matches && fresh == current && draft.MergeRevision != null &&
+            CanUseTerminal && access?.MergePreview is true)
+        {
+            merge = await peer.Sessions.PreviewMergeAsync(access, task, fresh);
+            if (!authorized()) return;
+        }
+
+        if (matches && fresh == current && draft.MergeRevision == merge?.MergeRevision)
+        {
+            mergeDraft = merge;
+            Source.Text = draft.Text;
+            MeasureEdit();
+            return;
+        }
+
+        await new ContentDialog
+        {
+            XamlRoot = Frame.XamlRoot,
+            Title = "Draft for a different version",
+            Content = new TextBox
+            {
+                Header = "Copy any changes you need. The original file is unchanged.",
+                Text = draft.Text,
+                IsReadOnly = true,
+                AcceptsReturn = true,
+                MaxHeight = 320
+            },
+            CloseButtonText = "Keep draft"
+        }.ShowAsync();
 
         DeferDraft();
     }

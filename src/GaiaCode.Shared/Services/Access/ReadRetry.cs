@@ -18,7 +18,7 @@ public sealed class ReadRetry
 
         return error switch
         {
-            GaiaApiException apiError => apiError.Retryable != false && apiError.Uncertain != true &&
+            GaiaApiException apiError => apiError.Retryable is not false && apiError.Uncertain is not true &&
                 Temporary(apiError.StatusCode),
             HttpIOException io => io.HttpRequestError is HttpRequestError.ResponseEnded or HttpRequestError.ConnectionError,
             HttpRequestException transport => transport.StatusCode == null || Temporary(transport.StatusCode.Value),

@@ -10,12 +10,14 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private const string CompletedStatus = "completed";
+
     private async Task VerifyContextAsync(ContextButton control, string name, string label,
         string percentLabel, int used, int limit)
     {
         var trigger = (Button)control.FindName("Trigger");
         var ring = (ProgressRing)control.FindName("ContextRing");
-        Ensure(trigger.ActualWidth == 34 && ring.ActualWidth == 18);
+        Ensure(Math.Abs(trigger.ActualWidth - 34) < 0.001 && Math.Abs(ring.ActualWidth - 18) < 0.001);
         Ensure(!Descendants<TextBlock>(trigger).Any(block => block.Text.Contains('%')));
         Ensure(AutomationProperties.GetName(trigger).Contains(percentLabel));
         Ensure(ToolTipService.GetToolTip(trigger)?.ToString() == label);
@@ -28,9 +30,10 @@ public sealed partial class Workbench
         var meter = (ProgressBar)sheet.FindName("InputMeter");
         var heading = (TextBlock)sheet.FindName("ContextHeading");
         var percent = (TextBlock)sheet.FindName("ContextPercent");
-        var detail = (TextBlock)sheet.FindName("ContextMeasured");
-        Ensure(heading.Text == label && percent.Text == percentLabel && meter.Value == used && meter.Maximum == limit);
-        Ensure(detail.Text.StartsWith(percentLabel.StartsWith('≈') ? "Estimated" : "Measured"));
+        var measurement = (TextBlock)sheet.FindName("ContextMeasured");
+        Ensure(heading.Text == label && percent.Text == percentLabel &&
+            Math.Abs(meter.Value - used) < 0.001 && Math.Abs(meter.Maximum - limit) < 0.001);
+        Ensure(measurement.Text.StartsWith(percentLabel.StartsWith('≈') ? "Estimated" : "Measured"));
         Ensure(sheet.ActualWidth <= Frame.ActualWidth && viewport.ScrollableWidth == 0);
         var titleStart = heading.TransformToVisual(sheet).TransformPoint(default).X;
         var percentStart = percent.TransformToVisual(sheet).TransformPoint(default).X;
@@ -84,26 +87,26 @@ public sealed partial class Workbench
             Ensure(fixture.Renewals == 1 && peer.ExpiresAt > expiry && !peer.Renewable && !Renewal.IsOpen);
             Ensure(DateTimeOffset.UtcNow > expiry && (await peer.Sessions.GetAsync("demo")).Id == "demo");
 
-            var tools = new CodeRunActivity("wide", start, "completed",
+            var tools = new CodeRunActivity("wide", start, CompletedStatus,
             [
                 new("progress", "I checked the calendar grid and adjusted the spacing for smaller screens.", start),
                 new("tool", "Edited src/main.js", start.AddSeconds(18))
                 {
                     Id = EditId, Operation = "edit", Path = "src/main.js", Additions = 2, Deletions = 1,
-                    State = "completed", HasDetail = true
+                    State = CompletedStatus, HasDetail = true
                 },
                 new("tool", "Edited tests/layout.test.js", start.AddSeconds(41))
                 {
                     Id = Guid.NewGuid().ToString(), Operation = "edit", Path = "tests/layout.test.js",
-                    Additions = 17, Deletions = 2, State = "completed"
+                    Additions = 17, Deletions = 2, State = CompletedStatus
                 },
                 new("tool", "Read package.json", start.AddSeconds(45))
                 {
-                    Id = Guid.NewGuid().ToString(), Operation = "read", Path = "package.json", State = "completed"
+                    Id = Guid.NewGuid().ToString(), Operation = "read", Path = "package.json", State = CompletedStatus
                 },
                 new("tool", "Ran layout tests", start.AddSeconds(73))
                 {
-                    Id = CheckId, Operation = "check", Command = "npm test -- layout.test.js", State = "completed", HasDetail = true
+                    Id = CheckId, Operation = "check", Command = "npm test -- layout.test.js", State = CompletedStatus, HasDetail = true
                 }
             ], start.AddSeconds(75), InputTokens: 95421, OutputTokens: 810)
             {
@@ -116,7 +119,7 @@ public sealed partial class Workbench
             var session = selected with { Version = 5, History = [turn], UpdatedAt = DateTimeOffset.UtcNow, ReasoningEffort = "high" };
             var running = tools with
             {
-                Status = "running", FinishedAt = null, Context = tools.Context! with { Accuracy = "measured" },
+                Status = "running", FinishedAt = null, Context = tools.Context with { Accuracy = "measured" },
                 Entries = [.. tools.Entries[..^1], tools.Entries[^1] with { State = "running", HasDetail = false }]
             };
             Accept(session with { Version = 4, State = "running", History = [turn with { Activity = running, Summary = "" }], Review = null,
@@ -138,9 +141,9 @@ public sealed partial class Workbench
             Ensure(ContextMeter.Visibility == Visibility.Visible);
             await CaptureAsync("activity-group", ElementTheme.Dark);
             await CaptureContextAsync("activity-context");
-            var group = Descendants<Button>(CurrentRun).Single(button => button.Name == "ToolGroupButton"
+            var toolsButton = Descendants<Button>(CurrentRun).Single(button => button.Name == "ToolGroupButton"
                 && button.Visibility == Visibility.Visible);
-            InvokeButton(group);
+            InvokeButton(toolsButton);
             await Task.Delay(200);
             Ensure(fixture.DetailReads == 0);
             InvokeButton(Find(EditId, "ToolButton"));

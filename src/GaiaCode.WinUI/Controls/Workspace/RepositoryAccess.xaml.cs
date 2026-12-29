@@ -8,7 +8,7 @@ namespace GaiaCode.Controls;
 public sealed partial class RepositoryAccess : UserControl
 {
     private readonly Window owner;
-    private bool Revoke => Mode.SelectedItem == Mode.Items[1];
+    private bool Revoke => this.Mode.SelectedItem == this.Mode.Items[1];
 
     public RepositoryAccess(Window window)
     {
@@ -42,9 +42,9 @@ public sealed partial class RepositoryAccess : UserControl
 
     public void ShowIssue(string message)
     {
-        Issue.Text = message;
-        Issue.Visibility = Visibility.Visible;
-        Issue.StartBringIntoView();
+        this.Issue.Text = message;
+        this.Issue.Visibility = Visibility.Visible;
+        this.Issue.StartBringIntoView();
     }
 
     private async void Browse(object sender, RoutedEventArgs args)

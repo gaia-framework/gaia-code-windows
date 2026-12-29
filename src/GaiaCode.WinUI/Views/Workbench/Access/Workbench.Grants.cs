@@ -8,9 +8,9 @@ namespace GaiaCode.Views;
 public sealed partial class Workbench
 {
     private async void ManageRepository(object sender, RoutedEventArgs args)
-        => await GuardedAsync(ReviewGrantAsync);
+        => await GuardedAsync(ShowRepositoryAccessAsync);
 
-    private async Task ReviewGrantAsync()
+    private async Task ShowRepositoryAccessAsync()
     {
         var form = new RepositoryAccess(this);
         var dialog = GrantDialog(form);

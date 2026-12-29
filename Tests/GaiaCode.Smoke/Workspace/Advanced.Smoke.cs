@@ -8,6 +8,9 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private const string FixtureDebugOperation = "debug";
+    private const string BrowserAdapter = "browser";
+
     private sealed partial class ToolsFixture
     {
         private CodeDebugSnapshot? snapshot;
@@ -29,24 +32,24 @@ public sealed partial class Workbench
                 return new { closed = true };
             }
 
-            Ensure(operation is "open" or "read" or "debug");
+            Ensure(operation is "open" or "read" or FixtureDebugOperation);
             if (BrowserJpeg != null)
             {
-                if (operation == "debug")
+                if (operation == FixtureDebugOperation)
                 {
                     Ensure(payload.GetProperty("sequence").GetInt64() == DebugActions.Count);
                     DebugActions.Add(payload.GetProperty("action").GetString()!);
-                    snapshot = new("running", "browser", "index.html", "", [], [], []) { Screenshot = BrowserJpeg };
+                    snapshot = new("running", BrowserAdapter, "index.html", "", [], [], []) { Screenshot = BrowserJpeg };
                 }
-                return new CodeShell("browser", "e85d7204e1a3", DebugActions.Count, "")
+                return new CodeShell(BrowserAdapter, "e85d7204e1a3", DebugActions.Count, "")
                 {
-                    Adapters = [new("browser", "Chromium", [".html"], ["browser", "browserInput"], ["run"])],
+                    Adapters = [new(BrowserAdapter, "Chromium", [".html"], [BrowserAdapter, "browserInput"], ["run"])],
                     Dap = true,
                     DebugOnly = true,
                     Debug = snapshot
                 };
             }
-            if (operation == "debug")
+            if (operation == FixtureDebugOperation)
             {
                 Ensure(payload.GetProperty("id").GetString() == "lease");
                 Ensure(payload.GetProperty("sequence").GetInt64() == DebugActions.Count);
@@ -64,14 +67,14 @@ public sealed partial class Workbench
                     ? lines.Deserialize<int[]>()!
                     : snapshot!.Breakpoints;
 
-                snapshot = new(state, "node", "src/main.js", "Rendering calendar…", points,
-                    [new("renderCalendar", "src/main.js", 2, 1), new("start", "src/entry.js", 6, 2)],
+                snapshot = new(state, "node", FixtureScript, "Rendering calendar…", points,
+                    [new("renderCalendar", FixtureScript, 2, 1), new("start", "src/entry.js", 6, 2)],
                     [new("gap", "10"), new("viewport", "390"), new("style", "object", 20)], 2, "breakpoint")
                 {
                     FrameId = 1,
                     ThreadId = 9,
                     Threads = [new(9, "Calendar"), new(10, "Worker")],
-                    Points = points.Select(line => new CodeDebugPoint("src/main.js", line)).ToArray(),
+                    Points = points.Select(line => new CodeDebugPoint(FixtureScript, line)).ToArray(),
                     Watches = [new("layout.width", "374")],
                     Expanded = [new("padding", "16")]
                 };
@@ -96,7 +99,7 @@ public sealed partial class Workbench
         private object RebaseReply(JsonElement payload)
         {
             var initial = new CodeRebasePreview("e85d7204e1a3", "cffa0206a628", "935fb8250627", 2, false,
-                [new("layout", "text", ["src/main.js"]), new("icon", "binary", ["assets/calendar.png"])]);
+                [new("layout", "text", [FixtureScript]), new("icon", "binary", ["assets/calendar.png"])]);
 
             if (!payload.TryGetProperty("apply", out var apply))
                 return initial;
@@ -160,14 +163,14 @@ public sealed partial class Workbench
         DebuggerToggle.IsChecked = true;
         UpdateTerminal();
         var model = DebugPanel.Model;
-        model.Script = "src/main.js";
+        model.Script = FixtureScript;
         model.Lines = "2, 4";
         Command.Text = "unsent command";
 
         async Task Send(string action)
         {
-            await ConsoleOperationAsync("debug", debug: model.Request(action));
-            Ensure(fixture.DebugActions.Last() == action);
+            await ConsoleOperationAsync(FixtureDebugOperation, debug: model.Request(action));
+            Ensure(fixture.DebugActions[^1] == action);
         }
 
         await Send("start");
@@ -189,8 +192,8 @@ public sealed partial class Workbench
             new("expand") { Reference = 20 }
         })
         {
-            await ConsoleOperationAsync("debug", debug: request);
-            Ensure(fixture.DebugActions.Last() == request.Action);
+            await ConsoleOperationAsync(FixtureDebugOperation, debug: request);
+            Ensure(fixture.DebugActions[^1] == request.Action);
         }
 
         await Send("stepIn");
@@ -217,7 +220,7 @@ public sealed partial class Workbench
         Ensure(WorkspaceExtensions.Visibility == Visibility.Collapsed);
         Ensure(RebaseBranch.Visibility == Visibility.Collapsed);
         await ConsoleOperationAsync("open");
-        Ensure(shell?.DebugOnly == true && DebugPanel.Visibility == Visibility.Visible);
+        Ensure(shell?.DebugOnly is true && DebugPanel.Visibility == Visibility.Visible);
         Ensure(ShellInput.Visibility == Visibility.Collapsed && Interrupt.Visibility == Visibility.Collapsed);
         await CaptureAsync("workspace-local-debugger", ElementTheme.Light);
         await ConsoleOperationAsync("close");

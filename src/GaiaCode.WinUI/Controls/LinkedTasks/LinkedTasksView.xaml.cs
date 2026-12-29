@@ -47,19 +47,19 @@ public sealed partial class LinkedTasksView : UserControl
         }
     }
 
-    private string? ProjectId => (Project.SelectedItem as ProjectChoice)?.Id;
+    private string? ProjectId => (this.Project.SelectedItem as ProjectChoice)?.Id;
     private static int Index(object sender) => (int)((Button)sender).Tag;
 
     private void SizeChangedView(object sender, SizeChangedEventArgs args)
     {
         bool stacked = args.NewSize.Width < 760;
-        GroupActions.Orientation = args.NewSize.Width < 570 ? Orientation.Vertical : Orientation.Horizontal;
-        Surface.Width = Math.Min(1140, args.NewSize.Width);
-        Draft.Width = Math.Clamp(args.NewSize.Width - 48, 0, 700);
-        Grid.SetColumnSpan(First, stacked ? 2 : 1);
-        Grid.SetColumn(Second, stacked ? 0 : 1);
-        Grid.SetColumnSpan(Second, stacked ? 2 : 1);
-        Grid.SetRow(Second, stacked ? 1 : 0);
+        this.GroupActions.Orientation = args.NewSize.Width < 570 ? Orientation.Vertical : Orientation.Horizontal;
+        this.Surface.Width = Math.Min(1140, args.NewSize.Width);
+        this.Draft.Width = Math.Clamp(args.NewSize.Width - 48, 0, 700);
+        Grid.SetColumnSpan(this.First, stacked ? 2 : 1);
+        Grid.SetColumn(this.Second, stacked ? 0 : 1);
+        Grid.SetColumnSpan(this.Second, stacked ? 2 : 1);
+        Grid.SetRow(this.Second, stacked ? 1 : 0);
     }
 
     private void FilterProject(object sender, SelectionChangedEventArgs args)
@@ -99,10 +99,13 @@ public sealed partial class LinkedTasksView : UserControl
         Resume.Visibility = pending > 0 ? Visibility.Visible : Visibility.Collapsed;
         Both.IsEnabled = model.CanCheck(0) && model.CanCheck(1);
         Refresh.IsEnabled = model.HasPair;
-        Hint.Text = model.HasPending ? "A request needs confirmation. Retry only that task or refresh the comparison."
-            : model.HasPair ? "" : model.Candidates(ProjectId).Length < 2
-                ? "Choose a project with two active tasks or use all active tasks."
-                : "Choose two different tasks to load the saved reviews.";
+        Hint.Text = model switch
+        {
+            { HasPending: true } => "A request needs confirmation. Retry only that task or refresh the comparison.",
+            { HasPair: true } => "",
+            _ when model.Candidates(ProjectId).Length < 2 => "Choose a project with two active tasks or use all active tasks.",
+            _ => "Choose two different tasks to load the saved reviews."
+        };
         Hint.Visibility = Hint.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         LeftCard.Content = model.HasPair ? new LinkedTaskCard(model, 0) : null;
         RightCard.Content = model.HasPair ? new LinkedTaskCard(model, 1) : null;
@@ -129,14 +132,7 @@ public sealed partial class LinkedTasksView : UserControl
         catch (Exception error) when (error is InvalidOperationException or GaiaApiException or HttpRequestException
             or OperationCanceledException or InvalidDataException or JsonException)
         {
-            if (completed.Task.IsCompleted) return;
-            if (error is GaiaApiException { StatusCode: HttpStatusCode.Unauthorized } or
-                HttpRequestException { StatusCode: HttpStatusCode.Unauthorized }) { Expire(); return; }
-            if (drafting == null) Render();
-            Problem.Message = error is InvalidOperationException ? error.Message : drafting == null
-                ? "Couldn’t confirm these requests. Reopen Linked tasks to refresh before retrying."
-                : "Couldn’t verify the destination. Check the Local Agent and retry. No handoff was sent.";
-            Problem.IsOpen = true;
+            ShowActionFailure(error);
         }
         finally
         {
@@ -145,6 +141,21 @@ public sealed partial class LinkedTasksView : UserControl
             Done.IsEnabled = drafting == null;
             working = false;
         }
+    }
+
+    private void ShowActionFailure(Exception error)
+    {
+        if (completed.Task.IsCompleted) return;
+        if (error is GaiaApiException { StatusCode: HttpStatusCode.Unauthorized } or
+            HttpRequestException { StatusCode: HttpStatusCode.Unauthorized }) { Expire(); return; }
+        if (drafting == null) Render();
+        Problem.Message = error switch
+        {
+            InvalidOperationException => error.Message,
+            _ when drafting == null => "Couldn’t confirm these requests. Reopen Linked tasks to refresh before retrying.",
+            _ => "Couldn’t verify the destination. Check the Local Agent and retry. No handoff was sent."
+        };
+        Problem.IsOpen = true;
     }
 
     private async void OpenSaved(object sender, RoutedEventArgs args)
@@ -174,9 +185,8 @@ public sealed partial class LinkedTasksView : UserControl
 
     private void Prepare(int index)
     {
-        if (working || !model.CanHandoff(index)) return;
+        if (working || !model.CanHandoff(index) || model.Side(index).Session is not { } session) return;
         drafting = index;
-        var session = model.Side(index).Session!;
         Destination.Text = $"Send to {session.Repository}  /  {session.Branch}";
         DestinationTitle.Text = $"{session.Host}  ·  {session.Title}";
         var models = model.Models(index);

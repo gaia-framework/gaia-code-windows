@@ -111,7 +111,7 @@ public sealed class ActivityDetailTests
         var refreshed = turn with { Activity = turn.Activity! with { Entries = [Edit with { }] } };
         Assert.Same(previous, RunActivityViewModel.FromTurn(refreshed, previous));
         Assert.False(captured.IsCancellationRequested);
-        var changed = RunActivityViewModel.FromTurn(turn with { Activity = turn.Activity! with { Entries = [Check] } }, previous);
+        var changed = RunActivityViewModel.FromTurn(turn with { Activity = turn.Activity with { Entries = [Check] } }, previous);
         Assert.NotSame(previous, changed);
         Assert.True(captured.IsCancellationRequested);
         reply.SetResult(new(false, Output: "Stale result"));

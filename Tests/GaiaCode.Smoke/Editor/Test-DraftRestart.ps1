@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][string]$Executable)
 
 $ErrorActionPreference = 'Stop'
 $exe = Get-Item -LiteralPath $Executable
-if ($exe.Name -ne 'GaiaCode.exe' -or !(Test-Path -LiteralPath (Join-Path $exe.DirectoryName 'calendar.json'))) {
+if ($exe.Name -ne 'GaiaCode.exe' -or -not (Test-Path -LiteralPath (Join-Path $exe.DirectoryName 'calendar.json'))) {
     throw 'Expected the GAIA Code smoke build with calendar fixture.'
 }
 
@@ -25,17 +25,17 @@ try {
     $env:GAIA_SMOKE_WRITE = '1'
     $writer = Start-Process -FilePath $exe.FullName -PassThru -WindowStyle Hidden
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    while ($timer.ElapsedMilliseconds -lt $processTimeoutMs -and !$writer.HasExited -and !(Test-Path -LiteralPath $marker)) {
+    while ($timer.ElapsedMilliseconds -lt $processTimeoutMs -and -not $writer.HasExited -and -not (Test-Path -LiteralPath $marker)) {
         Start-Sleep -Milliseconds 100
     }
-    if ($writer.HasExited -or !(Test-Path -LiteralPath $marker)) { throw 'Draft writer was not ready.' }
+    if ($writer.HasExited -or -not (Test-Path -LiteralPath $marker)) { throw 'Draft writer was not ready.' }
     $writer.Kill()
-    if (!$writer.WaitForExit($processTimeoutMs)) { throw 'Writer still running.' }
+    if (-not $writer.WaitForExit($processTimeoutMs)) { throw 'Writer still running.' }
 
     $env:GAIA_SMOKE_WRITE = '0'
     $start = [datetime]::UtcNow
     $reader = Start-Process -FilePath $exe.FullName -PassThru -WindowStyle Hidden
-    if (!$reader.WaitForExit($processTimeoutMs)) { throw 'Reader timeout.' }
+    if (-not $reader.WaitForExit($processTimeoutMs)) { throw 'Reader timeout.' }
     $result = Get-Content -LiteralPath $report -Raw
     if ($reader.ExitCode -ne 0 -or (Get-Item -LiteralPath $report).LastWriteTimeUtc -lt $start -or
         $result -notlike 'PASS recovered protected edit*') { throw "Recovery failed. $result" }
@@ -44,7 +44,7 @@ try {
     $env:GAIA_SMOKE_DRAFT = $previousRun
     $env:GAIA_SMOKE_WRITE = $previousMode
     foreach ($child in @($writer, $reader)) {
-        if ($child -and !$child.HasExited) { $child.Kill(); $child.WaitForExit() }
+        if ($child -and -not $child.HasExited) { $child.Kill(); $child.WaitForExit() }
     }
     if (Test-Path -LiteralPath $directory) {
         $actual = Get-Item -LiteralPath $directory

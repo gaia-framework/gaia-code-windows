@@ -30,7 +30,7 @@ public sealed partial class Workbench
         CancellationToken token)
     {
         bool Includes(CodeTurn? turn) => turn?.Activity is { } activity && activity.Id == activityId &&
-            activity.Agents?.Any(agent => agent?.Id == agentId) == true;
+            activity.Agents?.Any(agent => agent?.Id == agentId) is true;
 
         bool Visible() => Includes(detail?.History?.LastOrDefault()) || turns.Rows.Any(turn => Includes(turn.Turn));
 
@@ -55,8 +55,8 @@ public sealed partial class Workbench
     }
 
     private bool ContainsTool(CodeRunEntry entry) =>
-        detail?.History?.LastOrDefault()?.Activity?.Entries?.Contains(entry) == true ||
-        turns.Rows.Any(turn => turn.Turn.Activity?.Entries?.Contains(entry) == true);
+        detail?.History?.LastOrDefault()?.Activity?.Entries?.Contains(entry) is true ||
+        turns.Rows.Any(turn => turn.Turn.Activity?.Entries?.Contains(entry) is true);
 
     private async Task<CodeRunDetail> ReadCaptureAsync(CodeRunEntry entry, CancellationToken token)
     {

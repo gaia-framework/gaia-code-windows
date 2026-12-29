@@ -15,7 +15,10 @@ public sealed record FolderItem(string Text, string? Path, FolderItem[] Children
             foreach (var segment in pieces[..^1])
             {
                 if (!current.Folders.TryGetValue(segment, out var child))
-                    current.Folders.Add(segment, child = new DirectoryNode());
+                {
+                    child = new DirectoryNode();
+                    current.Folders.Add(segment, child);
+                }
                 current = child;
             }
 

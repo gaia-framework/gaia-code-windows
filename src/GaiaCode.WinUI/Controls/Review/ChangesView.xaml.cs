@@ -43,17 +43,19 @@ public sealed record ContentRow(CodeDiffLine Line, CodeGutters Gutters, bool Wra
 
 public sealed partial class RowSelector : DataTemplateSelector
 {
-    public DataTemplate Split { get; set; } = null!;
-    public DataTemplate File { get; set; } = null!;
-    public DataTemplate Source { get; set; } = null!;
-    public DataTemplate Hunk { get; set; } = null!;
+    public DataTemplate? Split { get; set; }
+    public DataTemplate? File { get; set; }
+    public DataTemplate? Source { get; set; }
+    public DataTemplate? Hunk { get; set; }
+
     protected override DataTemplate SelectTemplateCore(object item) => item switch
     {
         SplitRow => Split,
         HeaderRow => File,
         HunkRow => Hunk,
         _ => Source
-    };
+    } ?? throw new InvalidOperationException("The diff row template is missing.");
+
     protected override DataTemplate SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
 }
 
@@ -93,7 +95,7 @@ public sealed partial class ChangesView : UserControl
         if (sender is TextBlock text) SetHighlights(text, args.NewValue);
     }
 
-    private void RefreshHighlight(FrameworkElement sender, object args)
+    private void RefreshHighlight(FrameworkElement sender, object _)
     {
         // TextHighlighter retains its original foreground when the containing window changes theme.
         if (sender is TextBlock text && text.TextHighlighters.Count != 0)
@@ -123,34 +125,48 @@ public sealed partial class ChangesView : UserControl
         {
             if (ReferenceEquals(pair.Old, pair.New) && pair.Old is { } line)
             {
-                foreach (var added in insertions) lines.Add(added);
-                insertions.Clear();
-                if (stageHunks && !options.Filtered && action != null && line.HunkRange is { } range)
-                {
-                    lines.Add(new HunkRow(file, action, range, line.Text));
-                    continue;
-                }
-                if (!split || line.Marker != " ")
-                {
-                    lines.Add(new ContentRow(line, file.Gutters, options.Wrap));
-                    continue;
-                }
+                FlushInsertions(insertions);
+                if (AddSharedLine(file, line, split)) continue;
             }
-
-            var spans = options.Words ? DiffPresentation.Highlights(pair) : default;
-            var left = pair.Old == null ? null : new ContentRow(pair.Old,
-                split ? CodeGutters.Before : file.Gutters, options.Wrap, spans.Old);
-            var right = pair.New == null ? null : new ContentRow(pair.New,
-                split ? CodeGutters.After : file.Gutters, options.Wrap, spans.New);
-            if (split)
-                lines.Add(new SplitRow(left ?? SplitRow.Blank, right ?? SplitRow.Blank));
-            else
-            {
-                if (left != null) lines.Add(left);
-                if (right != null) insertions.Add(right);
-            }
+            AddChange(file, pair, split, insertions);
         }
+        FlushInsertions(insertions);
+    }
+
+    private void FlushInsertions(List<ContentRow> insertions)
+    {
         foreach (var added in insertions) lines.Add(added);
+        insertions.Clear();
+    }
+
+    private bool AddSharedLine(CodeDiffFile file, CodeDiffLine line, bool split)
+    {
+        if (stageHunks && !options.Filtered && action != null && line.HunkRange is { } range)
+        {
+            lines.Add(new HunkRow(file, action, range, line.Text));
+            return true;
+        }
+
+        // A context line in split mode occupies both columns.
+        if (split && line.Marker == " ") return false;
+        lines.Add(new ContentRow(line, file.Gutters, options.Wrap));
+        return true;
+    }
+
+    private void AddChange(CodeDiffFile file, ChangeLine pair, bool split, List<ContentRow> insertions)
+    {
+        var spans = options.Words ? DiffPresentation.Highlights(pair) : default;
+        var leftGutter = split ? CodeGutters.Before : file.Gutters;
+        var rightGutter = split ? CodeGutters.After : file.Gutters;
+        var left = pair.Old == null ? null : new ContentRow(pair.Old, leftGutter, options.Wrap, spans.Old);
+        var right = pair.New == null ? null : new ContentRow(pair.New, rightGutter, options.Wrap, spans.New);
+        if (split)
+            lines.Add(new SplitRow(left ?? SplitRow.Blank, right ?? SplitRow.Blank));
+        else
+        {
+            if (left != null) lines.Add(left);
+            if (right != null) insertions.Add(right);
+        }
     }
 
     public void LoadFiles(CodeDiffFile[] changes, string? fileAction, string? reason = null, bool hunks = false,

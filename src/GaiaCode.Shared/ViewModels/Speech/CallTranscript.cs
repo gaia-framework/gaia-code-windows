@@ -9,8 +9,12 @@ public sealed record TranscriptLine(CodeVoiceMessage Message, string? FoldedStat
 
     public string Text => Message.Text;
 
-    public string Author => Receipt || FoldedStatus != null ? "Task status" :
-        Message.Speaker == "assistant" ? "Voice assistant" : "You";
+    public string Author => Message.Speaker switch
+    {
+        _ when Receipt || FoldedStatus != null => "Task status",
+        "assistant" => "Voice assistant",
+        _ => "You"
+    };
 
     private const string LegacyPrefix = "Code · ";
 
@@ -160,34 +164,42 @@ public sealed class CallTranscript
 
     private static void Append(IList<TranscriptLine> rows, TranscriptLine line)
     {
-        if (line.Message.Speaker == "assistant")
+        if (line.Message.Speaker == "assistant" && TryFoldReceipt(rows, line)) return;
+        rows.Add(line);
+    }
+
+    private static bool TryFoldReceipt(IList<TranscriptLine> rows, TranscriptLine line)
+    {
+        for (int i = rows.Count - 1; i >= 0; i--)
         {
-            for (int i = rows.Count - 1; i >= 0; i--)
+            var prior = rows[i];
+            if (prior.Message.CallId != line.Message.CallId || prior.Message.Speaker != "assistant" ||
+                line.At - prior.At > TimeSpan.FromSeconds(30))
+                break;
+
+            if (prior.FoldedStatus == null && !(prior.HasClip && line.HasClip) && prior.MatchesReceipt(line))
             {
-                var prior = rows[i];
-                if (prior.Message.CallId != line.Message.CallId || prior.Message.Speaker != "assistant" ||
-                    line.At - prior.At > TimeSpan.FromSeconds(30))
-                    break;
-
-                if (prior.FoldedStatus == null && !(prior.HasClip && line.HasClip) && prior.MatchesReceipt(line))
-                {
-                    var receipt = line.Receipt ? line : prior;
-                    var spoken = line.Receipt ? prior : line;
-                    rows[i] = (spoken.HasClip ? spoken : receipt) with
-                    {
-                        FoldedStatus = receipt.DisplayText,
-                        FoldedAt = prior.At
-                    };
-                    return;
-                }
-
-                // Only other status lines can intervene. Legacy entries without a
-                // call ID remain eligible for adjacent matching only.
-                if (line.Message.CallId == null || !prior.Receipt && prior.FoldedStatus == null)
-                    break;
+                rows[i] = FoldReceipt(prior, line);
+                return true;
             }
+
+            // Only other status lines can intervene. Legacy entries without a
+            // call ID remain eligible for adjacent matching only.
+            if (line.Message.CallId == null || !prior.Receipt && prior.FoldedStatus == null)
+                break;
         }
 
-        rows.Add(line);
+        return false;
+    }
+
+    private static TranscriptLine FoldReceipt(TranscriptLine prior, TranscriptLine line)
+    {
+        var receipt = line.Receipt ? line : prior;
+        var spoken = line.Receipt ? prior : line;
+        return (spoken.HasClip ? spoken : receipt) with
+        {
+            FoldedStatus = receipt.DisplayText,
+            FoldedAt = prior.At
+        };
     }
 }

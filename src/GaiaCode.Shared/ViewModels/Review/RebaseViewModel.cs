@@ -10,7 +10,10 @@ public sealed class RebaseViewModel(CodeRebasePreview initial)
 
     public CodeRebasePreview Preview { get; private set; } = initial;
 
-    public CodeRebaseChoice[] Choices => selections.Values.ToArray();
+    public CodeRebaseChoice[] Choices { get; private set; } = [];
+
+    // Rebuild command payloads from validated selections, independent of the displayed array.
+    public CodeRebaseChoice[] CollectChoices() => selections.Values.ToArray();
 
     public bool Complete => Preview.Conflicts.All(conflict => selections.ContainsKey(conflict.Id));
 
@@ -31,6 +34,7 @@ public sealed class RebaseViewModel(CodeRebasePreview initial)
 
         selections[id] = new(id, side);
         resolved[id] = conflict;
+        Choices = CollectChoices();
     }
 
     public void Advance(CodeRebasePreview next)

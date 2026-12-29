@@ -29,10 +29,10 @@ public sealed partial class Workbench
 
     private async Task ReadRangeAsync()
     {
-        if (!OffersRange || connection == null || detail == null || RangeFrom.SelectedItem is not SavedRevision from ||
+        if (!OffersRange || access == null || connection == null || detail == null || RangeFrom.SelectedItem is not SavedRevision from ||
             RangeTo.SelectedItem is not SavedRevision to || from.Value == to.Value) return;
         ApplyReview(null, "range", "Comparing revisions…");
-        var diff = await connection.Sessions.RangeAsync(access!, detail, from.Value, to.Value);
+        var diff = await connection.Sessions.RangeAsync(access, detail, from.Value, to.Value);
         if (!closed) ApplyReview(diff, "range");
     }
 
@@ -55,8 +55,9 @@ public sealed partial class Workbench
     {
         var body = new StackPanel { Spacing = 12 };
         body.Children.Add(Label($"{preview.Path}\nSource · {preview.MergeRevision}"));
+        var conflictLabel = preview.Conflicts == 1 ? "conflict" : "conflicts";
         body.Children.Add(Label(preview.Conflicts == 0 ? "No merge conflicts detected. Review the result before saving." :
-            $"{preview.Conflicts} {(preview.Conflicts == 1 ? "conflict" : "conflicts")}. Resolve all markers in the editor before saving."));
+            $"{preview.Conflicts} {conflictLabel}. Resolve all markers in the editor before saving."));
         var highlights = preview.Conflicts > 0 ? MergeResolution.Conflicts(preview.Merged) : null;
         var options = new List<string> { "Auto merge · Full file", "Current file", "Incoming file", "Common base" };
         if (highlights != null)
@@ -81,7 +82,12 @@ public sealed partial class Workbench
             if (picker.SelectedIndex < 0) return;
             var index = picker.SelectedIndex - (highlights == null ? 0 : 1);
             var selected = content[Math.Max(index, 0)];
-            code.Text = index < 0 ? highlights! : selected.Length == 0 ? "(Empty file)" : selected;
+            code.Text = index switch
+            {
+                < 0 when highlights != null => highlights,
+                _ when selected.Length == 0 => "(Empty file)",
+                _ => selected
+            };
             scroll.ChangeView(null, 0, null, true);
             dialog.IsPrimaryButtonEnabled = index < 3;
             choose(selected);
@@ -93,7 +99,7 @@ public sealed partial class Workbench
     private async void PreviewMerge(object sender, RoutedEventArgs args) => await GuardedAsync(async () =>
     {
         if (!CanUseTerminal || dirty || stale || connection == null || opened == null || detail?.Review == null ||
-            access?.MergePreview != true || requiresRefresh)
+            access?.MergePreview is not true || requiresRefresh)
             return;
 
         var preview = await connection.Sessions.PreviewMergeAsync(access, detail, opened);

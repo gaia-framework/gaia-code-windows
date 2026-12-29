@@ -108,9 +108,12 @@ public sealed partial class WindowsDebugger : Window
         Introduction.Visibility = Show(!connected);
         Inspection.Visibility = Show(paused);
         ConsoleCard.Visibility = Show(connected || Log.Text.Length > 0);
-        Markers.Text = model.Source == null ? "Choose an app to see its source files." :
-            model.Lines.Length == 0 ? "Choose a line to set a breakpoint." :
-            $"Requested lines   {string.Join(", ", model.Lines)}";
+        Markers.Text = model switch
+        {
+            { Source: null } => "Choose an app to see its source files.",
+            { Lines.Length: 0 } => "Choose a line to set a breakpoint.",
+            _ => $"Requested lines   {string.Join(", ", model.Lines)}"
+        };
     }
 
     private void Report(string title, string text, InfoBarSeverity severity = InfoBarSeverity.Informational)
@@ -255,7 +258,7 @@ public sealed partial class WindowsDebugger : Window
 
         try
         {
-            var accepted = await session.SetBreakpointsAsync(model.Source!, model.Lines);
+            var accepted = await session.SetBreakpointsAsync(model.Source!, model.CurrentPoints());
             string text = accepted.Length == 0 ? "No confirmed locations." : $"Confirmed lines   {string.Join(", ", accepted)}";
             Report("Breakpoints updated", text);
         }

@@ -22,7 +22,7 @@ public sealed class WorkflowPlanTests
         Assert.False(plan.CanStart);
         plan.Add("r2", []);
         plan.Add("r3", ["r2"]);
-        Assert.Equal(new[] { "r1", "r2" }, plan.Steps.Last().After);
+        Assert.Equal(new[] { "r1", "r2" }, plan.Steps[^1].After);
         var key = plan.RequestId;
         plan.Undo();
         Assert.NotEqual(key, plan.RequestId);

@@ -34,10 +34,10 @@ public sealed class LinkedTasksTests
         public Task<CodeCapabilities?> RefreshAccessAsync(CancellationToken token) =>
             Task.FromResult<CodeCapabilities?>(Grant);
 
-        public Task<CodeProjects> SaveChecksAsync(long version, CodeSession[] rows, CancellationToken token)
+        public Task<CodeProjects> SaveChecksAsync(long version, CodeSession[] reviews, CancellationToken token)
         {
             Assert.Equal(Organization.Version, version);
-            var saved = rows.Select(row => new CodeLinkedCheck(row.Id, row.Version, row.Review!.Revision, Guid.NewGuid()));
+            var saved = reviews.Select(row => new CodeLinkedCheck(row.Id, row.Version, row.Review!.Revision, Guid.NewGuid()));
             Organization = Organization with { Version = version + 1, CheckBatch = saved.ToArray() };
             return Task.FromResult(Organization);
         }
@@ -142,7 +142,7 @@ public sealed class LinkedTasksTests
         var model = Group(peer);
         await model.StartGroupAsync(["r1", "r2", "r3", "r4"]);
         Assert.Equal(2, peer.Writes.Count);
-        Assert.Equal("Not sent", model.GroupRows.Last().Status);
+        Assert.Equal("Not sent", model.GroupRows[^1].Status);
         await peer.SaveChecksAsync(peer.Organization.Version, [TaskRow("r1"), TaskRow("r2")], default);
         await Assert.ThrowsAsync<InvalidOperationException>(() => model.ResumeGroupAsync());
         Assert.Equal(2, peer.Writes.Count);
@@ -181,8 +181,15 @@ public sealed class LinkedTasksTests
         var model = await Pair(peer, Access with { LinkedChecks = true });
         Assert.Empty(peer.Writes);
         Assert.Equal(2, model.PendingCount);
-        peer.Read = id => id == "b" ? TaskRow(id) : newerVersion ? TaskRow(id) with { Version = 6 }
-            : TaskRow(id) with { Review = TaskRow(id).Review! with { Revision = "other" } };
+        peer.Read = id =>
+        {
+            var row = TaskRow(id);
+            if (id == "b") return row;
+
+            return newerVersion
+                ? row with { Version = 6 }
+                : row with { Review = row.Review! with { Revision = "other" } };
+        };
         await model.ResumeAsync();
         var write = Assert.Single(peer.Writes);
         Assert.Equal("b", write.Destination.Id);

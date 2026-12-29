@@ -16,7 +16,7 @@ if (Test-Path -LiteralPath $Destination) { throw 'Expected a new archive path.' 
 $api = 'repos/gaia-framework/gaia-code-windows/actions'
 $resource = "$api/artifacts/$env:ARTIFACT_ID"
 $artifact = gh api $resource | ConvertFrom-Json
-if ($LASTEXITCODE -or [string]$artifact.id -cne $env:ARTIFACT_ID -or !$false.Equals($artifact.expired) -or
+if ($LASTEXITCODE -or [string]$artifact.id -cne $env:ARTIFACT_ID -or -not $false.Equals($artifact.expired) -or
     $artifact.name -cne "unsigned-$env:PRODUCT-$env:STAGE" -or
     $artifact.size_in_bytes -le 0 -or $artifact.size_in_bytes -gt 1GB -or
     $artifact.digest -ne "sha256:$env:APPROVED_HASH" -or

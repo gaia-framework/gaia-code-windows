@@ -1,3 +1,4 @@
+using Gaia.Sdk.Code;
 using GaiaCode.Models;
 using Gaia.Sdk.Core;
 using GaiaCode.Services;
@@ -79,7 +80,7 @@ public sealed partial class Workbench
         }
     }
 
-    private void OpenDocumentPicker(object sender, object args)
+    private void OpenDocumentPicker(object _, object __)
     {
         DocumentPickerPanel.Width = Math.Clamp(Frame.ActualWidth - 84, 180, 360);
         DocumentResults.MaxHeight = Math.Clamp(Frame.ActualHeight - 210, 92, 420);
@@ -167,28 +168,7 @@ public sealed partial class Workbench
     {
         var sender = FileTabs;
         if (busy || tab.Tag is not string path || !tab.IsClosable) return;
-        if (path == opened?.Path)
-        {
-            if (sender.TabItems.Count > 1)
-            {
-                var index = sender.TabItems.IndexOf(tab);
-                if (index < 0) return;
-                var adjacent = index + 1 < sender.TabItems.Count ? index + 1 : index - 1;
-                if (sender.TabItems[adjacent] is not TabViewItem { Tag: string other }) return;
-                await SwitchDocumentAsync(other);
-                if (opened?.Path != other) return;
-            }
-            else
-            {
-                opened = null;
-                Source.Text = FileStatus.Text = "";
-                Paths.SelectedItem = null;
-                Paths.PlaceholderText = "Select a workspace file";
-                ToolTipService.SetToolTip(Paths, null);
-                await SetDocumentModeAsync(false);
-                UpdateControls();
-            }
-        }
+        if (path == opened?.Path && !await LeaveActiveDocumentAsync(tab)) return;
         documents.Remove(path);
         sourceMode.Remove(path);
         sender.TabItems.Remove(tab);
@@ -198,10 +178,32 @@ public sealed partial class Workbench
         AllDocuments.Visibility = Show(documents.Count > 1);
     }
 
+    private async Task<bool> LeaveActiveDocumentAsync(TabViewItem tab)
+    {
+        if (FileTabs.TabItems.Count > 1)
+        {
+            var index = FileTabs.TabItems.IndexOf(tab);
+            if (index < 0) return false;
+            var adjacent = index + 1 < FileTabs.TabItems.Count ? index + 1 : index - 1;
+            if (FileTabs.TabItems[adjacent] is not TabViewItem { Tag: string other }) return false;
+            await SwitchDocumentAsync(other);
+            return opened?.Path == other;
+        }
+
+        opened = null;
+        Source.Text = FileStatus.Text = "";
+        Paths.SelectedItem = null;
+        Paths.PlaceholderText = "Select a workspace file";
+        ToolTipService.SetToolTip(Paths, null);
+        await SetDocumentModeAsync(false);
+        UpdateControls();
+        return true;
+    }
+
     private async void ToggleDocument(object sender, RoutedEventArgs args)
         => await ToggleDocumentAsync();
 
-    private void PreviewThemeChanged(FrameworkElement sender, object args)
+    private void PreviewThemeChanged(FrameworkElement _, object __)
     {
         // Markdown adopts the app theme. Authored HTML retains its own styles.
         if (!closed && !busy && opened != null && PreviewPage.Visibility == Visibility.Visible &&
@@ -232,35 +234,40 @@ public sealed partial class Workbench
             return;
         }
 
-        FileStatus.Text = dirty
-            ? "Preview of unsaved changes"
-            : SupportsShell && LiveAppViewModel.IsHtml(opened!.Path)
-                ? "Static preview · Choose Run app for JavaScript."
-                : "Static preview · Scripts and network off";
-        var current = opened;
-        async Task<string?> ReadStyle(string path, CancellationToken token)
+        var runnable = SupportsShell && LiveAppViewModel.IsHtml(opened.Path);
+        FileStatus.Text = (dirty, runnable) switch
         {
-            if (session != detail || peer != connection || closed || current != opened ||
-                !Interactive || stale || requiresRefresh || peer.ExpiresAt <= DateTimeOffset.UtcNow) return null;
-            try
-            {
-                var css = await peer.ReadAsync(session.Id, path, token);
-                if (session != detail || peer != connection || current != opened || closed ||
-                    peer.ExpiresAt <= DateTimeOffset.UtcNow) return null;
-                if (protectedTabs.Contains(path) && AccountScope?.File(session.Id, session.TargetId, path) is { } key)
-                {
-                    var draft = await drafts.ReadAsync(key, DateTimeOffset.UtcNow);
-                    if (draft?.Matches(css) == true) return draft.Text;
-                }
-                return css.Content;
-            }
-            catch (GaiaApiException e) when (e.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity)
-            {
-                return null;
-            }
-        }
+            (true, _) => "Preview of unsaved changes",
+            (_, true) => "Static preview · Choose Run app for JavaScript.",
+            _ => "Static preview · Scripts and network off"
+        };
+        var current = opened;
+        await PreviewPage.ShowAsync(current.Path, EditedText(),
+            (path, token) => ReadDocumentStyleAsync(session, peer, current, path, token), fragment);
+    }
 
-        await PreviewPage.ShowAsync(current.Path, EditedText(), ReadStyle, fragment);
+    private async Task<string?> ReadDocumentStyleAsync(CodeSession session, CodeConnection peer, CodeFile current,
+        string path, CancellationToken token)
+    {
+        bool Relevant() => session == detail && peer == connection && !closed && current == opened &&
+            peer.ExpiresAt > DateTimeOffset.UtcNow;
+        if (!Relevant() || !Interactive || stale || requiresRefresh) return null;
+        try
+        {
+            var css = await peer.ReadAsync(session.Id, path, token);
+            if (!Relevant()) return null;
+            if (protectedTabs.Contains(path) && AccountScope?.File(session.Id, session.TargetId, path) is { } key)
+            {
+                var draft = await drafts.ReadAsync(key, DateTimeOffset.UtcNow);
+                if (!Relevant()) return null;
+                if (draft?.Matches(css) is true) return draft.Text;
+            }
+            return css.Content;
+        }
+        catch (GaiaApiException e) when (e.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity)
+        {
+            return null;
+        }
     }
 
     private void ReviewDocument(object sender, RoutedEventArgs args)

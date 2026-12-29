@@ -53,8 +53,7 @@ public sealed partial class Workbench
 
     private async void Submit(object sender, RoutedEventArgs args)
     {
-        if (access?.CanCreate != true || string.IsNullOrWhiteSpace(Prompt.Text) || detail is { CanContinue: false, CanQueue: false } ||
-            !UpdateAttachments()) return;
+        if (access?.CanCreate is not true || connection is not { } peer || !CanSubmitDraft()) return;
         var target = detail == null ? Target.SelectedItem as CodeTarget : null;
         if (detail == null && target == null) return;
         var model = access.CanChooseModel(detail) ? Generation.Model : null;
@@ -62,47 +61,64 @@ public sealed partial class Workbench
         var reasoning = ViewModel.Reasoning.ForRequest(access, ActiveModel);
         var project = detail == null ? CurrentProject : null;
         var prompt = Prompt.Text.Trim();
-        var debug = CanChoosePermissions && PermissionTarget?.AgentDebug == true && AgentDebug.IsChecked == true;
+        var debug = CanChoosePermissions && PermissionTarget?.AgentDebug is true && AgentDebug.IsChecked is true;
         var grants = RequestedPermissions();
         var delegation = RequestedDelegation;
         var workspace = RequestedAgentWorkspace;
-        await GuardedAsync(async () =>
-        {
-            string? expected = null;
-            if (target?.Local == true)
-            {
-                var snapshot = await connection!.RepositoryStatusAsync(target.Id);
-                var description = DescribeBranch(target, snapshot, model ?? access.Model, workspace);
-                if (!await ConfirmAsync("Start in a new worktree?", description, "Start")) return;
-                expected = snapshot.Base;
-            }
+        var files = ViewModel.Attachments.Items.Select(item => item.File.Id).ToArray();
+        var request = new TurnRequest(detail?.Id, detail?.Version, target?.Id, model, reasoning,
+            null, prompt, debug, grants, string.Join(",", files), delegation, workspace);
+        await GuardedAsync(() => PrepareTurnAsync(peer, target, request, files, project), submitting: true);
+    }
 
-            var files = ViewModel.Attachments.Items.Select(item => item.File.Id).ToArray();
-            if (files.Length > 0 && !await UploadAttachmentsAsync()) return;
-            var request = new TurnRequest(detail?.Id, detail?.Version, target?.Id, model, reasoning,
-                expected, prompt, debug, grants, string.Join(",", files), delegation, workspace);
-            var key = lastTurn is { } last && last.Request == request ? last.Key : Guid.NewGuid();
-            lastTurn = (request, key);
-            var next = detail switch
-            {
-                { } prior => await connection!.Sessions.SubmitTurnAsync(prior.Id, key, prior.Version,
-                    prompt, model, prior.CanQueue ? prior.Attempt : null, reasoning, debug, grants, files, default),
-                null when expected != null => await connection!.CreateLocalTurnAsync(
-                    key, target!.Id, prompt, model, expected, reasoning, debug, grants, files, delegation, workspace, default),
-                _ => await connection!.Sessions.CreateTurnAsync(
-                    key, target!.Id, prompt, model, reasoning, debug, grants, files, delegation, workspace, default)
-            };
-            lastTurn = null;
-            permissionOwner = null;
-            ViewModel.Attachments.Clear();
-            Prompt.Text = "";
-            ResetFiles();
-            Accept(next);
-            if (target == null)
-                ReturnToLatest();
-            else
-                await OrganizeNewSessionAsync(next.Id, project);
-        }, submitting: true);
+    private async Task PrepareTurnAsync(CodeConnection peer, CodeTarget? target, TurnRequest request,
+        Guid[] files, ProjectChoice? project)
+    {
+        bool Current() => !closed && connection == peer && detail?.Id == request.Id && detail?.Version == request.Version;
+        if (!Current() || access == null) return;
+        if (target?.Local is true)
+        {
+            var snapshot = await peer.RepositoryStatusAsync(target.Id);
+            var description = DescribeBranch(target, snapshot, request.Model ?? access.Model, request.AgentWorkspace);
+            if (!await ConfirmAsync("Start in a new worktree?", description, "Start")) return;
+            request = request with { Base = snapshot.Base };
+        }
+
+        if (!Current()) return;
+        if (files.Length > 0 && !await UploadAttachmentsAsync()) return;
+        if (Current()) await PostTurnAsync(peer, request, files, project);
+    }
+
+    private bool CanSubmitDraft() => !string.IsNullOrWhiteSpace(Prompt.Text) &&
+        detail is not { CanContinue: false, CanQueue: false } && UpdateAttachments();
+
+    private async Task PostTurnAsync(CodeConnection peer, TurnRequest request, Guid[] files, ProjectChoice? project)
+    {
+        var key = lastTurn is { } last && last.Request == request ? last.Key : Guid.NewGuid();
+        lastTurn = (request, key);
+        var next = detail switch
+        {
+            { } prior => await peer.Sessions.SubmitTurnAsync(prior.Id, key, prior.Version,
+                request.Text, request.Model, prior.CanQueue ? prior.Attempt : null, request.Reasoning, request.Debug,
+                request.Grants, files, default),
+            null when request.Target == null => throw new InvalidDataException("Choose a repository to start a task."),
+            null when request.Base != null => await peer.CreateLocalTurnAsync(
+                key, request.Target, request.Text, request.Model, request.Base, request.Reasoning, request.Debug,
+                request.Grants, files, request.Delegation, request.AgentWorkspace, default),
+            null => await peer.Sessions.CreateTurnAsync(
+                key, request.Target, request.Text, request.Model, request.Reasoning, request.Debug,
+                request.Grants, files, request.Delegation, request.AgentWorkspace, default)
+        };
+        lastTurn = null;
+        permissionOwner = null;
+        ViewModel.Attachments.Clear();
+        Prompt.Text = "";
+        ResetFiles();
+        Accept(next);
+        if (request.Target == null)
+            ReturnToLatest();
+        else
+            await OrganizeNewSessionAsync(next.Id, project);
     }
 
     // Creating a session and organizing it are separate operations. A failed move
@@ -110,7 +126,7 @@ public sealed partial class Workbench
     private async Task OrganizeNewSessionAsync(string id, ProjectChoice? project)
     {
         Search.Text = "";
-        if (project is not { Id.Length: > 0 } || navigator.Projects == null)
+        if (project is not { Id.Length: > 0 } || navigator.Projects == null || connection == null)
         {
             SelectAllSessions();
             return;
@@ -118,7 +134,7 @@ public sealed partial class Workbench
 
         try
         {
-            var result = await connection!.AssignSessionAsync(navigator.Projects.Version, id, project.Id);
+            var result = await connection.AssignSessionAsync(navigator.Projects.Version, id, project.Id);
             navigator.Load(result);
             RefreshProjects();
         }
@@ -142,9 +158,11 @@ public sealed partial class Workbench
 
     private async void PushClick(object sender, RoutedEventArgs args) => await ActAsync("push");
 
-    private Task ActAsync(string action) => GuardedAsync(async () =>
+    private Task ActAsync(string action) => GuardedAsync(() => ApplyReviewActionAsync(action));
+
+    private async Task ApplyReviewActionAsync(string action)
     {
-        if (connection == null || detail == null || access?.Allows(detail, action) != true || dirty) return;
+        if (connection == null || detail == null || access?.Allows(detail, action) is not true || dirty) return;
         string? body = null;
         if (action == "recover" &&
             !await ConfirmAsync("Verify retained checkout?", $"{detail.Repository} · {detail.Host}\n{detail.Branch}\nReview  {detail.Review?.Revision}\n\nVerify the retained files against this review. No interrupted command or queued follow-up will run again.", "Verify")) return;
@@ -156,33 +174,43 @@ public sealed partial class Workbench
 
         if (action is "commit" or "push")
         {
-            if (action == "push" && detail.Github == true) return;
-            await VerifyLocalAsync();
-            if (stale) return;
+            var publication = await ConfirmPublicationAsync(detail, connection, action);
+            if (!publication.Accepted) return;
+            body = publication.Message;
         }
-
-        var target = detail.PublicationSummary;
-        if (action == "commit")
-        {
-            if (CanStage && (await connection.DiffAsync(detail.Id, "staged")).Files is { Length: > 0 } &&
-                (await connection.DiffAsync(detail.Id, "unstaged")).Files is { Length: > 0 })
-            {
-                Warn("Only part of this checkout is staged. Stage all remaining changes or unstage everything before committing the reviewed revision.");
-                return;
-            }
-            var note = new TextBox { Header = "Commit message", MaxLength = 500 };
-            if (!await ConfirmAsync("Commit all reviewed changes?", $"{target}\nPushing requires separate approval.", "Commit", note)) return;
-            body = note.Text.Trim();
-        }
-        else if (action == "push" &&
-            !await ConfirmAsync("Push the reviewed commit?", $"{target}\n{detail.CommitSha}\nDestination: {detail.Destination}", "Push"))
-            return;
 
         var result = await connection.Sessions.ActAsync(Guid.NewGuid(), detail, action, body);
         if (action == "comment") Comment.Text = "";
         else ResetFiles();
         Accept(result);
-    });
+    }
+
+    private async Task<(bool Accepted, string? Message)> ConfirmPublicationAsync(CodeSession session,
+        CodeConnection peer, string action)
+    {
+        if (action == "push" && session.Github is true) return (false, null);
+        await VerifyLocalAsync();
+        if (stale || detail != session || connection != peer) return (false, null);
+
+        var target = session.PublicationSummary;
+        if (action == "push")
+        {
+            var approved = await ConfirmAsync("Push the reviewed commit?",
+                $"{target}\n{session.CommitSha}\nDestination: {session.Destination}", "Push");
+            return (approved, null);
+        }
+
+        if (CanStage && (await peer.DiffAsync(session.Id, "staged")).Files is { Length: > 0 } &&
+            (await peer.DiffAsync(session.Id, "unstaged")).Files is { Length: > 0 })
+        {
+            Warn("Only part of this checkout is staged. Stage all remaining changes or unstage everything before committing the reviewed revision.");
+            return (false, null);
+        }
+        var note = new TextBox { Header = "Commit message", MaxLength = 500 };
+        var commit = await ConfirmAsync("Commit all reviewed changes?",
+            $"{target}\nPushing requires separate approval.", "Commit", note);
+        return (commit, note.Text.Trim());
+    }
 
     private void ResetFiles()
     {
@@ -206,18 +234,18 @@ public sealed partial class Workbench
         DisplayPanel();
         if (View.SelectedItem == FilesTab) UpdateControls();
         if (View.SelectedItem == AppTab) await DiscoverAppEntriesAsync();
-        if (View.SelectedItem == TerminalTab && shell?.Dap == true)
+        if (View.SelectedItem == TerminalTab && shell?.Dap is true)
             DebugPanel.ShowSnapshot(shell, $"{pairedEndpoint}\n{shellSession}");
         if (View.SelectedItem == SideTab) await GuardedAsync(LoadSideAsync);
         if (View.SelectedItem == FilesTab && Paths.ItemsSource == null)
             await LoadFilesAsync();
     }
 
-    private bool Interactive => access?.CanEdit(detail) == true;
+    private bool Interactive => access?.CanEdit(detail) is true;
 
     private async void FileSelected(object sender, SelectionChangedEventArgs args)
     {
-        if (busy || !CanSwitchFile || settingPaths || listing != null || Paths.SelectedItem is not string path) return;
+        if (busy || !CanSwitchFile || settingPaths || listing.IsPending || Paths.SelectedItem is not string path) return;
         if (opened?.Path != path) await SwitchDocumentAsync(path);
     }
 
@@ -227,13 +255,7 @@ public sealed partial class Workbench
         var file = await peer.ReadAsync(session.Id, path);
         bool Current() => !closed && session == detail && peer == connection && peer.ExpiresAt > DateTimeOffset.UtcNow;
         if (!Current()) return;
-        if (dirty && opened != null && opened.Path != path)
-        {
-            if (!CanSwitchFile || CurrentDraft is not { } key) return;
-            if (!await PersistDraftAsync(key, debounce: false) || !Current()) return;
-            protectedTabs.Add(opened.Path);
-            editedDraft = null;
-        }
+        if (!await KeepCurrentDraftAsync(path, Current)) return;
         PreviewPage.Reset();
         mergeDraft = null;
         opened = file;
@@ -253,6 +275,16 @@ public sealed partial class Workbench
             await SetDocumentModeAsync(false);
     }
 
+    private async Task<bool> KeepCurrentDraftAsync(string path, Func<bool> current)
+    {
+        if (!dirty || opened == null || opened.Path == path) return true;
+        if (!CanSwitchFile || CurrentDraft is not { } key) return false;
+        if (!await PersistDraftAsync(key, debounce: false) || !current()) return false;
+        protectedTabs.Add(opened.Path);
+        editedDraft = null;
+        return true;
+    }
+
     private void Edited(object sender, TextChangedEventArgs args)
     {
         if (opened != null) MeasureEdit();
@@ -260,7 +292,7 @@ public sealed partial class Workbench
 
     // WinUI normalizes incoming line endings. Keep the original file's newline convention on save.
     private string EditedText() => Source.Text.ReplaceLineEndings(
-        opened?.Content.Contains("\r\n", StringComparison.Ordinal) == true ? "\r\n" : "\n");
+        opened?.Content.Contains("\r\n", StringComparison.Ordinal) is true ? "\r\n" : "\n");
 
     private void MeasureEdit()
     {
@@ -301,11 +333,15 @@ public sealed partial class Workbench
     {
         if (stale || !Interactive || connection == null || opened == null || detail == null || !dirty) return;
         var path = opened.Path;
-        if (mergeDraft != null && (!CanUseTerminal || access?.MergePreview != true ||
-            MergeResolution.HasMarkers(Source.Text) || mergeDraft.Revision != opened.Revision || mergeDraft.Path != path)) return;
-        var saved = mergeDraft == null
-            ? await connection.SaveAsync(detail.Id, Guid.NewGuid(), detail.Version, opened, EditedText())
-            : await connection.Sessions.SaveMergeAsync(access!, detail, Guid.NewGuid(), mergeDraft, EditedText());
+        CodeSession saved;
+        if (mergeDraft == null)
+            saved = await connection.SaveAsync(detail.Id, Guid.NewGuid(), detail.Version, opened, EditedText());
+        else
+        {
+            if (!CanUseTerminal || access?.MergePreview is not true || MergeResolution.HasMarkers(Source.Text) ||
+                mergeDraft.Revision != opened.Revision || mergeDraft.Path != path) return;
+            saved = await connection.Sessions.SaveMergeAsync(access, detail, Guid.NewGuid(), mergeDraft, EditedText());
+        }
         await RemoveDraftAsync();
         mergeDraft = null;
         Accept(saved);
@@ -315,7 +351,7 @@ public sealed partial class Workbench
             ResetFiles();
     }
 
-    private bool CanUseTerminal => access?.CanUseTerminal(detail) == true;
+    private bool CanUseTerminal => access?.CanUseTerminal(detail) is true;
 
     private async void ExecuteCommand(object sender, RoutedEventArgs args)
     {

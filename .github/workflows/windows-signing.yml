@@ -62,7 +62,7 @@ jobs:
               $lines += "Approved SHA-256 $env:APPROVED_HASH"
           }
           $lines += if ($env:OPERATION -eq 'Sign') { '**Requests billable publisher signatures.**' } else { 'No signature will be requested.' }
-          ($lines -join "`n`n") | Set-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          ($lines -join ([Environment]::NewLine * 2)) | Set-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
 
   release:
     needs: review

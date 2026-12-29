@@ -29,7 +29,7 @@ public sealed partial class Workbench
         var toggle = (Button)CurrentRun.FindName("ActivityButton");
         var chevron = (FontIcon)CurrentRun.FindName("ReasoningChevron");
         var path = Path.Combine(AppContext.BaseDirectory, "activity-memory.csv");
-        File.WriteAllText(path, "cycle,privateBytes,managedBytes,handles,retainedRows\n");
+        await File.WriteAllTextAsync(path, "cycle,privateBytes,managedBytes,handles,retainedRows\n");
 
         for (int round = 1; round <= 16; round++)
         {
@@ -59,7 +59,7 @@ public sealed partial class Workbench
                 GC.Collect();
                 await Task.Delay(120);
                 using var process = Process.GetCurrentProcess();
-                File.AppendAllText(path, $"{round},{process.PrivateMemorySize64},{GC.GetTotalMemory(false)}," +
+                await File.AppendAllTextAsync(path, $"{round},{process.PrivateMemorySize64},{GC.GetTotalMemory(false)}," +
                     $"{process.HandleCount},{updates.Items.Count}\n");
             }
         }

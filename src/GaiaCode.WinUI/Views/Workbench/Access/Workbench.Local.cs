@@ -10,7 +10,7 @@ namespace GaiaCode.Views;
 public sealed partial class Workbench
 {
     private bool HasLocalWorktree => Interactive && detail?.TargetId is { } id &&
-        access?.Targets?.Any(item => item.Local && item.Id == id) == true;
+        access?.Targets?.Any(item => item.Local && item.Id == id) is true;
 
     private bool stale;
     private bool agentOffline;
@@ -28,7 +28,7 @@ public sealed partial class Workbench
 
     private void SetWorkspaceStatus(bool? current)
     {
-        stale = current != true;
+        stale = current is not true;
         agentOffline = current == null;
         if (agentOffline) retryRead.Fail(Environment.TickCount64);
         else Recovered();
@@ -43,7 +43,7 @@ public sealed partial class Workbench
 
     private async Task VerifyLocalAsync()
     {
-        if (connection == null || !HasLocalWorktree || detail == null || access?.WorktreeStatus != true) return;
+        if (connection == null || !HasLocalWorktree || detail == null || access?.WorktreeStatus is not true) return;
         try
         {
             SetWorkspaceStatus(await connection.IsWorktreeCurrentAsync(detail));

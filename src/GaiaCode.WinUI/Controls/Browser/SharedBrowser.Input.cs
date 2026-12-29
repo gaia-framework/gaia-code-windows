@@ -36,10 +36,10 @@ public sealed partial class SharedBrowser
 
     private void ChangeOrigin(object sender, SelectionChangedEventArgs args)
     {
-        if (Origins.SelectedItem is string origin) StartAddress.Text = origin;
+        if (this.Origins.SelectedItem is string origin) this.StartAddress.Text = origin;
     }
 
-    private string? InitialAddress => StartAddress.Visibility == Visibility.Visible ? StartAddress.Text.Trim() : null;
+    private string? InitialAddress => this.StartAddress.Visibility == Visibility.Visible ? this.StartAddress.Text.Trim() : null;
 
     private void AddressChanged(object sender, TextChangedEventArgs args) => UpdateAddresses();
 
@@ -48,17 +48,17 @@ public sealed partial class SharedBrowser
         if (Model is not { } model) return;
 
         var selected = Targets.SelectedItem as CodeBrowserTarget;
-        var waiting = selected?.Kind == "workspace" && !model.WorkspaceReady;
+        var waiting = selected?.Kind == WorkspaceKind && !model.WorkspaceReady;
         OpenButton.IsEnabled = model.CanOpen(selected, InitialAddress);
-        StartHint.Visibility = Show(waiting || selected?.AllowsAddress(InitialAddress) == false);
+        StartHint.Visibility = Show(waiting || selected?.AllowsAddress(InitialAddress) is false);
         StartHint.Text = selected switch
         {
-            { Kind: "workspace" } when waiting => "You can open saved files once a turn finishes with a review snapshot.",
-            { Kind: "private", Origins: [var site] } => $"Use {site} or a page on that site.",
-            { Kind: "private" } => "Use an approved HTTPS site above.",
+            { Kind: WorkspaceKind } when waiting => "You can open saved files once a turn finishes with a review snapshot.",
+            { Kind: PrivateKind, Origins: [var site] } => $"Use {site} or a page on that site.",
+            { Kind: PrivateKind } => "Use an approved HTTPS site above.",
             _ => "Use a relative path to a saved HTML, JavaScript or TypeScript file."
         };
-        var valid = model.CurrentTarget is { Kind: "private" or "workspace" } destination
+        var valid = model.CurrentTarget is { Kind: PrivateKind or WorkspaceKind } destination
             ? destination.AllowsAddress(Address.Text.Trim()) : !string.IsNullOrWhiteSpace(Address.Text);
         Go.IsEnabled = valid && model.CanSend("navigate");
         NewTab.IsEnabled = valid && model.CanSend("newTab");
@@ -85,15 +85,15 @@ public sealed partial class SharedBrowser
 
     private async void Take(object sender, RoutedEventArgs args) => await SendAsync(new("takeover"));
 
-    private void HandoffOpening(object sender, object args)
+    private void HandoffOpening(object _, object __)
     {
         confirmingHandoff = Model?.CanSend("release") == true;
         ListSharedTabs(Model?.Session);
         HandoffScope.Text = Model?.Session switch
         {
-            { Kind: "chrome", Tabs.Length: > 1 } page =>
+            { Kind: ChromeKind, Tabs.Length: > 1 } page =>
                 $"Your next prompt can use all {page.Tabs.Length} approved Chrome tabs, even in the background. Take over pauses agent input. Stop ends sharing.",
-            { Kind: "chrome" } =>
+            { Kind: ChromeKind } =>
                 "Your next prompt can use this Chrome tab. It stays shared in the background until you choose Stop. Take over pauses agent input.",
             _ => "Your next prompt can use this tab. Switching views keeps it shared. Choose Take over to pause agent input."
         };
@@ -177,7 +177,7 @@ public sealed partial class SharedBrowser
             Typing.Text = "";
     }
 
-    private BrowserViewport? DesiredViewport => BrowserViewport.Fit(Canvas.ActualWidth, Canvas.ActualHeight, 1);
+    private BrowserViewport? DesiredViewport => BrowserViewport.Fit(this.Canvas.ActualWidth, this.Canvas.ActualHeight, 1);
 
     private void FitCanvas(object sender, SizeChangedEventArgs args)
     {

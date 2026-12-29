@@ -73,9 +73,9 @@ public sealed partial class Workbench
     // Only use the application scroll handler after the initial anchor has settled.
     private async Task SeedHistoryAsync(int start)
     {
-        var page = await connection!.Sessions.GetHistoryPageAsync(detail!.Id, start: start);
+        var historyPage = await connection!.Sessions.GetHistoryPageAsync(detail!.Id, start: start);
         pausePaging = true;
-        turns.Apply(page, false, true);
+        turns.Apply(historyPage, false, true);
         UpdateHistory();
         Conversation.UpdateLayout();
         Conversation.ChangeView(null, 0, null, true);
@@ -89,7 +89,7 @@ public sealed partial class Workbench
         var endpoint = new Uri(Environment.GetEnvironmentVariable("GAIA_SMOKE_ENDPOINT")!);
         Ensure(endpoint.IsLoopback);
         var log = Path.Combine(AppContext.BaseDirectory, "scale-remote.txt");
-        File.WriteAllText(log, "WinUI using the disposable real Code backend, no task writes\n");
+        await File.WriteAllTextAsync(log, "WinUI using the disposable real Code backend, no task writes\n");
         void Observe(string text) => File.AppendAllText(log, $"{text}\n");
 
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1430, 920));
@@ -113,9 +113,9 @@ public sealed partial class Workbench
 
             var timings = new List<double>();
             var peakControls = 0;
-            for (int page = 0; page < 16; page++)
+            for (int pageIndex = 0; pageIndex < 16; pageIndex++)
             {
-                bool earlier = page < 8;
+                bool earlier = pageIndex < 8;
                 int start = turns.Start;
                 int end = turns.End;
                 watch.Restart();
@@ -171,7 +171,7 @@ public sealed partial class Workbench
         }
 
         var log = Path.Combine(AppContext.BaseDirectory, "scale-results.txt");
-        File.WriteAllText(log, "WinUI physical window with local synthetic HTTP server\n");
+        await File.WriteAllTextAsync(log, "WinUI physical window with local synthetic HTTP server\n");
         void Observe(string text) => File.AppendAllText(log, $"{text}\n");
 
         using var fixture = new ToolsFixture();
@@ -189,6 +189,89 @@ public sealed partial class Workbench
         Observe($"Latest {turns.Start} to {turns.End}, realized {actionBars.Count}, scroll {Conversation.VerticalOffset:F0} of {Conversation.ScrollableHeight:F0}");
         Ensure(turns.Total == 100000 && turns.Start == 99960 && SummaryActions.Index == 99999);
         Ensure(Conversation.ScrollableHeight - Conversation.VerticalOffset <= 12);
+        await CheckScaleTabsAsync();
+
+        const string draft = "Keep this follow-up in progress.";
+        Prompt.Text = draft;
+        await SeedHistoryAsync(49999);
+        await CaptureAsync("scale-middle", ElementTheme.Dark);
+        Observe($"Seed {turns.Start} to {turns.End}, realized {actionBars.Count}, scroll {Conversation.VerticalOffset:F0}");
+        Ensure(turns.Start == 49999 && turns.HasEarlier && turns.HasLater);
+        Ensure(actionBars.Any(bar => bar.Index == 49999));
+
+        Conversation.ChangeView(null, 700, null, true);
+        await Task.Delay(200);
+        var visible = actionBars.First(bar => bar.DataContext is ConversationTurn &&
+            bar.TransformToVisual(Conversation).TransformPoint(default).Y is > 0 and < 240);
+        var index = visible.Index;
+        double y = visible.TransformToVisual(Conversation).TransformPoint(default).Y;
+        await LoadPageAsync(true);
+        await Task.Delay(300);
+        var anchor = actionBars.FirstOrDefault(bar => bar.Index == index);
+        var delta = anchor?.TransformToVisual(Conversation).TransformPoint(default).Y - y;
+        Observe($"Append earlier page at {index} anchor displacement {delta} dp, scroll {Conversation.VerticalOffset:F0}");
+        Ensure(delta.HasValue && Math.Abs(delta.Value) <= 3);
+        Ensure(Conversation.ScrollableWidth == 0);
+
+        Conversation.ChangeView(null, 3, null, true);
+        await Task.Delay(400);
+        Observe($"Automatic earlier page {turns.Start} offset {Conversation.VerticalOffset:F0}");
+        Ensure(turns.Start == 49919);
+        Ensure(Prompt.Text == draft);
+
+        var end = turns.End;
+        fixture.FailPageOnce = true;
+        Conversation.ChangeView(null, Conversation.ScrollableHeight - 3, null, true);
+        await Task.Delay(400);
+        Ensure(turns.End == end && RetryHistoryPage.Visibility == Visibility.Visible);
+        InvokeButton(RetryHistoryPage);
+        await Task.Delay(400);
+        Ensure(turns.End == end + 40 && RetryHistoryPage.Visibility == Visibility.Collapsed);
+        Observe($"Automatic newer page and retry after HTTP 503, end {turns.End}");
+
+        end = turns.End;
+        Conversation.ChangeView(null, Conversation.ScrollableHeight - 3, null, true);
+        await Task.Delay(400);
+        Ensure(turns.End == end + 40 && Prompt.Text == draft);
+        Observe($"Automatic newer page with preserved draft, end {turns.End}");
+
+        var timings = new List<double>();
+        int peak = 0;
+        for (int pageIndex = 0; pageIndex < 20; pageIndex++)
+        {
+            watch.Restart();
+            await LoadPageAsync(pageIndex < 10);
+            Conversation.UpdateLayout();
+            timings.Add(watch.Elapsed.TotalMilliseconds);
+            peak = Math.Max(peak, actionBars.Count);
+            await Task.Delay(60);
+            Ensure(turns.Rows.Count <= ConversationWindow.Capacity);
+        }
+
+        Observe($"20 pages, median {timings.Order().ElementAt(10):F1} ms, max {timings.Max():F1} ms, peak action bars {peak}, reads {fixture.PageReads}");
+        Ensure(peak < 40 && fixture.PageReads >= 22);
+        await SeedHistoryAsync(0);
+        Ensure(turns.Start == 0);
+        await CaptureAsync("scale-first", ElementTheme.Light);
+        ReturnToLatest();
+        await Task.Delay(250);
+        Ensure(turns.Start == 99960 && SummaryActions.Index == 99999);
+        Ensure(Prompt.Text == draft);
+        Prompt.Text = "";
+
+        var panel = await CheckScaleCallsAsync(fixture, Observe);
+
+        if (historyOnly)
+        {
+            await CheckScaleUpdatesAsync(fixture, panel, draft, Observe);
+            return;
+        }
+
+        await CheckTrayLifecycleAsync(Observe);
+    }
+
+    private async Task CheckScaleTabsAsync()
+    {
         Ensure(View.OpenCount == 1 && View.SelectedItem == View.Items[0]);
 
         var plus = Descendants<Button>(View).Single(button => button.Name == "AddButton");
@@ -234,75 +317,10 @@ public sealed partial class Workbench
         InvokeButton(ResumeTools);
         await Task.Delay(220);
         Ensure(paneOpen && Body.Visibility == Visibility.Visible);
+    }
 
-        const string draft = "Keep this follow-up in progress.";
-        Prompt.Text = draft;
-        await SeedHistoryAsync(49999);
-        await CaptureAsync("scale-middle", ElementTheme.Dark);
-        Observe($"Seed {turns.Start} to {turns.End}, realized {actionBars.Count}, scroll {Conversation.VerticalOffset:F0}");
-        Ensure(turns.Start == 49999 && turns.HasEarlier && turns.HasLater);
-        Ensure(actionBars.Any(bar => bar.Index == 49999));
-
-        Conversation.ChangeView(null, 700, null, true);
-        await Task.Delay(200);
-        var visible = actionBars.Where(bar => bar.DataContext is ConversationTurn &&
-            bar.TransformToVisual(Conversation).TransformPoint(default).Y is > 0 and < 240).First();
-        var index = visible.Index;
-        double y = visible.TransformToVisual(Conversation).TransformPoint(default).Y;
-        await LoadPageAsync(true);
-        await Task.Delay(300);
-        var anchor = actionBars.FirstOrDefault(bar => bar.Index == index);
-        var delta = anchor?.TransformToVisual(Conversation).TransformPoint(default).Y - y;
-        Observe($"Append earlier page at {index} anchor displacement {delta} dp, scroll {Conversation.VerticalOffset:F0}");
-        Ensure(delta.HasValue && Math.Abs(delta.Value) <= 3);
-        Ensure(Conversation.ScrollableWidth == 0);
-
-        Conversation.ChangeView(null, 3, null, true);
-        await Task.Delay(400);
-        Observe($"Automatic earlier page {turns.Start} offset {Conversation.VerticalOffset:F0}");
-        Ensure(turns.Start == 49919);
-        Ensure(Prompt.Text == draft);
-
-        var end = turns.End;
-        fixture.FailPageOnce = true;
-        Conversation.ChangeView(null, Conversation.ScrollableHeight - 3, null, true);
-        await Task.Delay(400);
-        Ensure(turns.End == end && RetryHistoryPage.Visibility == Visibility.Visible);
-        InvokeButton(RetryHistoryPage);
-        await Task.Delay(400);
-        Ensure(turns.End == end + 40 && RetryHistoryPage.Visibility == Visibility.Collapsed);
-        Observe($"Automatic newer page and retry after HTTP 503, end {turns.End}");
-
-        end = turns.End;
-        Conversation.ChangeView(null, Conversation.ScrollableHeight - 3, null, true);
-        await Task.Delay(400);
-        Ensure(turns.End == end + 40 && Prompt.Text == draft);
-        Observe($"Automatic newer page with preserved draft, end {turns.End}");
-
-        var timings = new List<double>();
-        int peak = 0;
-        for (int page = 0; page < 20; page++)
-        {
-            watch.Restart();
-            await LoadPageAsync(page < 10);
-            Conversation.UpdateLayout();
-            timings.Add(watch.Elapsed.TotalMilliseconds);
-            peak = Math.Max(peak, actionBars.Count);
-            await Task.Delay(60);
-            Ensure(turns.Rows.Count <= ConversationWindow.Capacity);
-        }
-
-        Observe($"20 pages, median {timings.Order().ElementAt(10):F1} ms, max {timings.Max():F1} ms, peak action bars {peak}, reads {fixture.PageReads}");
-        Ensure(peak < 40 && fixture.PageReads >= 22);
-        await SeedHistoryAsync(0);
-        Ensure(turns.Start == 0);
-        await CaptureAsync("scale-first", ElementTheme.Light);
-        ReturnToLatest();
-        await Task.Delay(250);
-        Ensure(turns.Start == 99960 && SummaryActions.Index == 99999);
-        Ensure(Prompt.Text == draft);
-        Prompt.Text = "";
-
+    private async Task<VoicePanel> CheckScaleCallsAsync(ToolsFixture fixture, Action<string> log)
+    {
         var panel = callPanel!;
         await panel.RevealAsync();
         await Task.Delay(250);
@@ -317,49 +335,52 @@ public sealed partial class Workbench
         await AwaitVoiceAsync(() => !earlier.IsEnabled && later.IsEnabled, "Show earlier messages");
         var calls = (ComboBox)panel.FindName("CallPicker");
         Ensure(calls.Items.Count == 2 && calls.SelectedItem is SavedCall { CallId: "calendar" });
-        Observe("Earlier voice page recovered after HTTP 503 and kept the selected call.");
+        log("Earlier voice page recovered after HTTP 503 and kept the selected call.");
         await CaptureAsync("scale-calls", ElementTheme.Dark);
         InvokeButton(later);
         await Task.Delay(200);
         Ensure(earlier.IsEnabled && !later.IsEnabled);
+        return panel;
+    }
 
-        if (historyOnly)
+    private async Task CheckScaleUpdatesAsync(ToolsFixture fixture, VoicePanel panel, string draft, Action<string> log)
+    {
+        ReturnToLatest();
+        await Task.Delay(250);
+        var current = detail!;
+        var kept = turns.Rows[^1];
+        var next = current with
         {
-            ReturnToLatest();
-            await Task.Delay(250);
-            var current = detail!;
-            var kept = turns.Rows[^1];
-            var next = current with
-            {
-                History = [.. current.History![1..], new("Check again", "Verified")],
-                HistoryStart = 99961,
-                HistoryTotal = 100001,
-                Version = current.Version + 1,
-                Message = "Verified"
-            };
-            Accept(next);
-            await Task.Delay(300);
-            Ensure(ReferenceEquals(kept, turns.Rows[^2]) && turns.Start == 99961 && SummaryActions.Index == 100000);
-            Ensure(Conversation.ScrollableHeight - Conversation.VerticalOffset <= 12);
-            Observe("New turn retained overlapping row controls and followed the latest answer.");
+            History = [.. current.History![1..], new("Check again", "Verified")],
+            HistoryStart = 99961,
+            HistoryTotal = 100001,
+            Version = current.Version + 1,
+            Message = "Verified"
+        };
+        Accept(next);
+        await Task.Delay(300);
+        Ensure(ReferenceEquals(kept, turns.Rows[^2]) && turns.Start == 99961 && SummaryActions.Index == 100000);
+        Ensure(Conversation.ScrollableHeight - Conversation.VerticalOffset <= 12);
+        log("New turn retained overlapping row controls and followed the latest answer.");
 
-            Prompt.Text = draft;
-            fixture.Update = next with { HistoryTotal = 100002 };
-            try
-            {
-                await OpenAsync(next.Id);
-                throw new InvalidOperationException("Invalid history was accepted.");
-            }
-            catch (InvalidDataException)
-            {
-                Ensure(ReferenceEquals(next, detail) && ReferenceEquals(kept, turns.Rows[^2]));
-                Ensure(Prompt.Text == draft && callPanel == panel);
-            }
-            Observe("Rejected invalid history before releasing the workspace, draft or call panel.");
-            await DisconnectAsync();
-            return;
+        Prompt.Text = draft;
+        fixture.Update = next with { HistoryTotal = 100002 };
+        try
+        {
+            await OpenAsync(next.Id);
+            throw new InvalidOperationException("Invalid history was accepted.");
         }
+        catch (InvalidDataException)
+        {
+            Ensure(ReferenceEquals(next, detail) && ReferenceEquals(kept, turns.Rows[^2]));
+            Ensure(Prompt.Text == draft && callPanel == panel);
+        }
+        log("Rejected invalid history before releasing the workspace, draft or call panel.");
+        await DisconnectAsync();
+    }
 
+    private async Task CheckTrayLifecycleAsync(Action<string> log)
+    {
         await CaptureDialogAsync("scale-preferences", () => InvokeButton(SettingsButton), inspect: async dialog =>
         {
             var editor = (SpeechSettingsPanel)dialog.Content;
@@ -370,20 +391,20 @@ public sealed partial class Workbench
         ConfigureTray(TrayBehavior.MinimizeAndClose);
         AppWindow.Changed += PresenterChanged;
         await Task.Delay(250);
-        Observe($"Tray ready {tray?.Ready}");
+        log($"Tray ready {tray?.Ready}");
         Ensure(tray?.Ready == true);
         var icon = tray!;
         var presenter = (OverlappedPresenter)AppWindow.Presenter;
         presenter.Minimize();
         await Task.Delay(400);
-        Observe($"Minimize hidden {!Visible}");
+        log($"Minimize hidden {!Visible}");
         Ensure(!Visible);
         ((MenuFlyoutItem)icon.FindName("Open")).Command.Execute(null);
         await Task.Delay(350);
         Ensure(Visible && !closed);
         Ensure(PostWindowMessage(WinRT.Interop.WindowNative.GetWindowHandle(this), 0x0010, 0, 0));
         await Task.Delay(350);
-        Observe($"Close kept window alive {!closed}");
+        log($"Close kept window alive {!closed}");
         Ensure(!closed && !Visible);
         ShowFromTray();
         ConfigureTray(TrayBehavior.Disabled);
@@ -391,7 +412,7 @@ public sealed partial class Workbench
         ConfigureTray(TrayBehavior.Close);
         ((MenuFlyoutItem)tray!.FindName("Quit")).Command.Execute(null);
         await Task.Delay(500);
-        Observe($"Quit closed {closed}, tray released {tray == null}");
+        log($"Quit closed {closed}, tray released {tray == null}");
         Ensure(closed && tray == null && connection == null);
     }
 }

@@ -82,9 +82,13 @@ public sealed partial class ReplyActions : UserControl
     private void ShowPlayback()
     {
         bool playing = ReferenceEquals(player?.Owner, this);
-        string label = recording == null
-            ? playing ? "Stop reading" : "Read aloud"
-            : playing ? "Stop original recording" : "Play original recording";
+        var label = (recording, playing) switch
+        {
+            (null, true) => "Stop reading",
+            (null, false) => "Read aloud",
+            (_, true) => "Stop original recording",
+            _ => "Play original recording"
+        };
         ListenIcon.Glyph = playing ? "\uE71A" : "\uE767";
         AutomationProperties.SetName(Listen, label);
         ToolTipService.SetToolTip(Listen, label);

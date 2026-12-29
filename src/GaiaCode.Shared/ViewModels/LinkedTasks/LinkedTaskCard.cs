@@ -23,8 +23,12 @@ public sealed class LinkedTaskCard
         Message = session?.Message ?? "";
         var summary = session?.History?.LastOrDefault()?.Summary;
         Summary = summary == Message ? "" : summary ?? "";
-        Revision = string.IsNullOrWhiteSpace(review?.Revision) ? "" : $"Saved review  ·  {review.Revision[..Math.Min(10, review.Revision.Length)]}" +
-            (review.Truncated ? "  ·  Incomplete" : "");
+        Revision = "";
+        if (!string.IsNullOrWhiteSpace(review?.Revision))
+        {
+            Revision = $"Saved review  ·  {review.Revision[..Math.Min(10, review.Revision.Length)]}";
+            if (review.Truncated) Revision += "  ·  Incomplete";
+        }
         var files = (review?.Files ?? []).OfType<CodeChange>().ToArray();
         FileHeading = $"Changed files ({files.Length})";
         Files = string.Join("\n", files.Select(item => $"{item.Status}   {item.Path}"));

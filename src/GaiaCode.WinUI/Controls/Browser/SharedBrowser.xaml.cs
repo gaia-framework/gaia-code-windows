@@ -10,6 +10,11 @@ namespace GaiaCode.Controls;
 
 public sealed partial class SharedBrowser : UserControl
 {
+    private const string ComputerKind = "computer";
+    private const string ChromeKind = "chrome";
+    private const string PrivateKind = "private";
+    private const string WorkspaceKind = "workspace";
+
     private readonly DispatcherTimer reader = new() { Interval = TimeSpan.FromMilliseconds(1500) };
     private readonly DispatcherTimer resize = new() { Interval = TimeSpan.FromMilliseconds(320) };
     private CodeConnection? peer;
@@ -154,14 +159,22 @@ public sealed partial class SharedBrowser : UserControl
             binding = false;
         }
 
-        if (page == null || model.Paused || model.NeedsRefresh)
+        UpdateReader(page != null && !model.Paused && !model.NeedsRefresh);
+
+        if (!model.Busy && !model.NeedsRefresh)
+        {
+            var fallback = page?.Kind == ComputerKind ? "Open desktop" : "Open browser";
+            ActivityChanged?.Invoke(page == null ? null : new(page.Label, page.Controller,
+                page.Events.LastOrDefault()?.Title ?? fallback, page.Events.Length));
+        }
+    }
+
+    private void UpdateReader(bool active)
+    {
+        if (!active)
             reader.Stop();
         else if (!reader.IsEnabled)
             reader.Start();
-
-        if (!model.Busy && !model.NeedsRefresh)
-            ActivityChanged?.Invoke(page == null ? null : new(page.Label, page.Controller,
-                page.Events.LastOrDefault()?.Title ?? (page.Kind == "computer" ? "Open desktop" : "Open browser"), page.Events.Length));
     }
 
     private void RenderSetup(SharedBrowserViewModel model)
@@ -193,73 +206,96 @@ public sealed partial class SharedBrowser : UserControl
         var approved = target?.Origins ?? [];
         OpenButton.Visibility = Show(target != null);
         UpdateSetupHeading(ChromeHelp.IsExpanded);
-        UpdateSessionLabels(target?.Kind == "computer");
+        UpdateSessionLabels(target?.Kind == ComputerKind);
         SetupTitle.Text = target?.Kind switch
         {
-            "computer" => "Use a private desktop",
-            "chrome" => "Shared Chrome tabs",
+            ComputerKind => "Use a private desktop",
+            ChromeKind => "Shared Chrome tabs",
             _ => "Open a browser"
         };
-        SetupIntro.Text = target?.Kind == "computer" ?
+        SetupIntro.Text = target?.Kind == ComputerKind ?
             "You’ll take control from the active run. Only you can interact with this desktop." :
             "You control the page until you choose to share it.";
         OpenButton.Content = target?.Kind switch
         {
-            "computer" => "Take desktop control",
-            "chrome" => "Connect to Chrome",
+            ComputerKind => "Take desktop control",
+            ChromeKind => "Connect to Chrome",
             _ => "Open browser"
         };
-        Origins.Visibility = Show(target?.Kind == "private" && approved.Length > 1);
+        Origins.Visibility = Show(target?.Kind == PrivateKind && approved.Length > 1);
         Origins.ItemsSource = approved;
         Origins.SelectedIndex = approved.Length > 0 ? 0 : -1;
-        StartAddress.Visibility = Show(target?.Kind is "workspace" or "private");
-        StartAddress.Header = target?.Kind == "private" ? "Approved address" : "Saved file";
-        StartAddress.Text = target?.Kind == "workspace" ? "index.html" : approved.FirstOrDefault() ?? "";
+        StartAddress.Visibility = Show(target?.Kind is WorkspaceKind or PrivateKind);
+        StartAddress.Header = target?.Kind == PrivateKind ? "Approved address" : "Saved file";
+        StartAddress.Text = target?.Kind == WorkspaceKind ? "index.html" : approved.FirstOrDefault() ?? "";
         var description = target?.Kind switch
         {
-            "workspace" => "Enter the path to a saved HTML or script entry.",
-            "private" => "Only approved sites are available. Check the address before sharing.",
-            "chrome" => "Check for private content. Tabs stay shared in the background until you choose Stop.",
-            "computer" => "This shares a connected screen. Close any private windows before opening.",
+            WorkspaceKind => "Enter the path to a saved HTML or script entry.",
+            PrivateKind => "Only approved sites are available. Check the address before sharing.",
+            ChromeKind => "Check for private content. Tabs stay shared in the background until you choose Stop.",
+            ComputerKind => "This shares a connected screen. Close any private windows before opening.",
             _ => "No destinations available. Share tabs in Chrome or check with your server administrator."
         };
-        Hint.Text = string.IsNullOrEmpty(target?.Hint) ? description :
-            target.Kind is "chrome" or "computer" ? target.Hint + "\n" + description : target.Hint;
+        Hint.Text = target switch
+        {
+            { Hint.Length: > 0, Kind: ChromeKind or ComputerKind } => target.Hint + "\n" + description,
+            { Hint.Length: > 0 } => target.Hint,
+            _ => description
+        };
         UpdateAddresses();
     }
 
     private void UpdateSessionLabels(bool desktop)
     {
         var title = desktop ? "Desktop activity" : "Browser activity";
-        if (ActivityTitle.Text == title) return;
+        if (this.ActivityTitle.Text == title) return;
 
-        ActivityTitle.Text = title;
-        AutomationProperties.SetName(Activity, title);
-        ToolTipService.SetToolTip(Activity, title);
-        AutomationProperties.SetName(PageImage, desktop ? "Desktop view" : "Browser view");
-        AutomationProperties.SetName(Typing, desktop ? "Text to send to desktop" : "Text to send to page");
+        this.ActivityTitle.Text = title;
+        AutomationProperties.SetName(this.Activity, title);
+        ToolTipService.SetToolTip(this.Activity, title);
+        AutomationProperties.SetName(this.PageImage, desktop ? "Desktop view" : "Browser view");
+        AutomationProperties.SetName(this.Typing, desktop ? "Text to send to desktop" : "Text to send to page");
         var refresh = desktop ? "Refresh desktop session" : "Refresh browser session";
-        AutomationProperties.SetName(RefreshButton, refresh);
-        ToolTipService.SetToolTip(RefreshButton, refresh);
-        ToolTipService.SetToolTip(CheckState, desktop
+        AutomationProperties.SetName(this.RefreshButton, refresh);
+        ToolTipService.SetToolTip(this.RefreshButton, refresh);
+        ToolTipService.SetToolTip(this.CheckState, desktop
             ? "Check the desktop state without repeating the last action"
             : "Check the browser state without repeating the last action");
     }
 
     private void RenderPage(SharedBrowserViewModel model, CodeBrowserSession page)
     {
-        UpdateSessionLabels(page.Kind == "computer");
+        RenderControlState(model, page);
+        RenderTabs(model, page);
+        RenderNavigation(model, page);
+
+        InputBar.Visibility = Show(page.Actions.Contains("text") || page.Actions.Contains("key"));
+        Typing.IsEnabled = page.Allows("text") && !model.Paused && !model.NeedsRefresh;
+        KeyButton.IsEnabled = model.CanSend("key");
+        UpdateTextButton();
+        UpdateAddresses();
+        RenderImage(page, model);
+        ScheduleResize();
+    }
+
+    private void RenderControlState(SharedBrowserViewModel model, CodeBrowserSession page)
+    {
+        UpdateSessionLabels(page.Kind == ComputerKind);
         var owner = page.Controller == "agent" ? "Agent in control" : "You’re in control";
-        if (page.Kind == "chrome" && page.Tabs.Length > 1) owner += $" · {page.Tabs.Length} shared tabs";
-        ControlState.Text = model.Paused ? owner + " · Viewing paused" :
-            model.NeedsRefresh ? "Refresh required" : owner;
+        if (page.Kind == ChromeKind && page.Tabs.Length > 1) owner += $" · {page.Tabs.Length} shared tabs";
+        ControlState.Text = model switch
+        {
+            { Paused: true } => owner + " · Viewing paused",
+            { NeedsRefresh: true } => "Refresh required",
+            _ => owner
+        };
         StopButton.IsEnabled = model.CanSend("close");
-        StopButton.Content = page.Kind == "computer" ? "Return control" : "Stop";
+        StopButton.Content = page.Kind == ComputerKind ? "Return control" : "Stop";
         var stop = page.Kind switch
         {
-            "computer" => "Return desktop control to the original run",
-            "chrome" when page.Tabs.Length > 1 => "Stop sharing all approved Chrome tabs",
-            "chrome" => "Stop sharing this Chrome tab",
+            ComputerKind => "Return desktop control to the original run",
+            ChromeKind when page.Tabs.Length > 1 => "Stop sharing all approved Chrome tabs",
+            ChromeKind => "Stop sharing this Chrome tab",
             _ => "End the browser for this task"
         };
         ToolTipService.SetToolTip(StopButton, stop);
@@ -273,19 +309,23 @@ public sealed partial class SharedBrowser : UserControl
         TakeOver.IsEnabled = model.CanSend("takeover");
         Delegate.Visibility = Show(page.Allows("release"));
         Delegate.IsEnabled = model.CanSend("release");
+    }
+
+    private void RenderTabs(SharedBrowserViewModel model, CodeBrowserSession page)
+    {
         ScopeHint.Visibility = Show(page.Tabs.Length == 0);
         ScopeHint.Text = page.Kind switch
         {
-            "workspace" => "Saved files · Isolated snapshot",
-            "private" => "Private session",
-            "chrome" => "Shared Chrome tab",
+            WorkspaceKind => "Saved files · Isolated snapshot",
+            PrivateKind => "Private session",
+            ChromeKind => "Shared Chrome tab",
             _ => "Private desktop"
         };
         Tabs.Visibility = Show(page.Tabs.Length > 0);
         TabBar.Visibility = Show(page.Tabs.Length > 0 || page.Allows("release") || page.Allows("takeover"));
         if (Tabs.ItemsSource is not CodeBrowserTab[] previous || !previous.SequenceEqual(page.Tabs))
         {
-            if (page.Kind == "chrome") DismissPageActions();
+            if (page.Kind == ChromeKind) DismissPageActions();
             Tabs.ItemsSource = page.Tabs;
             var selected = page.Tabs.FirstOrDefault(tab => tab.Active);
             Tabs.SelectedItem = selected;
@@ -293,9 +333,13 @@ public sealed partial class SharedBrowser : UserControl
         }
 
         Tabs.IsEnabled = model.CanSend("selectTab");
-        CloseTab.Visibility = Show(page.Kind != "chrome" && page.Actions.Contains("closeTab"));
+        CloseTab.Visibility = Show(page.Kind != ChromeKind && page.Actions.Contains("closeTab"));
         CloseTab.IsEnabled = model.CanSend("closeTab") && page.Tabs.Length > 1;
-        NewTab.Visibility = Show(page.Kind != "chrome" && page.Actions.Contains("newTab"));
+        NewTab.Visibility = Show(page.Kind != ChromeKind && page.Actions.Contains("newTab"));
+    }
+
+    private void RenderNavigation(SharedBrowserViewModel model, CodeBrowserSession page)
+    {
         Back.Visibility = Show(page.Actions.Contains("back"));
         Forward.Visibility = Show(page.Actions.Contains("forward"));
         Reload.Visibility = Show(page.Actions.Contains("reload"));
@@ -316,17 +360,9 @@ public sealed partial class SharedBrowser : UserControl
             Address.Text = page.Address;
             Typing.Text = "";
         }
-
-        InputBar.Visibility = Show(page.Actions.Contains("text") || page.Actions.Contains("key"));
-        Typing.IsEnabled = page.Allows("text") && !model.Paused && !model.NeedsRefresh;
-        KeyButton.IsEnabled = model.CanSend("key");
-        UpdateTextButton();
-        UpdateAddresses();
-        RenderImage(page, model);
-        ScheduleResize();
     }
 
-    private void ActivityOpening(object sender, object args)
+    private void ActivityOpening(object _, object __)
     {
         ActivityText.Text = string.Join("\n\n", (Model?.Session?.Events ?? []).Reverse().Select(entry =>
             $"{entry.At.ToLocalTime():t}  ·  {entry.Actor}\n{entry.Title}"));
@@ -347,8 +383,8 @@ public sealed partial class SharedBrowser : UserControl
             {
                 { NeedsRefresh: true } => "Refresh to resume viewing.",
                 { Paused: true } when page.Controller == "agent" => "Viewing paused. The agent can still interact with the page.",
-                { Paused: true } when page.Kind == "computer" => "Viewing paused. You still have desktop control.",
-                { Paused: true } when page.Kind == "chrome" => "Viewing paused. Chrome is still sharing.",
+                { Paused: true } when page.Kind == ComputerKind => "Viewing paused. You still have desktop control.",
+                { Paused: true } when page.Kind == ChromeKind => "Viewing paused. Chrome is still sharing.",
                 { Paused: true } => "Viewing paused. The browser is still open.",
                 _ => "Waiting for a frame…"
             };
@@ -363,7 +399,7 @@ public sealed partial class SharedBrowser : UserControl
         async Task LoadFrameAsync()
         {
             var bitmap = await CaptureImage.DecodeAsync(jpeg, Math.Min(4096, page.Width),
-                maxEncodedLength: page.Kind == "computer" ? 16_777_216 : 4_000_000);
+                maxEncodedLength: page.Kind == ComputerKind ? 16_777_216 : 4_000_000);
             if (stamp != generation) return;
             PageImage.Source = bitmap;
             PageImage.IsHitTestVisible = true;

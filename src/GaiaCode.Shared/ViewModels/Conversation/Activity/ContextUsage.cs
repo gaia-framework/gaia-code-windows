@@ -12,8 +12,12 @@ public sealed record ContextUsage(CodeRunContext Snapshot)
         100 when Snapshot.InputTokens < Snapshot.UsableTokens => ">99%",
         _ => $"{RoundedPercent:N0}%"
     };
-    public string Label => Snapshot.Accuracy == "measured" ? Rounded :
-        RoundedPercent is > 0 and < 100 ? $"≈{Rounded}" : $"Est. {Rounded}";
+    public string Label => Snapshot.Accuracy switch
+    {
+        "measured" => Rounded,
+        _ when RoundedPercent is > 0 and < 100 => $"≈{Rounded}",
+        _ => $"Est. {Rounded}"
+    };
     public string Description => $"Last request · {Snapshot.Accuracy} at {Snapshot.At.ToLocalTime():G}\n" +
         $"{Label} used · {Snapshot.InputTokens:N0} of {Snapshot.UsableTokens:N0} usable tokens\n" +
         $"{Snapshot.WindowTokens:N0} total · {Snapshot.ReservedOutputTokens:N0} reserved for output";

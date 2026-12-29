@@ -11,19 +11,18 @@ namespace GaiaCode.Views;
 public sealed partial class Workbench
 {
     private QuestionGroup? group;
-    private bool ReviewingAnswers => group?.CanSubmit == true && GroupReview.ItemsSource != null;
+    private bool ReviewingAnswers => group?.CanSubmit is true && GroupReview.ItemsSource != null;
 
     private static bool SameVoiceDrafts(CodePendingQuestion? prior, CodePendingQuestion? next)
     {
-        if (prior?.Id != next?.Id || prior?.Items?.Length != next?.Items?.Length)
-            return false;
-
-        if (prior?.Items is not { } items) return true;
+        if (prior?.Id != next?.Id) return false;
+        if (prior?.Items is not { } items) return next?.Items == null;
+        if (next?.Items is not { } nextItems || items.Length != nextItems.Length) return false;
 
         for (var index = 0; index < items.Length; index++)
         {
             var before = items[index];
-            var after = next!.Items![index];
+            var after = nextItems[index];
             if (before == null || after == null || before.Id != after.Id || before.Text != after.Text ||
                 before.Draft != after.Draft || before.Skipped != after.Skipped ||
                 !SameOptions(before.Options, after.Options))
@@ -49,34 +48,44 @@ public sealed partial class Workbench
 
     private void UpdateGroupActions(bool ready)
     {
-        var review = ReviewingAnswers;
-        UpdateReviewRows(review);
-        if (GroupReview.Visibility != Show(review))
+        var reviewing = ReviewingAnswers;
+        UpdateReviewRows(reviewing);
+        if (GroupReview.Visibility != Show(reviewing))
         {
-            GroupReview.Visibility = Show(review);
+            GroupReview.Visibility = Show(reviewing);
             UpdateComposerLimit();
         }
 
-        GroupReview.IsEnabled = ready;
-        AgentQuestion.Visibility = ReplyInput.Visibility = Show(!review);
-        AnswerOptions.Visibility = Show(!review && AnswerOptions.Items.Count > 0);
-        SkipItem.Visibility = Show(!review);
-        UseVoiceDraft.Visibility = Show(!review && group?.CanUseVoice == true);
-        VoiceChoice.Visibility = Show(!review && group is { HasVoiceChoice: true, CanUseVoice: false });
-        ReviewAnswers.Visibility = Show(!review && group?.CanSubmit == true);
-        ReviewAnswers.IsEnabled = ready && !review && group?.CanSubmit == true;
-        SubmitAnswers.Visibility = Show(review);
-        SubmitAnswers.IsEnabled = ready && !dirty && !stale && review;
-        AutomationProperties.SetName(JumpToReply, review ? "Go to submit" : "Go to reply");
-        ToolTipService.SetToolTip(JumpToReply, review ? "Go to submit" : "Go to reply");
-        AgentAnswer.PlaceholderText = group?.Skipped == true ? "Skipped · Type to answer" : "Reply…";
-        if (group?.CanUseVoice != true && VoiceSuggestion.Text.Length > 0)
+        SetGroupButtons(ready, reviewing);
+        AutomationProperties.SetName(JumpToReply, reviewing ? "Go to submit" : "Go to reply");
+        ToolTipService.SetToolTip(JumpToReply, reviewing ? "Go to submit" : "Go to reply");
+        AgentAnswer.PlaceholderText = group?.Skipped is true ? "Skipped · Type to answer" : "Reply…";
+        if (group?.CanUseVoice is not true && VoiceSuggestion.Text.Length > 0)
         {
             VoiceSuggestion.Text = "";
             AutomationProperties.SetName(UseVoiceDraft, "");
             ToolTipService.SetToolTip(UseVoiceDraft, null);
         }
 
+        UpdateGroupNavigation(ready);
+    }
+
+    private void SetGroupButtons(bool ready, bool reviewing)
+    {
+        GroupReview.IsEnabled = ready;
+        AgentQuestion.Visibility = ReplyInput.Visibility = Show(!reviewing);
+        AnswerOptions.Visibility = Show(!reviewing && AnswerOptions.Items.Count > 0);
+        SkipItem.Visibility = Show(!reviewing);
+        UseVoiceDraft.Visibility = Show(!reviewing && group?.CanUseVoice is true);
+        VoiceChoice.Visibility = Show(!reviewing && group is { HasVoiceChoice: true, CanUseVoice: false });
+        ReviewAnswers.Visibility = Show(!reviewing && group?.CanSubmit is true);
+        ReviewAnswers.IsEnabled = ready && !reviewing && group?.CanSubmit is true;
+        SubmitAnswers.Visibility = Show(reviewing);
+        SubmitAnswers.IsEnabled = ready && !dirty && !stale && reviewing;
+    }
+
+    private void UpdateGroupNavigation(bool ready)
+    {
         if (group == null) return;
 
         PreviousQuestion.IsEnabled = ready && group.Index > 0;
@@ -131,7 +140,7 @@ public sealed partial class Workbench
         {
             1 => $"Edit question {conflicts[0]} to compare its voice draft.",
             > 1 => $"Edit questions {string.Join(", ", conflicts)} to compare voice drafts.",
-            _ when group.HasLocalChanges && callPanel?.Active == true =>
+            _ when group.HasLocalChanges && callPanel?.Active is true =>
                 "Choose Submit all here to include typed edits.",
             _ => ""
         };
@@ -148,7 +157,7 @@ public sealed partial class Workbench
 
     private void ReviewGroup(object sender, RoutedEventArgs args)
     {
-        if (group?.CanSubmit != true || !ReviewAnswers.IsEnabled) return;
+        if (group?.CanSubmit is not true || !ReviewAnswers.IsEnabled) return;
 
         GroupReview.ItemsSource = group.Review();
         UpdateAnswerControls();
@@ -195,7 +204,7 @@ public sealed partial class Workbench
             (NextQuestion.IsEnabled ? NextQuestion : PreviousQuestion).Focus(FocusState.Programmatic);
 
         ShowGroupPage();
-        if (group?.HasLocalChanges == true) GroupEdited();
+        if (group?.HasLocalChanges is true) GroupEdited();
         ComposerViewport.UpdateLayout();
 
         // A collapsed Review or Next button otherwise moves focus to the unrelated
@@ -249,7 +258,7 @@ public sealed partial class Workbench
 
     private void UseVoiceReply(object sender, RoutedEventArgs args)
     {
-        if (group?.CanUseVoice != true || AgentAnswer.IsReadOnly) return;
+        if (group?.CanUseVoice is not true || AgentAnswer.IsReadOnly) return;
 
         group.UseVoice();
         GroupEdited();

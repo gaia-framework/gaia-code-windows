@@ -52,8 +52,9 @@ public sealed partial class LineGutter : Canvas
 
     private void SourceLoaded(object sender, RoutedEventArgs args)
     {
+        if (editor == null || !ReferenceEquals(sender, editor)) return;
         DetachScroll(sender, args);
-        scroll = FindScroller(editor!);
+        scroll = FindScroller(editor);
         if (scroll != null) scroll.ViewChanged += Scrolled;
         Reindex();
     }
@@ -68,7 +69,8 @@ public sealed partial class LineGutter : Canvas
 
     private void Reindex()
     {
-        starts = SourceLines.Starts(editor!.Text);
+        if (editor == null) return;
+        starts = SourceLines.Starts(editor.Text);
         Schedule();
     }
 
@@ -125,28 +127,16 @@ public sealed partial class LineGutter : Canvas
         // Character rectangles can use document coordinates. Anchor them to
         // the first character so the viewport offset is applied exactly once.
         var origin = editor.GetRectFromCharacterIndex(0, false).Top + (scroll?.VerticalOffset ?? 0);
-        Rect Measure(int start)
-        {
-            var rect = editor.GetRectFromCharacterIndex(Math.Min(start, length - 1), false);
-            var top = start == length ? rect.Bottom : rect.Top;
-            return new Rect(rect.Left, top - origin, rect.Width, rect.Height);
-        }
+        var layout = new LineLayout(editor, length, origin);
         var inset = editor.Padding.Top + editor.BorderThickness.Top;
         var height = Math.Max(0, ActualHeight - inset - editor.BorderThickness.Bottom);
         Clip = new RectangleGeometry { Rect = new Rect(0, inset, ActualWidth, height) };
-        int first = 0, end = starts.Length;
-        while (first < end)
-        {
-            var mid = first + (end - first) / 2;
-            var rect = Measure(starts[mid]);
-            if (rect.Bottom <= 0) first = mid + 1;
-            else end = mid;
-        }
+        int first = FirstVisibleLine(layout);
 
         int visible = 0;
         for (int row = first; row < starts.Length && visible < ActualHeight / 5 + 2; row++)
         {
-            var rect = Measure(starts[row]);
+            var rect = layout.Measure(starts[row]);
             if (rect.Top >= height) break;
             if (rect.Height <= 0) continue;
             if (Children.Count == visible)
@@ -166,5 +156,28 @@ public sealed partial class LineGutter : Canvas
             SetTop(label, rect.Top + inset);
         }
         while (Children.Count > visible) Children.RemoveAt(Children.Count - 1);
+    }
+
+    private int FirstVisibleLine(LineLayout layout)
+    {
+        int first = 0, end = starts.Length;
+        while (first < end)
+        {
+            var mid = first + (end - first) / 2;
+            var rect = layout.Measure(starts[mid]);
+            if (rect.Bottom <= 0) first = mid + 1;
+            else end = mid;
+        }
+        return first;
+    }
+
+    private readonly record struct LineLayout(TextBox Editor, int Length, double Origin)
+    {
+        public Rect Measure(int start)
+        {
+            var rect = Editor.GetRectFromCharacterIndex(Math.Min(start, Length - 1), false);
+            var top = start == Length ? rect.Bottom : rect.Top;
+            return new Rect(rect.Left, top - Origin, rect.Width, rect.Height);
+        }
     }
 }

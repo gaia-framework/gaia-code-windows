@@ -77,7 +77,8 @@ public sealed partial class CopyTextButton : Button
             // Clipboard access can be temporarily unavailable. Leave the action usable for a retry.
         }
 
-        var status = copied ? (code ? "Code copied" : "Path copied") : "Clipboard unavailable. Try again.";
+        var success = code ? "Code copied" : "Path copied";
+        var status = copied ? success : "Clipboard unavailable. Try again.";
         glyph.Glyph = copied ? "\uE73E" : "\uE7BA";
         AutomationProperties.SetItemStatus(this, status);
         ToolTipService.SetToolTip(this, status);

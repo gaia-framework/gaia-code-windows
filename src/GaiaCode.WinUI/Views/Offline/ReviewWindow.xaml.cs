@@ -27,7 +27,7 @@ public sealed partial class ReviewWindow : Window
 
     private void ChangeWrap(object sender, RoutedEventArgs args)
     {
-        bool wrap = WrapLines.IsChecked == true;
+        bool wrap = WrapLines.IsChecked is true;
         Viewer.HorizontalScrollMode = wrap ? ScrollMode.Disabled : ScrollMode.Auto;
         Viewer.HorizontalScrollBarVisibility = wrap ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         ContentText.TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap;

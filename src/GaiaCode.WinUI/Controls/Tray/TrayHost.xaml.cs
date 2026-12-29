@@ -13,9 +13,9 @@ public sealed partial class TrayHost : UserControl, IDisposable
         Quit.Command = new RelayCommand(quit);
     }
 
-    internal bool Ready => Icon.IsCreated && !Icon.IsDisposed;
+    internal bool Ready => this.Icon.IsCreated && !this.Icon.IsDisposed;
 
-    internal void Start() => Icon.ForceCreate();
+    internal void Start() => this.Icon.ForceCreate();
 
     public void Dispose() => Icon.Dispose();
 }

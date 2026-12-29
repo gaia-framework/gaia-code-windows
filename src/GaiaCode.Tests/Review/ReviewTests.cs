@@ -66,7 +66,7 @@ public sealed class ReviewTests
         Assert.Equal((null, "14"), (file.Lines[4].Before, file.Lines[4].After));
         Assert.Equal(("38", null), (file.Lines[6].Before, file.Lines[6].After));
         Assert.Equal((null, "39"), (file.Lines[7].Before, file.Lines[7].After));
-        Assert.Null(file.Lines.Last().After);
+        Assert.Null(file.Lines[^1].After);
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class ReviewTests
             +new
             """, true, [], [new("a", "A"), new("bar", "R", "foo"), new("other", "D")]), "branch");
         Assert.Equal("foo → bar", model.Files[0].Label);
-        Assert.Equal("1", model.Files[1].Lines.Last().After);
+        Assert.Equal("1", model.Files[1].Lines[^1].After);
         Assert.Empty(model.Files[2].Lines);
         Assert.Contains("Partial", model.Totals);
         model.Replace(null, "staged");
