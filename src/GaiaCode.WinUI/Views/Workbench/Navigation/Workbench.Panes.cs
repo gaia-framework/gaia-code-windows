@@ -449,7 +449,7 @@ public sealed partial class Workbench
     {
         if (!Interactive || dirty || requiresRefresh || detail?.Review == null || connection == null ||
             review.Evidence is not { } comparison || !review.Files.Any(item => ReferenceEquals(item, file))) return;
-        if (range != null && access?.CanStageHunks(detail) is not true) return;
+        if (access is not { } capabilities || (range != null && !capabilities.CanStageHunks(detail))) return;
         var action = label == "Stage" ? "stage" : "unstage";
         if (!CanStage ||
             (action == "stage" ? review.Scope != "unstaged" : review.Scope != "staged")) return;
@@ -459,7 +459,7 @@ public sealed partial class Workbench
         {
             var result = range == null
                 ? await connection.Sessions.ActAsync(Guid.NewGuid(), detail, action, path: file.Path)
-                : await connection.Sessions.ChangeHunkAsync(Guid.NewGuid(), access!, detail,
+                : await connection.Sessions.ChangeHunkAsync(Guid.NewGuid(), capabilities, detail,
                     new CodeHunkSelection(comparison, key, file.Path, range));
             Accept(result);
             Scope.SelectedItem = ReviewViewModel.Scopes.Single(scope => scope.Key == key);
