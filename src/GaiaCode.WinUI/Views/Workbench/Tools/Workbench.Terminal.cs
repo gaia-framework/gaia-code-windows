@@ -119,7 +119,10 @@ public sealed partial class Workbench
         await ConsoleOperationAsync("line", Command.Text);
     }
 
-    private async void PollConsole(object? sender, object args)
+    private void PollConsole(object? sender, object args) =>
+        Observe(PollConsoleAsync(), "Couldn’t refresh the terminal.");
+
+    private async Task PollConsoleAsync()
     {
         if (shell == null || reading || sending || busy || connection == null || !SupportsShell || uncertain ||
             !PanelVisible) return;
@@ -165,10 +168,8 @@ public sealed partial class Workbench
         UpdateTerminal();
     }
 
-    private async void DebugRequested(CodeDebugRequest request)
-    {
-        await ConsoleOperationAsync("debug", debug: request);
-    }
+    private void DebugRequested(CodeDebugRequest request) =>
+        Observe(ConsoleOperationAsync("debug", debug: request), "Couldn’t confirm the debugger action.");
 
     private async Task ConsoleOperationAsync(string op, string? line = null, CodeDebugRequest? debug = null,
         bool automatic = false)

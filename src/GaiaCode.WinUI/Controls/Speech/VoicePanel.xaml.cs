@@ -78,14 +78,14 @@ public sealed partial class VoicePanel : UserControl, IDisposable
 
     private void Attached() => SessionChanged?.Invoke();
 
-    internal async void Initialize(bool start)
+    internal Task InitializeAsync(bool start)
     {
         preview = start && call.Available;
         opened = start;
-        await LoadAsync();
+        return LoadAsync();
     }
 
-    internal async void Reveal(bool type = false)
+    internal async Task RevealAsync(bool type = false)
     {
         opened = true;
         if (call.RetryHistory && !call.Active && !loading)
@@ -133,7 +133,7 @@ public sealed partial class VoicePanel : UserControl, IDisposable
     private async void ReloadHistory(object sender, RoutedEventArgs args)
     {
         if (failedPage == 0)
-            Reveal();
+            await RevealAsync();
         else
             await LoadAsync(failedPage);
     }
@@ -303,8 +303,7 @@ public sealed partial class VoicePanel : UserControl, IDisposable
         StatusHint.Visibility = Visibility.Collapsed;
         Transcript.ItemsSource = call.Messages;
         running = call.RunAsync(lifetime.Token);
-        Reveal();
-        try { await running; }
+        try { await Task.WhenAll(running, RevealAsync()); }
         finally { running = null; }
         if (disposed)
             return;
@@ -389,7 +388,7 @@ public sealed partial class VoicePanel : UserControl, IDisposable
         }
 
         // Copy stays available during the call. Never replay a recording into a live microphone.
-        row.AttachRecording(line, player, call.Active ? null : PlayClip, copy, call.Active ? null : draft);
+        row.AttachRecording(line, player, call.Active ? null : PlayClipAsync, copy, call.Active ? null : draft);
         row.IsEnabled = !loading;
     }
 
@@ -428,7 +427,7 @@ public sealed partial class VoicePanel : UserControl, IDisposable
             player.Stop();
     }
 
-    private async void PlayClip(ReplyActions row)
+    private async Task PlayClipAsync(ReplyActions row)
     {
         if (disposed || loading || call.Active || call.SessionId is not { } session ||
             row.DataContext is not TranscriptLine { HasClip: true } line)

@@ -1,4 +1,5 @@
 using GaiaCode.Models;
+using GaiaCode.Services;
 using System.Net;
 using GaiaCode.ViewModels;
 using System.Text.Json;
@@ -446,6 +447,17 @@ public sealed partial class Workbench : Window
         }
     }
 
+    private void Observe(Task operation, string failure)
+    {
+        var peer = connection;
+        var session = detail;
+        _ = UiOperation.ObserveAsync(operation, () =>
+        {
+            if (!closed && connection == peer && ReferenceEquals(detail, session))
+                Warn(failure);
+        });
+    }
+
     private void Warn(string message)
     {
         Feedback.Message = message;
@@ -875,7 +887,7 @@ public sealed partial class Workbench : Window
         ShowReview.Visibility = Show(WorkspaceAvailable);
         WorktreeActions.Visibility = Worktree.Visibility = Show(HasLocalWorktree);
         UpdatePermissions();
-        RenderEvidence(live);
+        Observe(RenderEvidenceAsync(live), "Couldn’t display the browser captures.");
         ConversationBody.Visibility = Show(live != null);
         Conversation.Visibility = Show(live != null || callPanel != null);
         SideTab.Visibility = Show(live != null && access?.SideChat == true);

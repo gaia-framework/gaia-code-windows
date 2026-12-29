@@ -371,19 +371,17 @@ public sealed partial class Workbench
         };
         // Switch tasks while a malformed capture is decoding, then reopen the original task.
         // The stale continuation must not append its remaining cards into the new generation.
-        RenderEvidence(tagged with
+        var staleCapture = RenderEvidenceAsync(tagged with
         {
             DebugEvidence = [new("Bad frame", "changed", "/9j/AAH/2Q=="), new("Stale frame", "changed", Convert.ToBase64String(bytes))]
         });
-        RenderEvidence(detail);
-        RenderEvidence(tagged);
-
-        for (int i = 0; i < 30 && DebugEvidence.Children.OfType<StackPanel>().Single().Children.Count < 2; i++)
-            await Task.Delay(50);
+        var cleared = RenderEvidenceAsync(detail);
+        var currentCapture = RenderEvidenceAsync(tagged);
+        await Task.WhenAll(staleCapture, cleared, currentCapture);
 
         var image = DebugEvidence.Children.OfType<StackPanel>().Single().Children.OfType<Image>().Single();
         Ensure(image.Source != null && DebugEvidence.Visibility == Visibility.Visible);
-        RenderEvidence(detail);
+        await RenderEvidenceAsync(detail);
         Ensure(DebugEvidence.Children.Count == 0 && DebugEvidence.Visibility == Visibility.Collapsed);
     }
 

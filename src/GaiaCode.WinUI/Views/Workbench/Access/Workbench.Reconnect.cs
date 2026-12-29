@@ -43,7 +43,7 @@ public sealed partial class Workbench
         if (connection != null)
         {
             pairing.RecordInput(DateTimeOffset.UtcNow);
-            Poll(this, EventArgs.Empty);
+            PollWorkspace();
         }
     }
 
@@ -130,12 +130,9 @@ public sealed partial class Workbench
         if (resume == null && AccountScope is { } scope && (detail != null || Prompt.Text.Length > 0 || ViewModel.Attachments.HasItems))
         {
             EditorDraft? fallback = null;
-            if (dirty && CurrentDraft is { } file && opened != null)
-            {
-                savingDraft?.Cancel();
-                if (!await PersistDraftAsync(file, debounce: false))
-                    fallback = file.Capture(opened, EditedText(), mergeDraft?.MergeRevision, DateTimeOffset.UtcNow);
-            }
+            if (dirty && CurrentDraft is { } file && !await PersistDraftAsync(file, debounce: false) &&
+                opened != null && file == CurrentDraft)
+                fallback = file.Capture(opened, EditedText(), mergeDraft?.MergeRevision, DateTimeOffset.UtcNow);
 
             var target = detail != null ? detail.TargetId : (Target.SelectedItem as CodeTarget)?.Id;
             resume = new(pairedEndpoint, scope, detail?.Id, target, Prompt.Text,
@@ -207,7 +204,11 @@ public sealed partial class Workbench
         await RestoreFileAsync(prior.File.Path);
     }
 
-    private async void Poll(object? sender, object args)
+    private void Poll(object? sender, object args) => PollWorkspace();
+
+    private void PollWorkspace() => Observe(PollAsync(), "Couldn’t refresh the workspace.");
+
+    private async Task PollAsync()
     {
         if (busy || polling || connection is not { } peer || closed || sending) return;
         polling = true;

@@ -79,7 +79,7 @@ public sealed partial class Workbench
     private async Task LoadFilesAsync(int move = 0, bool debounce = false)
     {
         if (!Interactive || connection is not { } peer || detail is not { } session || closed) return;
-        listing?.Cancel();
+        var previous = listing;
         using var pending = new CancellationTokenSource();
         listing = pending;
         var guarded = busy;
@@ -93,6 +93,8 @@ public sealed partial class Workbench
         bool Current() => !closed && pending == listing && connection == peer && session.Id == detail?.Id;
         try
         {
+            if (previous != null) await previous.CancelAsync();
+            if (!Current()) return;
             if (debounce) await Task.Delay(250, pending.Token);
             var result = await prior.LoadAsync(query, move, (term, cursor, ct) =>
                 peer.TreePageAsync(session.Id, term, cursor, FilePage.Size, ct), pending.Token);

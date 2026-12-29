@@ -884,7 +884,7 @@ public sealed partial class Workbench
                 Ensure(!requiresRefresh && detail == null && retryRead.Pending && panel.Active);
                 Ensure(Prompt.Text == "Do not send my draft." && fixture.Delegated);
                 await AwaitVoiceAsync(() => retryRead.Due(Environment.TickCount64), "Deferred task read");
-                Poll(this, EventArgs.Empty);
+                await PollAsync();
             }
             await AwaitVoiceAsync(() => detail?.Id == "demo" && !busy && callPanel.Active, "Open task during call");
             Ensure(Prompt.Text == "Do not send my draft." && EndCall.IsEnabled && Prompt.IsEnabled);

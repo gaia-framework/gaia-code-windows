@@ -10,7 +10,7 @@ public sealed partial class Workbench
     private (string, long)? evidenceSession;
     private long evidenceGeneration;
 
-    private async void RenderEvidence(CodeSession? task)
+    private async Task RenderEvidenceAsync(CodeSession? task)
     {
         (string, long)? key = task == null ? null : (task.Id, task.Version);
         if (key == evidenceSession)

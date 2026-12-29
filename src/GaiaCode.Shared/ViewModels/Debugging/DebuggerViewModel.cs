@@ -163,8 +163,11 @@ public sealed partial class DebuggerViewModel : ObservableObject
         {
             Runtime = latest.Runtime;
             Script = latest.Path;
-            string path = string.IsNullOrWhiteSpace(InitialFile) ? latest.Path : InitialFile.Trim();
-            if (Advanced && InitialFile.Length == 0 && latest.Points is { Length: > 0 })
+            string path = latest.Path;
+            var initial = InitialFile?.Trim();
+            if (!string.IsNullOrEmpty(initial))
+                path = initial;
+            else if (Advanced && latest.Points is { Length: > 0 })
                 path = latest.Points[0].Path;
 
             LoadBreakpoints(path);

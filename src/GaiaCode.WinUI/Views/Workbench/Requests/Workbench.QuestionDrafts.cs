@@ -19,8 +19,12 @@ public sealed partial class Workbench
 
     private async Task<bool> StoreGroupAsync(bool debounce)
     {
-        writingGroup?.Cancel();
-        if (group is not { } current || detail is not { } task) return true;
+        var cancellation = writingGroup?.CancelAsync() ?? Task.CompletedTask;
+        if (group is not { } current || detail is not { } task)
+        {
+            await cancellation;
+            return true;
+        }
 
         var file = GroupFile;
         if (file == null)
@@ -28,6 +32,7 @@ public sealed partial class Workbench
             // Older servers provide no account draft scope. Keep answers only in this paired window.
             if (current.HasLocalChanges)
                 windowGroups[(task.Id, task.TargetId)] = current;
+            await cancellation;
             return !current.HasLocalChanges;
         }
 
@@ -35,6 +40,8 @@ public sealed partial class Workbench
         writingGroup = pending;
         try
         {
+            await cancellation;
+            pending.Token.ThrowIfCancellationRequested();
             if (debounce)
                 await Task.Delay(300, pending.Token);
 
@@ -110,13 +117,11 @@ public sealed partial class Workbench
 
     private async Task EndGroupAsync(EditorFile? file, string session, string? target)
     {
-        writingGroup?.Cancel();
         windowGroups.Remove((session, target));
-        if (file == null) return;
-
         try
         {
-            await drafts.RemoveAsync(file);
+            await Task.WhenAll(writingGroup?.CancelAsync() ?? Task.CompletedTask,
+                file == null ? Task.CompletedTask : drafts.RemoveAsync(file));
         }
         catch (Exception error) when (StorageFailure(error))
         {

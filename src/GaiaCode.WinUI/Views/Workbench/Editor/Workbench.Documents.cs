@@ -137,10 +137,10 @@ public sealed partial class Workbench
         await SwitchDocumentAsync(path);
     }
 
-    private async void FollowDocumentLink(DocumentLink link)
+    private void FollowDocumentLink(DocumentLink link)
     {
         if (!busy && CanSwitchFile && !requiresRefresh && Interactive)
-            await SwitchDocumentAsync(link.Path, link.Fragment);
+            Observe(SwitchDocumentAsync(link.Path, link.Fragment), "Couldn’t open the linked file.");
     }
 
     private async Task SwitchDocumentAsync(string path, string? fragment = null)
@@ -201,12 +201,12 @@ public sealed partial class Workbench
     private async void ToggleDocument(object sender, RoutedEventArgs args)
         => await ToggleDocumentAsync();
 
-    private async void PreviewThemeChanged(FrameworkElement sender, object args)
+    private void PreviewThemeChanged(FrameworkElement sender, object args)
     {
         // Markdown adopts the app theme. Authored HTML retains its own styles.
         if (!closed && !busy && opened != null && PreviewPage.Visibility == Visibility.Visible &&
             !DocumentPreview.IsHtml(opened.Path))
-            await SetDocumentModeAsync(true);
+            Observe(SetDocumentModeAsync(true), "Couldn’t update the document preview.");
     }
 
     private async Task ToggleDocumentAsync()

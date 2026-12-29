@@ -18,6 +18,7 @@ internal sealed class DebugProtocol : IAsyncDisposable
     private readonly Channel<JsonElement> events = Channel.CreateBounded<JsonElement>(128);
     private readonly CancellationTokenSource lifetime = new();
     private readonly Task read;
+    private readonly Task drain;
     private int sequence;
 
     public ChannelReader<JsonElement> Events => events.Reader;
@@ -30,7 +31,7 @@ internal sealed class DebugProtocol : IAsyncDisposable
             adapter = Process.Start(NetCoreAdapter.StartInfo(tools)) ?? throw new IOException("Debugger unavailable.");
             output = adapter.StandardOutput.BaseStream;
             input = adapter.StandardInput.BaseStream;
-            _ = adapter.StandardError.BaseStream.CopyToAsync(Stream.Null);
+            drain = DrainErrorsAsync(adapter.StandardError.BaseStream, lifetime.Token);
             read = ReadAsync();
         }
         catch
@@ -68,6 +69,22 @@ internal sealed class DebugProtocol : IAsyncDisposable
         finally
         {
             pending.TryRemove(seq, out _);
+        }
+    }
+
+    private static async Task DrainErrorsAsync(Stream errors, CancellationToken token)
+    {
+        try
+        {
+            await errors.CopyToAsync(Stream.Null, token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // The transport closed while waiting for the next diagnostic.
+        }
+        catch (IOException) when (token.IsCancellationRequested)
+        {
+            // The adapter may close its end of the pipe during shutdown.
         }
     }
 
@@ -128,7 +145,7 @@ internal sealed class DebugProtocol : IAsyncDisposable
             foreach (var item in pending.Values)
                 item.TrySetException(failure ?? new EndOfStreamException());
 
-            lifetime.Cancel();
+            await lifetime.CancelAsync().ConfigureAwait(false);
         }
     }
 
@@ -146,8 +163,8 @@ internal sealed class DebugProtocol : IAsyncDisposable
     {
         try
         {
-            lifetime.Cancel();
-            input.Close();
+            await lifetime.CancelAsync().ConfigureAwait(false);
+            await input.DisposeAsync().ConfigureAwait(false);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
             try
             {
@@ -158,10 +175,12 @@ internal sealed class DebugProtocol : IAsyncDisposable
                 if (!adapter.HasExited)
                     adapter.Kill();
 
-                await adapter.WaitForExitAsync().ConfigureAwait(false);
+                // The graceful exit deadline has already expired. Bound the forced exit separately.
+                using var forcedExit = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                await adapter.WaitForExitAsync(forcedExit.Token).ConfigureAwait(false);
             }
 
-            await read.ConfigureAwait(false);
+            await Task.WhenAll(read, drain).ConfigureAwait(false);
         }
         finally
         {

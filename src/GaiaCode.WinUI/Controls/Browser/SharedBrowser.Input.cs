@@ -1,4 +1,5 @@
 using GaiaCode.Models;
+using GaiaCode.Services;
 using Gaia.Sdk.Code;
 using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
@@ -196,14 +197,29 @@ public sealed partial class SharedBrowser
             resize.Start();
     }
 
-    private async void ResizeFrame(object? sender, object args)
+    private void ResizeFrame(object? sender, object args)
     {
         resize.Stop();
-        if (Model?.CanSend("resize") != true || DesiredViewport is not { } size || size == attemptedSize) return;
+        if (Model is not { } model || !model.CanSend("resize") || DesiredViewport is not { } size || size == attemptedSize)
+            return;
 
+        var session = sessionId;
         attemptedSize = size;
-        if (!await SendAsync(new("resize", Width: size.Width, Height: size.Height)))
+        bool Current() => Model == model && sessionId == session && attemptedSize == size;
+
+        async Task ResizeAsync()
+        {
+            if (!await model.SendAsync(new("resize", Width: size.Width, Height: size.Height)) && Current())
+                attemptedSize = null;
+        }
+
+        _ = UiOperation.ObserveAsync(ResizeAsync(), () =>
+        {
+            if (!Current()) return;
             attemptedSize = null;
+            Notice.Text = "Couldn’t resize the browser. Refresh to try again.";
+            NoticeBar.Visibility = Visibility.Visible;
+        });
     }
 
     private CodeDebugRequest? PagePoint(double x, double y) =>

@@ -197,7 +197,9 @@ public sealed partial class Workbench
         Discard.Visibility = Save.Visibility = Visibility.Collapsed;
     }
 
-    private async void ChooseView()
+    private void ChooseView() => Observe(ChooseViewAsync(), "Couldn’t update the selected view.");
+
+    private async Task ChooseViewAsync()
     {
         if (rendering || busy || detail == null) return;
         if (paneOpen) requestedPane = true;
@@ -228,7 +230,6 @@ public sealed partial class Workbench
         if (dirty && opened != null && opened.Path != path)
         {
             if (!CanSwitchFile || CurrentDraft is not { } key) return;
-            savingDraft?.Cancel();
             if (!await PersistDraftAsync(key, debounce: false) || !Current()) return;
             protectedTabs.Add(opened.Path);
             editedDraft = null;

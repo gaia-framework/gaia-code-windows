@@ -22,6 +22,19 @@ public sealed class ActivityDetailTests
     };
 
     [Fact]
+    public void ANewRunCannotInheritExpandedToolsFromAnIdenticalTurn()
+    {
+        var turn = Turn(Edit, Check);
+        var previous = RunActivityViewModel.FromTurn(turn)!;
+        previous.Updates[0].Toggle();
+
+        var next = RunActivityViewModel.FromTurn(turn with { Activity = turn.Activity! with { Id = "next" } }, previous)!;
+
+        Assert.NotSame(previous.Timeline, next.Timeline);
+        Assert.NotSame(previous.Updates[0], next.Updates[0]);
+    }
+
+    [Fact]
     public void GroupsOnlyAdjacentToolsAndCountsFilesByPath()
     {
         var run = RunActivityViewModel.FromTurn(Turn(Edit, Edit with { Id = "another" },

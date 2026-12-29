@@ -92,7 +92,7 @@ public sealed class QuestionGroup
             items.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count() != items.Length)
             return null;
 
-        return new(question.Id, items);
+        return new QuestionGroup(question.Id, items);
     }
 
     public bool Merge(CodePendingQuestion question)

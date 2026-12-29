@@ -124,7 +124,7 @@ public sealed class SharedBrowserViewModel(IBrowserLink link) : IDisposable
     public async Task PollAsync()
     {
         if (disposed || Busy || Paused || NeedsRefresh || Session is not { } source ||
-            !transport.Wait(0))
+            !await transport.WaitAsync(0, lifetime.Token))
             return;
 
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
@@ -156,10 +156,13 @@ public sealed class SharedBrowserViewModel(IBrowserLink link) : IDisposable
         Busy = true;
         Notice = "";
         var token = lifetime.Token;
-        Changed?.Invoke();
-        await transport.WaitAsync();
+        var acquired = false;
         try
         {
+            Changed?.Invoke();
+            await transport.WaitAsync(token);
+            acquired = true;
+
             // Input belongs to a page. Taking back control and stopping apply across page changes.
             if (disposed || source != null && NeedsRefresh) return false;
             if (source != null && (source.Id != Session?.Id || source.Version != Session.Version ||
@@ -182,7 +185,7 @@ public sealed class SharedBrowserViewModel(IBrowserLink link) : IDisposable
         finally
         {
             Busy = false;
-            transport.Release();
+            if (acquired) transport.Release();
             if (!disposed) Changed?.Invoke();
         }
     }

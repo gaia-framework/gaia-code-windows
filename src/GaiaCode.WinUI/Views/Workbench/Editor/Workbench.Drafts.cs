@@ -59,16 +59,19 @@ public sealed partial class Workbench
             return;
 
         editedDraft = file;
-        savingDraft?.Cancel();
         _ = PersistDraftAsync(file, debounce: true);
     }
 
     private async Task<bool> PersistDraftAsync(EditorFile file, bool debounce)
     {
+        // Publish the replacement before yielding so another edit can cancel it.
+        var previous = savingDraft;
         using var pending = new CancellationTokenSource();
         savingDraft = pending;
         try
         {
+            if (previous != null) await previous.CancelAsync();
+            pending.Token.ThrowIfCancellationRequested();
             if (debounce)
                 await Task.Delay(300, pending.Token);
 
@@ -100,14 +103,13 @@ public sealed partial class Workbench
 
     private async Task<bool> RemoveDraftAsync()
     {
-        savingDraft?.Cancel();
-        if (editedDraft is not { } file)
-            return true;
-
+        var file = editedDraft;
         editedDraft = null;
         try
         {
-            await drafts.RemoveAsync(file);
+            // Queue deletion on the store gate before a new edit can start saving.
+            await Task.WhenAll(savingDraft?.CancelAsync() ?? Task.CompletedTask,
+                file == null ? Task.CompletedTask : drafts.RemoveAsync(file));
             return true;
         }
         catch (Exception error) when (StorageFailure(error))
@@ -124,14 +126,15 @@ public sealed partial class Workbench
         if (preserve && group != null)
             await StoreGroupAsync(debounce: false);
 
-        writingGroup?.Cancel();
         windowGroups.Clear();
-        savingDraft?.Cancel();
         editedDraft = null;
-        if (preserve || (AccountScope ?? resume?.Scope) is not { } scope)
-            return;
-
-        try { await drafts.ForgetAsync(scope); }
+        var scope = AccountScope ?? resume?.Scope;
+        try
+        {
+            await Task.WhenAll(writingGroup?.CancelAsync() ?? Task.CompletedTask,
+                savingDraft?.CancelAsync() ?? Task.CompletedTask,
+                preserve || scope == null ? Task.CompletedTask : drafts.ForgetAsync(scope));
+        }
         catch (Exception error) when (StorageFailure(error))
         {
             Warn("Windows could not remove saved drafts. They still require access to the same account and file.");
@@ -184,7 +187,6 @@ public sealed partial class Workbench
         if (decision != ContentDialogResult.Primary)
             return false;
 
-        savingDraft?.Cancel();
         return await PersistDraftAsync(file, debounce: false);
     }
 

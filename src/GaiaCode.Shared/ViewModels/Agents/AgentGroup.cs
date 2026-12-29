@@ -134,6 +134,6 @@ public sealed class AgentGroup
             .OrderByDescending(agent => agent.Active)
             .ToArray();
 
-        return members.Length > 0 ? new(members) : null;
+        return members.Length > 0 ? new AgentGroup(members) : null;
     }
 }

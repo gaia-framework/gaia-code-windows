@@ -131,8 +131,7 @@ internal static class AttachmentPreview
             using var dismissed = owner.Register(() => viewport.DispatcherQueue.TryEnqueue(dialog.Hide));
             var loading = LoadPreviewAsync(item, viewport, close, showing.Token);
             await close;
-            showing.Cancel();
-            await loading;
+            await Task.WhenAll(showing.CancelAsync(), loading);
         }
         catch (Exception error) when (Unavailable(error))
         {

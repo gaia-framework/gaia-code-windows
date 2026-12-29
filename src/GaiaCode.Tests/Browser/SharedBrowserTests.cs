@@ -28,6 +28,7 @@ public sealed class SharedBrowserTests
         public CodeBrowserTarget[] Additional { get; set; } = [];
         public readonly List<string> Calls = [];
         public TaskCompletionSource? Waiting;
+        public Task? PendingFrame { get; init; }
         public HttpStatusCode? Reject;
         public CodeBrowserSession? Page = new("first", 1, "files", "workspace", "Files", "human",
             "index.html", 360, 260, ["click", "navigate", "release", "takeover", "close"], [], [], true, "frame");
@@ -51,6 +52,7 @@ public sealed class SharedBrowserTests
             CancellationToken token)
         {
             Calls.Add(command.Op);
+            if (command.Op == "read" && PendingFrame != null) await PendingFrame;
             if (Waiting != null) await Waiting.Task.WaitAsync(token);
             if (Reject.HasValue) throw new GaiaApiException("sensitive details", Reject.Value);
 
@@ -286,6 +288,29 @@ public sealed class SharedBrowserTests
         await reading;
         Assert.False(await handoff);
         Assert.NotEmpty(model.Notice);
+        Assert.Equal(["list", "read"], server.Calls);
+    }
+
+    [Fact]
+    public async Task ClosingWhileWaitingForAPollDropsQueuedInput()
+    {
+        // The remote read can finish after cancellation. Input must stop waiting immediately.
+        var frame = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var server = new Browser { PendingFrame = frame.Task };
+        var model = new SharedBrowserViewModel(server);
+        await model.RefreshAsync();
+        var reading = model.PollAsync();
+        var input = model.SendAsync(new("release"));
+        Assert.True(model.Busy);
+
+        model.Dispose();
+
+        Assert.False(await input.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.False(model.Busy);
+        Assert.False(reading.IsCompleted);
+        frame.SetResult();
+        await reading.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Null(model.Session);
         Assert.Equal(["list", "read"], server.Calls);
     }
 
