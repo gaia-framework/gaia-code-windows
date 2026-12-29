@@ -65,6 +65,7 @@ jobs:
         id: plan
         env:
           BUILD_BRANCH: ${{ github.event_name == 'pull_request' && github.event.action != 'closed' && format('pull/{0}/merge', github.event.pull_request.number) || github.ref_name }}
+          FORK_BUILD: ${{ github.event.repository.fork }}
           SOURCE: ${{ github.event.action == 'closed' && github.head_ref || '' }}
           HEAD_SHA: ${{ github.event.action == 'closed' && github.event.pull_request.head.sha || '' }}
         run: |
@@ -103,6 +104,7 @@ jobs:
     needs: build
     if: >-
       github.event_name == 'pull_request' && github.event.action == 'closed' &&
+      !github.event.repository.fork && github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.merged && github.base_ref == 'main' && needs.build.outputs.tag != ''
     runs-on: ubuntu-24.04
     permissions:

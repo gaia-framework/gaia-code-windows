@@ -16,10 +16,19 @@ def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
 
 
-def version_for_checkout(branch, source=None, head=None):
+def has_gitflow_base():
+    refs = git("for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin").splitlines()
+    return any(f"{prefix}/{name}" in refs for prefix in ("refs/heads", "refs/remotes/origin")
+               for name in ("main", "master", "develop"))
+
+
+def version_for_checkout(branch, source=None, head=None, *, fork=False):
     revision = git("rev-parse", "HEAD")
     if git("branch", "--show-current") != branch or git("rev-parse", "--is-shallow-repository") != "false":
         raise ValueError("GitVersion requires a named branch and complete history.")
+
+    if fork and (source or head):
+        raise ValueError("A fork cannot plan a source release.")
 
     stable = branch == "main" and bool(source or head)
     candidate = re.fullmatch(RELEASE_BRANCH, branch)
@@ -41,6 +50,11 @@ def version_for_checkout(branch, source=None, head=None):
         expected = CORE + r"-PullRequest[0-9]+\.[0-9]+"
     else:
         raise ValueError("Expected a GitFlow branch or pull request merge.")
+
+    # Single-branch forks can lack every GitFlow base. Use the checked-out
+    # revision for a preview without inventing upstream refs or fetching them.
+    if fork and branch.startswith(("feature/", "pull/")) and not has_gitflow_base():
+        return {"version": f"0.1.0-fork.g{revision[:12]}", "product_version": "0.1.0", "tag": ""}
 
     # A detached Actions event or the runner's own ref can otherwise override this checkout.
     env = {key: value for key, value in os.environ.items() if not key.startswith("GITHUB_")}
@@ -72,7 +86,7 @@ if __name__ == "__main__":
     parser.add_argument("--branch", required=True)
     parser.add_argument("--source")
     parser.add_argument("--head")
-    plan = version_for_checkout(**vars(parser.parse_args()))
+    plan = version_for_checkout(**vars(parser.parse_args()), fork=os.getenv("FORK_BUILD") == "true")
     outputs = "".join(f"{key}={value}\n" for key, value in plan.items())
     print(outputs, end="")
     if path := os.getenv("GITHUB_OUTPUT"):

@@ -15,6 +15,13 @@ The [Windows workflow](../.github/workflows/ci.yml) uses a full checkout, the pi
 | Push to `main` | `X.Y.Z` | Build and test |
 | Reviewed release or hotfix merged into `main` | `X.Y.Z` | Test the merge, tag it and publish a source release |
 
+Fork builds use the same public SDK revision and run without signing credentials.
+GitVersion works with a single `develop` or `main` branch. If a fork has no
+`develop`, `main` or `master` ref, feature and pull request builds use a
+`0.1.0-fork.g<short-sha>` preview and MSI version `0.1.0`. A pull request
+from a fork into the upstream repository uses the upstream merge preview.
+Forks cannot publish a release through this workflow.
+
 The [version check](../eng/code_version.py) verifies the branch and commit. [Shared build properties](../eng/CodeVersion.props) pass the full semantic version into .NET and its numeric core into Windows Installer. The MSI major and minor fields fit in one byte. The patch field must also fit the assembly version. Two prereleases with the same numeric version are for isolated tests, since their MSI versions are equal. Local source builds default to `0.1.0` without requiring Git history.
 
 ## Cut a release

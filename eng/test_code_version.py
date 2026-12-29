@@ -58,6 +58,26 @@ class VersionTests(unittest.TestCase):
         self.git("switch", "-c", "pull/24/merge")
         self.assertEqual(version_for_checkout("pull/24/merge")["tag"], "")
 
+    def test_fork_with_only_feature_history_builds_a_preview(self):
+        branch = "feature/review/browser"
+        self.git("branch", "-m", branch)
+        revision = self.commit()
+        expected = {"version": f"0.1.0-fork.g{revision[:12]}", "product_version": "0.1.0", "tag": ""}
+        self.assertEqual(version_for_checkout(branch, fork=True), expected)
+        self.git("switch", "-c", "pull/24/merge")
+        self.assertEqual(version_for_checkout("pull/24/merge", fork=True), expected)
+        with self.assertRaisesRegex(ValueError, "named branch"):
+            version_for_checkout(branch, fork=True)
+
+    def test_fork_with_remote_develop_uses_gitversion(self):
+        self.git("update-ref", "refs/remotes/origin/develop", "HEAD")
+        branch = "feature/example"
+        self.git("branch", "-m", branch)
+        self.commit()
+        plan = version_for_checkout(branch, fork=True)
+        self.assertRegex(plan["version"], r"^\d+\.\d+\.\d+-example\.\d+$")
+        self.assertEqual(plan["tag"], "")
+
     def test_release_and_hotfix(self):
         self.git("switch", "-c", "develop")
         self.commit()
@@ -70,6 +90,8 @@ class VersionTests(unittest.TestCase):
             self.assertEqual(plan["product_version"], target)
             self.assertEqual(plan["tag"], "")
             self.merge("main", source)
+            with self.assertRaisesRegex(ValueError, "fork"):
+                version_for_checkout("main", source, head, fork=True)
             with self.assertRaisesRegex(ValueError, "second merge parent"):
                 version_for_checkout("main", source, "wrong")
             with self.assertRaisesRegex(ValueError, "Unexpected version"):
