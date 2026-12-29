@@ -96,19 +96,22 @@ public sealed partial class Workbench
     {
         var key = lastTurn is { } last && last.Request == request ? last.Key : Guid.NewGuid();
         lastTurn = (request, key);
+
+        var options = new CodeTurnOptions(request.Model, request.Reasoning, request.Debug, request.Grants)
+        {
+            AttachmentIds = files
+        };
+        var agents = new CodeAgentOptions(request.Delegation, request.AgentWorkspace);
         var next = detail switch
         {
             { } prior => await peer.Sessions.SubmitTurnAsync(prior.Id, key, prior.Version,
-                request.Text, request.Model, prior.CanQueue ? prior.Attempt : null, request.Reasoning, request.Debug,
-                request.Grants, files, default),
+                request.Text, options, prior.CanQueue ? prior.Attempt : null),
             null when request.Target == null => throw new InvalidDataException("Choose a repository to start a task."),
             null when request.Base != null => await peer.CreateLocalTurnAsync(
-                key, request.Target, request.Text, request.Model, request.Base, request.Reasoning, request.Debug,
-                request.Grants, files, request.Delegation, request.AgentWorkspace, default),
-            null => await peer.Sessions.CreateTurnAsync(
-                key, request.Target, request.Text, request.Model, request.Reasoning, request.Debug,
-                request.Grants, files, request.Delegation, request.AgentWorkspace, default)
+                key, request.Target, request.Text, request.Base, options, agents),
+            null => await peer.Sessions.CreateTurnAsync(key, request.Target, request.Text, options, agents)
         };
+
         lastTurn = null;
         permissionOwner = null;
         ViewModel.Attachments.Clear();

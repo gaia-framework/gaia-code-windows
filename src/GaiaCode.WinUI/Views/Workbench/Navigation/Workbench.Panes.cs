@@ -459,7 +459,8 @@ public sealed partial class Workbench
         {
             var result = range == null
                 ? await connection.Sessions.ActAsync(Guid.NewGuid(), detail, action, path: file.Path)
-                : await connection.Sessions.ChangeHunkAsync(Guid.NewGuid(), access!, detail, comparison, key, file.Path, range);
+                : await connection.Sessions.ChangeHunkAsync(Guid.NewGuid(), access!, detail,
+                    new CodeHunkSelection(comparison, key, file.Path, range));
             Accept(result);
             Scope.SelectedItem = ReviewViewModel.Scopes.Single(scope => scope.Key == key);
             await ReadScopeAsync(key);
