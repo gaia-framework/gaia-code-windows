@@ -291,6 +291,28 @@ public sealed class LinkedTasksTests
     }
 
     [Fact]
+    public async Task LocalHandoffRetryRechecksWorktreeAndKeepsTheOriginalRequest()
+    {
+        var peer = new Peer { Reply = _ => throw new HttpRequestException("lost response") };
+        var model = await Pair(peer);
+        await model.HandoffAsync(0, "Check the filters", "two");
+        var sent = Assert.Single(peer.Writes);
+        Assert.True(model.HasPending);
+
+        peer.Current = false;
+        peer.Reply = Peer.Accepted;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => model.RetryAsync(0));
+        Assert.Single(peer.Writes);
+        Assert.Same(sent, model.Side(0).Retry);
+
+        peer.Current = true;
+        await model.RetryAsync(0);
+        Assert.Equal(3, peer.Verified);
+        Assert.Same(sent, peer.Writes[1]);
+        Assert.False(model.HasPending);
+    }
+
+    [Fact]
     public async Task LocalHandoffRequiresFreshnessAndTheExplicitChoice()
     {
         var peer = new Peer { Current = false };

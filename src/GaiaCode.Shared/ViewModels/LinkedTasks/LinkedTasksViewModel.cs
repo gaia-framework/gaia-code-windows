@@ -210,8 +210,6 @@ public sealed partial class LinkedTasksViewModel : ObservableObject
             var session = sides[index].Session!;
             SelectHandoffModel(index, model);
             var reasoning = HandoffReasoning.ForRequest(access, model);
-            if (Target(session)?.Local == true && !await client.IsCurrentAsync(session, token))
-                throw new InvalidOperationException("Local files changed. Cancel and rerun checks before sending.");
             await DispatchAsync(index, new(session, Guid.NewGuid(), prompt, model, reasoning), token);
         });
 
@@ -232,6 +230,11 @@ public sealed partial class LinkedTasksViewModel : ObservableObject
     private async Task DispatchAsync(int index, LinkedOperation request, CancellationToken token)
     {
         var expected = request.Destination;
+        // A lost reply can leave the request pending while the local checkout changes.
+        if (request.Instructions != null && Target(expected)?.Local == true &&
+            !await client.IsCurrentAsync(expected, token))
+            throw new InvalidOperationException("The local review changed. Refresh the task and check the worktree before sending.");
+
         NeedsRefresh = true;
         try
         {
