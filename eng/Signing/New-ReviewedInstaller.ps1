@@ -73,4 +73,4 @@ if ($Product -eq 'Agent') {
 $installer = (Resolve-Path "$CodeRepository/Installer").ProviderPath
 dotnet build "$installer/GaiaCode.wixproj" -c Release -t:Rebuild "-p:CodeDirectory=$layout" "-p:ProductVersion=$Version"
 if ($LASTEXITCODE) { throw 'WiX packaging failed.' }
-& "$installer/Test-Package.ps1" -Published $layout
+& "$installer/test/Test-Package.ps1" -Published $layout

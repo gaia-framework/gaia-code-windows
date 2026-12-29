@@ -8,12 +8,12 @@ The x64 per-user **GAIA Code Preview** MSI uses its own upgrade code, installed-
 $dir = [IO.Directory]::CreateTempSubdirectory('GAIA-Code-Publish-').FullName
 dotnet publish src/GaiaCode.WinUI/GaiaCode.WinUI.csproj -c Release -o $dir
 dotnet build Installer/GaiaCode.wixproj -t:Rebuild -c Release -p:CodeDirectory="$dir"
-./Installer/Test-Package.ps1 -Published $dir
+./Installer/test/Test-Package.ps1 -Published $dir
 ```
 
-The script extracts the MSI without installing it, compares every shipped file to the publish directory, and opens all three WinUI windows without activating a window or connecting to a server. The install health check starts the WinUI views and verifies the assembly version before the Windows Installer transaction commits. Match the project Version and MSI ProductVersion. The package test checks the compiled per-user identity, version ranges, downgrade and rollback conditions, and health check sequence.
+The [package check](../Installer/test/Test-Package.ps1) extracts the MSI without installing it, compares every shipped file to the publish directory, and opens all three WinUI windows without activating a window or connecting to a server. The install health check starts the WinUI views and verifies the assembly version before the Windows Installer transaction commits. Match the project Version and MSI ProductVersion. The package test checks the compiled per-user identity, version ranges, downgrade and rollback conditions, and health check sequence.
 
-To compare two builds, preserve the earlier MSI and publish the candidate to a fresh directory. Set `$env:GaiaCodeVersion` to the three-part candidate version before both commands. Then run `./Installer/Test-Package.ps1 -Published $dir -PreviousPackage $earlierMsi` against the new package. The comparison requires an older baseline, a matching upgrade family and a distinct product code. It also verifies that the new executable rejects the old version at startup.
+To compare two builds, preserve the earlier MSI and publish the candidate to a fresh directory. Set `$env:GaiaCodeVersion` to the three-part candidate version before both commands. Then run `./Installer/test/Test-Package.ps1 -Published $dir -PreviousPackage $earlierMsi` against the new package. The comparison requires an older baseline, a matching upgrade family and a distinct product code. It also verifies that the new executable rejects the old version at startup.
 
 Before shipping, test an actual install, failed upgrade, rollback and removal on a clean disposable VM. This package supports per-user installation only. The WiX project omits the per-machine ICE91 check and the package test rejects an all-users install. Sign the executable before packaging and sign the final MSI before distribution. The local preview is unsigned.
 
@@ -23,15 +23,15 @@ Use Windows Installed apps to remove **GAIA Code Preview** separately. This leav
 
 ### Disposable installed lifecycle test
 
-Use a Windows Sandbox host for this unsigned local preview. The preparation script only extracts packages, checks the executable probes and prepares a sandbox configuration. The installed test refuses to run outside a fresh Sandbox with its dedicated mappings. Do not run the intentionally invalid fixture as a standalone MSI.
+The [lifecycle scripts](../Installer/test/Lifecycle) prepare and run the upgrade and rollback checks. Use a Windows Sandbox host for this unsigned local preview. The preparation script only extracts packages, checks the executable probes and prepares a sandbox configuration. The installed test refuses to run outside a fresh Sandbox with its dedicated mappings. Do not run the intentionally invalid fixture as a standalone MSI.
 
 Build separate baseline and candidate publish directories and MSIs as above, for example `0.2.0` and `0.2.1`. Use `-p:OutputPath` to keep the WiX builds separate. Create one additional test MSI with a higher installer version and the **baseline** publish directory. This forces the installed startup check to return 41 during the failed upgrade. For this example, set `$lab` to a local test folder containing the two earlier builds under `0.2.0` and `0.2.1`, each with `publish` and `msi` subdirectories.
 
 ```powershell
 dotnet build Installer/GaiaCode.wixproj -c Release -t:Rebuild -p:ProductVersion=0.2.2 -p:CodeDirectory="$lab\0.2.0\publish" -p:OutputPath="$lab\rollback-fixture\msi"
-./Installer/Test-LifecycleGuards.ps1
+./Installer/test/Lifecycle/Test-LifecycleGuards.ps1
 $msi = 'msi\GaiaCode-preview-x64.msi'
-./Installer/New-LifecycleSandbox.ps1 -Destination $lab -Baseline "$lab\0.2.0\$msi" -BaselinePublished "$lab\0.2.0\publish" -Candidate "$lab\0.2.1\$msi" -CandidatePublished "$lab\0.2.1\publish" -RollbackFixture "$lab\rollback-fixture\$msi"
+./Installer/test/Lifecycle/New-LifecycleSandbox.ps1 -Destination $lab -Baseline "$lab\0.2.0\$msi" -BaselinePublished "$lab\0.2.0\publish" -Candidate "$lab\0.2.1\$msi" -CandidatePublished "$lab\0.2.1\publish" -RollbackFixture "$lab\rollback-fixture\$msi"
 ```
 
 Open the generated `Code.wsb` once on the same host. Networking, clipboard sharing and GPU virtualization are disabled. Only the dedicated results folder is writable from the guest. The test installs the baseline, upgrades, attempts a downgrade, exercises rollback after a failed health check and removes Code. It checks registration, the Start menu entry, installed file hashes, native startup and synthetic sibling files. The English installer log must identify the expected failure for both negative steps. Look for `PASS` in `results\result.txt` before closing Sandbox. An absent result or preparation alone leaves the installed lifecycle unverified. Keep the local MSI logs private. The companion Local Agent lifecycle suite tests independent removal with the Code MSI installed. This separate Code test uses synthetic sibling files and does not certify a simultaneous Assistant install.

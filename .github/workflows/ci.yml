@@ -75,7 +75,7 @@ jobs:
         run: |
           pwsh -NoProfile -File ./eng/Signing/Test-SigningGuards.ps1
           if ($LASTEXITCODE) { throw 'Signing guards failed.' }
-          ./Installer/Test-LifecycleGuards.ps1
+          ./Installer/test/Lifecycle/Test-LifecycleGuards.ps1
 
       - name: Build, run unit tests and verify the extracted MSI
         env:

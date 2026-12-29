@@ -25,7 +25,7 @@ foreach ($kind in 'baseline', 'candidate', 'failure') {
         $params.Package = $RollbackFixture
         $params.RollbackFixture = $true
     }
-    & "$PSScriptRoot\Test-Package.ps1" @params
+    & "$PSScriptRoot\..\Test-Package.ps1" @params
     $packages[$kind] = $receipt
 }
 if ([version]$packages.failure.ProductVersion -le [version]$packages.candidate.ProductVersion -or

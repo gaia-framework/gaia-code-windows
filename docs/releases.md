@@ -34,7 +34,7 @@ dotnet tool install GitVersion.Tool --version 6.8.0 --tool-path ./artifacts/gitv
 $env:GITVERSION_EXE = (Resolve-Path ./artifacts/gitversion/dotnet-gitversion.exe).Path
 python -B eng/test_code_version.py
 pwsh -NoProfile -File ./eng/Signing/Test-SigningGuards.ps1
-./Installer/Test-LifecycleGuards.ps1
+./Installer/test/Lifecycle/Test-LifecycleGuards.ps1
 ```
 
 To reproduce CI on a checked-out `develop` branch with a full history and the [matching SDK](development.md), use the same PowerShell session.

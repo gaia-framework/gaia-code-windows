@@ -16,10 +16,18 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Installer", "Installer", "{
 		..\Installer\Payload.wxi = ..\Installer\Payload.wxi
 		..\Installer\Languages.wxi = ..\Installer\Languages.wxi
 		..\Installer\Normalize-WinUI.ps1 = ..\Installer\Normalize-WinUI.ps1
-		..\Installer\Test-Package.ps1 = ..\Installer\Test-Package.ps1
-		..\Installer\New-LifecycleSandbox.ps1 = ..\Installer\New-LifecycleSandbox.ps1
-		..\Installer\Test-InstalledLifecycle.ps1 = ..\Installer\Test-InstalledLifecycle.ps1
-		..\Installer\Test-LifecycleGuards.ps1 = ..\Installer\Test-LifecycleGuards.ps1
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "test", "test", "{2D2106CA-B658-4029-9AC6-717B4B8BAE4F}"
+	ProjectSection(SolutionItems) = preProject
+		..\Installer\test\Test-Package.ps1 = ..\Installer\test\Test-Package.ps1
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Lifecycle", "Lifecycle", "{C72D4590-E92D-402B-994D-8433FEDEB2EF}"
+	ProjectSection(SolutionItems) = preProject
+		..\Installer\test\Lifecycle\New-LifecycleSandbox.ps1 = ..\Installer\test\Lifecycle\New-LifecycleSandbox.ps1
+		..\Installer\test\Lifecycle\Test-InstalledLifecycle.ps1 = ..\Installer\test\Lifecycle\Test-InstalledLifecycle.ps1
+		..\Installer\test\Lifecycle\Test-LifecycleGuards.ps1 = ..\Installer\test\Lifecycle\Test-LifecycleGuards.ps1
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "GaiaCode.Smoke", "GaiaCode.Smoke", "{B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}"
@@ -180,6 +188,8 @@ Global
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
+		{2D2106CA-B658-4029-9AC6-717B4B8BAE4F} = {75F406CB-9D60-4A47-8F31-BB03883F87D5}
+		{C72D4590-E92D-402B-994D-8433FEDEB2EF} = {2D2106CA-B658-4029-9AC6-717B4B8BAE4F}
 		{EDCA5663-3BF3-4392-9601-B70A9AC5AE07} = {B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}
 		{86B0D357-855E-413C-ADCA-3257F7C20BEC} = {B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}
 		{E396D67E-3AB7-42D6-92E8-7B7BD3A91480} = {B0CE99D7-439E-4ED8-B2D3-7F04C2188CC7}

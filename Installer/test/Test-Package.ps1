@@ -1,8 +1,8 @@
 # Verify the actual compiled MSI using only a private extraction and unpublished app startup.
 [CmdletBinding()]
 param(
-    [string]$Package = "$PSScriptRoot\bin\Release\GaiaCode-preview-x64.msi",
-    [string]$Published = "$PSScriptRoot\..\src\GaiaCode.WinUI\bin\Release\net10.0-windows10.0.22621.0\win-x64\publish",
+    [string]$Package = "$PSScriptRoot\..\bin\Release\GaiaCode-preview-x64.msi",
+    [string]$Published = "$PSScriptRoot\..\..\src\GaiaCode.WinUI\bin\Release\net10.0-windows10.0.22621.0\win-x64\publish",
     [string]$Wix,
     [string]$PreviousPackage,
     [switch]$RollbackFixture,

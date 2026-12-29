@@ -21,7 +21,7 @@ dotnet build "$root/Installer/GaiaCode.wixproj" -t:Rebuild -c Release "-p:CodeDi
 if ($LASTEXITCODE) { throw 'WiX build failed.' }
 
 $receipt = @{}
-& "$root/Installer/Test-Package.ps1" -Published $publish -Receipt $receipt
+& "$root/Installer/test/Test-Package.ps1" -Published $publish -Receipt $receipt
 if ($receipt.ProductVersion -cne $ProductVersion) {
     throw "Expected MSI $ProductVersion, found $($receipt.ProductVersion)."
 }
