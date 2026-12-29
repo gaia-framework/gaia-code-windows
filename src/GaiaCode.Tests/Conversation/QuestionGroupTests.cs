@@ -183,6 +183,7 @@ public sealed class QuestionGroupTests
         var duplicate = Request with { Items = [items[0], items[0]] };
         Assert.Null(QuestionGroup.Open(Request with { Items = null }));
         Assert.Null(QuestionGroup.Open(Request with { Items = [items[0]] }));
+        Assert.Null(QuestionGroup.Open(Request with { Items = [items[0], items[1] with { Text = " " }] }));
         Assert.Null(QuestionGroup.Open(duplicate));
         var group = QuestionGroup.Open(Request)!;
         group.Edit("My answer");

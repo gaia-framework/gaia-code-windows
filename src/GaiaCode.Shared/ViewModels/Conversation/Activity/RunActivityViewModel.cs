@@ -11,7 +11,7 @@ public sealed class RunActivityViewModel
     private readonly string? model;
     private readonly string? effort;
 
-    private RunActivityViewModel(CodeRunActivity activity, CodeTurn turn, RunActivityViewModel? prior)
+    internal RunActivityViewModel(CodeRunActivity activity, CodeTurn turn, RunActivityViewModel? prior)
     {
         this.activity = activity;
         model = turn.Model;

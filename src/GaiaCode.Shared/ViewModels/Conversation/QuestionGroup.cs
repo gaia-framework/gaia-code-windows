@@ -47,7 +47,7 @@ public sealed class QuestionGroup
     private readonly Draft[] drafts;
     private bool navigated;
 
-    private QuestionGroup(string id, CodeQuestionItem[] items)
+    internal QuestionGroup(string id, CodeQuestionItem[] items)
     {
         Id = id;
         drafts = items.Select(item => new Draft(item)).ToArray();
