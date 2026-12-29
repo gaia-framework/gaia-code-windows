@@ -46,7 +46,7 @@ For a local build, follow the Framework guide at
 `apps/local-agent/installers/windows/Signing/`. Use `Invoke-ArtifactSigning.ps1`
 for a single artifact. For Public Trust, use the privacy settings in
 `PublicTrustProfile.json`. Inspect the profile preview and run
-`Tests/Test-SigningPrivacy.ps1` before signing. The helper rejects certificates that
+`../test/Signing/Test-SigningPrivacy.ps1` before signing. The helper rejects certificates that
 contain a street address or postal code.
 Before requesting a signature, run the guide's read-only
 `Test-ArtifactSigningAccess.ps1` check with the release identity and

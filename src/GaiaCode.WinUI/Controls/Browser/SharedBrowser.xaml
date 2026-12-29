@@ -73,7 +73,7 @@
                         <TextBlock TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
                                    Text="Sharing sends sites, tab titles, screenshots, controls and page text, including off-screen text, to GAIA Code. Your model may receive this data and it may be saved with the run."/>
                         <TextBlock x:Name="ChromeInstallSteps" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                   Text="Open this address in desktop Chrome. Enable Developer mode and choose Load unpacked. For toolbar sharing only, select apps/local-agent/browser/extension in a trusted framework checkout. For Connect from chat, prepare a folder using apps/local-agent/docs/chrome.md."/>
+                                   Text="Open this address in desktop Chrome. Enable Developer mode and choose Load unpacked. Follow apps/local-agent/docs/chrome.md to prepare a folder for Connect from chat. For toolbar sharing only, run browser:build and select apps/local-agent/dist/browser/extension."/>
                         <Grid ColumnDefinitions="*,Auto" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
                               Padding="10,2,2,2" CornerRadius="4">
                             <HyperlinkButton x:Name="ChromeStore" Visibility="Collapsed" Padding="0">
