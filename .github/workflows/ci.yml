@@ -1,0 +1,154 @@
+name: Windows build and release
+
+on:
+  push:
+    branches: [develop, main, 'feature/**', 'release/**', 'hotfix/**']
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-ci-${{ github.event.action == 'closed' && github.sha || github.ref }}
+  cancel-in-progress: >-
+    ${{ (github.event_name == 'pull_request' && github.event.action != 'closed') ||
+        startsWith(github.ref, 'refs/heads/feature/') }}
+
+jobs:
+  build:
+    if: >-
+      !github.event.deleted &&
+      (github.event.action != 'closed' ||
+       (!github.event.repository.fork && github.event.pull_request.merged &&
+        github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository &&
+        (startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'hotfix/'))))
+    runs-on: windows-2025
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: code
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - name: Check out the exact build revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: code
+          ref: ${{ github.event.action == 'closed' && github.event.pull_request.merge_commit_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out the matching Gaia.Sdk
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gaia-framework/gaia-windows
+          ref: 65a275e7bf30d9d1c3a499b3a2cc1e985c33c78f
+          path: sdk
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install GitVersion and rehearse release transitions
+        run: |
+          dotnet tool install GitVersion.Tool --version 6.8.0 --tool-path "$env:RUNNER_TEMP/gitversion"
+          if ($LASTEXITCODE) { throw 'Cannot install GitVersion.' }
+          $env:GITVERSION_EXE = "$env:RUNNER_TEMP/gitversion/dotnet-gitversion.exe"
+          "GITVERSION_EXE=$env:GITVERSION_EXE" >> $env:GITHUB_ENV
+          python -B eng/test_code_version.py
+
+      - name: Check the branch and calculate app and installer versions
+        id: plan
+        env:
+          BUILD_BRANCH: ${{ github.event_name == 'pull_request' && github.event.action != 'closed' && format('pull/{0}/merge', github.event.pull_request.number) || github.ref_name }}
+          FORK_BUILD: ${{ github.event.repository.fork }}
+          SOURCE: ${{ github.event.action == 'closed' && github.head_ref || '' }}
+          HEAD_SHA: ${{ github.event.action == 'closed' && github.event.pull_request.head.sha || '' }}
+        run: |
+          # Checkout-by-SHA leaves HEAD detached. Name it only inside this ephemeral checkout.
+          git switch -C "$env:BUILD_BRANCH" HEAD
+          if ($LASTEXITCODE) { throw 'Cannot resolve build branch.' }
+          python eng/code_version.py "--branch=$env:BUILD_BRANCH" "--source=$env:SOURCE" "--head=$env:HEAD_SHA"
+
+      - name: Test signing and installer safeguards offline
+        run: |
+          pwsh -NoProfile -File ./eng/Signing/Test-SigningGuards.ps1
+          if ($LASTEXITCODE) { throw 'Signing guards failed.' }
+          ./Installer/test/Lifecycle/Test-LifecycleGuards.ps1
+
+      - name: Build the release and run unit tests
+        env:
+          GaiaCodeVersion: ${{ steps.plan.outputs.version }}
+        run: |
+          $env:NUGET_PACKAGES = Join-Path $PWD 'artifacts/nuget-packages'
+          ./eng/Build-Preview.ps1 -WindowsRepository ../sdk -Configuration Release
+
+      - name: Compile native smoke checks separately from the release
+        run: |
+          $env:NUGET_PACKAGES = Join-Path $PWD 'artifacts/nuget-packages'
+          dotnet build src/GaiaCode.WinUI/GaiaCode.WinUI.csproj -c Debug -p:GaiaSmoke=true -warnaserror
+
+      - name: Verify the extracted release MSI after the smoke build
+        env:
+          GaiaCodeVersion: ${{ steps.plan.outputs.version }}
+          PRODUCT_VERSION: ${{ steps.plan.outputs.product_version }}
+        run: |
+          $env:NUGET_PACKAGES = Join-Path $PWD 'artifacts/nuget-packages'
+          ./eng/Test-PreviewPackage.ps1 -ProductVersion $env:PRODUCT_VERSION
+
+  release:
+    needs: build
+    if: >-
+      github.event_name == 'pull_request' && github.event.action == 'closed' &&
+      !github.event.repository.fork && github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.merged && github.base_ref == 'main' && needs.build.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      REVISION: ${{ github.event.pull_request.merge_commit_sha }}
+      TAG: ${{ needs.build.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.REVISION }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Tag only the tested merge commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: credential.helper
+          GIT_CONFIG_VALUE_0: '!gh auth git-credential'
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$REVISION"
+          else
+            git push origin "$REVISION:refs/tags/$TAG"
+          fi
+
+      - name: Publish the source release
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
+        with:
+          tag: ${{ env.TAG }}
+          token: ${{ github.token }}
+          name: GAIA Code for Windows ${{ env.TAG }}
+          body: Source release. Windows installers require separate signing and approval.
+          generateReleaseNotes: true
+          skipIfReleaseExists: true
+
+  sync-develop:
+    needs: release
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: gaia-framework/.github/.github/workflows/sync-release.yml@857a29848d566ed737126f5d39b10b83fc7e8132
+    with:
+      source-branch: main
+      target-branch: develop

@@ -1,0 +1,144 @@
+<UserControl x:Class="GaiaCode.Controls.LinkedTasksView"
+    xmlns:local="using:GaiaCode.Controls"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:GaiaCode.ViewModels" SizeChanged="SizeChangedView">
+    <UserControl.Resources>
+        <DataTemplate x:Key="ReviewCard" x:DataType="vm:LinkedTaskCard">
+            <StackPanel Spacing="10">
+                <TextBlock Text="{x:Bind Notice}" Visibility="{x:Bind HasNotice}" TextWrapping="Wrap"
+                           Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" AutomationProperties.LiveSetting="Polite"/>
+                <TextBlock Text="{x:Bind Repository}" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap"/>
+                <TextBlock Text="{x:Bind Location}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                <TextBlock Text="{x:Bind State}" TextWrapping="Wrap" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                <TextBlock Text="{x:Bind Message}" Visibility="{x:Bind HasMessage}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                <Expander Header="Last agent summary" Visibility="{x:Bind HasSummary}" HorizontalAlignment="Stretch">
+                    <TextBlock Text="{x:Bind Summary}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                </Expander>
+                <TextBlock Text="{x:Bind Revision}" Visibility="{x:Bind ShowReview}" Style="{StaticResource CaptionTextBlockStyle}"/>
+                <Expander Header="{x:Bind FileHeading}" Visibility="{x:Bind HasFiles}" HorizontalAlignment="Stretch">
+                    <TextBlock Text="{x:Bind Files}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontFamily="Consolas"/>
+                </Expander>
+                <TextBlock Text="{x:Bind CheckSummary}" Visibility="{x:Bind ShowReview}" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                <ItemsControl ItemsSource="{x:Bind Checks}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LinkedCheck">
+                            <Expander HorizontalAlignment="Stretch" Margin="0,0,0,4">
+                                <Expander.Header>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon Glyph="&#xE73E;" FontSize="14" Visibility="{x:Bind Passed}" Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
+                                        <FontIcon Glyph="&#xEA39;" FontSize="14" Visibility="{x:Bind Failed}" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                                        <TextBlock Text="{x:Bind Heading}" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </Expander.Header>
+                                <TextBlock Text="{x:Bind Output}" FontFamily="Consolas" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                            </Expander>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                    <Button Content="Open task" HorizontalAlignment="Stretch" Click="OpenTask" Tag="{x:Bind Index}" IsEnabled="{x:Bind CanOpen}"/>
+                    <Button Grid.Column="1" Content="Rerun checks" HorizontalAlignment="Stretch" Click="CheckTask" Tag="{x:Bind Index}" IsEnabled="{x:Bind CanCheck}"/>
+                </Grid>
+                <Button Content="Retry request" Click="RetryTask" Tag="{x:Bind Index}" Visibility="{x:Bind CanRetry}" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}"/>
+                <Button Content="Prepare handoff here" Click="PrepareTask" Tag="{x:Bind Index}" Visibility="{x:Bind CanHandoff}" HorizontalAlignment="Stretch"/>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="TaskChoice" x:DataType="vm:LinkedChoice">
+            <TextBlock Text="{x:Bind Caption}" ToolTipService.ToolTip="{x:Bind Caption}" TextTrimming="CharacterEllipsis"/>
+        </DataTemplate>
+        <Style x:Key="Panel" TargetType="Border">
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="16"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+        </Style>
+    </UserControl.Resources>
+    <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" RowDefinitions="Auto,Auto,Auto,*">
+        <Grid ColumnDefinitions="*,Auto" MaxWidth="1140" Padding="18,14,18,12">
+            <TextBlock Text="Linked tasks" Style="{StaticResource TitleTextBlockStyle}"/>
+            <Button x:Name="Done" Grid.Column="1" Content="Done" Click="Leave"/>
+        </Grid>
+        <ProgressBar Grid.Row="1" x:Name="Progress" IsIndeterminate="True" Visibility="Collapsed"/>
+        <InfoBar Grid.Row="2" x:Name="Problem" Severity="Warning" Margin="16,0,16,6" AutomationProperties.LiveSetting="Polite"/>
+        <ScrollViewer Grid.Row="3" x:Name="Viewport" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" HorizontalContentAlignment="Center">
+            <Grid x:Name="Surface" MaxWidth="1140" Padding="18,4,18,24">
+                <StackPanel x:Name="Comparison" Spacing="14">
+                    <TextBlock Text="Compare two worktrees. Each task runs independently. You choose which instructions to share." TextWrapping="Wrap"/>
+                    <Grid x:Name="Saved" ColumnDefinitions="Auto,Auto" ColumnSpacing="8" Visibility="Collapsed">
+                        <Button Content="Open last check pair" Click="OpenSaved"/>
+                        <Button Grid.Column="1" Content="Forget pair" Click="ForgetSaved"/>
+                    </Grid>
+                    <ComboBox Header="Code project" x:Name="Project" HorizontalAlignment="Stretch" DisplayMemberPath="Caption" SelectionChanged="FilterProject"/>
+                    <Expander x:Name="GroupPanel" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Visibility="Collapsed">
+                        <StackPanel Spacing="10">
+                            <TextBlock x:Name="GroupHelp" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <ListView x:Name="GroupPicker" SelectionMode="Multiple" MaxHeight="260"
+                                      ItemTemplate="{StaticResource TaskChoice}" SelectionChanged="GroupSelected"
+                                      AutomationProperties.Name="Tasks to check"/>
+                            <ItemsControl x:Name="GroupResults">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:CheckGroupRow">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Padding="0,6">
+                                            <StackPanel Spacing="3" VerticalAlignment="Center">
+                                                <TextBlock Text="{x:Bind Caption}" TextTrimming="CharacterEllipsis"
+                                                           ToolTipService.ToolTip="{x:Bind Caption}" FontWeight="SemiBold"/>
+                                                <TextBlock Text="{x:Bind Status}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Content="Open task" Click="OpenGroupTask" Tag="{x:Bind Id}"
+                                                    IsEnabled="{x:Bind CanOpen}" AutomationProperties.Name="{x:Bind Caption}"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <StackPanel x:Name="GroupActions" Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="RunGroup" Click="RunSelected" Style="{StaticResource AccentButtonStyle}"/>
+                                <Button x:Name="RefreshGroup" Content="Refresh results" Click="ReadGroup"/>
+                                <Button x:Name="ForgetGroup" Content="Forget group" Click="ClearGroup"/>
+                            </StackPanel>
+                            <TextBlock x:Name="GroupStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                        </StackPanel>
+                    </Expander>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Button x:Name="Refresh" Click="RefreshPair" Content="Refresh"/>
+                        <Button Grid.Column="1" x:Name="Both" Click="CheckBoth" Content="Rerun both checks" Style="{StaticResource AccentButtonStyle}"/>
+                    </Grid>
+                    <Button x:Name="Resume" Click="ResumeChecks" Visibility="Collapsed"/>
+                    <TextBlock x:Name="Hint" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <Grid x:Name="Columns" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="14" RowSpacing="14">
+                        <Border x:Name="First" Style="{StaticResource Panel}" VerticalAlignment="Top">
+                            <StackPanel Spacing="14">
+                                <ComboBox x:Name="One" Header="Task 1" PlaceholderText="Choose a task" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource TaskChoice}" SelectionChanged="ChooseTask"/>
+                                <ContentControl x:Name="LeftCard" ContentTemplate="{StaticResource ReviewCard}" HorizontalContentAlignment="Stretch"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="1" x:Name="Second" Style="{StaticResource Panel}" VerticalAlignment="Top">
+                            <StackPanel Spacing="14">
+                                <ComboBox x:Name="Two" Header="Task 2" PlaceholderText="Choose a task" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource TaskChoice}" SelectionChanged="ChooseTask"/>
+                                <ContentControl x:Name="RightCard" ContentTemplate="{StaticResource ReviewCard}" HorizontalContentAlignment="Stretch"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+                <StackPanel x:Name="Draft" Spacing="14" Visibility="Collapsed" HorizontalAlignment="Center">
+                    <TextBlock x:Name="Destination" TextWrapping="Wrap" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                    <TextBlock x:Name="DestinationTitle" TextWrapping="Wrap"/>
+                    <TextBox x:Name="Instructions" Header="Instructions" PlaceholderText="Describe what the destination task should do…" MaxLength="4000" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="150" MaxHeight="280" TextChanged="PromptChanged"/>
+                    <Button x:Name="Insert" Content="Insert other task’s summary" Click="InsertSummary"/>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Model for handoff" Style="{ThemeResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <local:ModelMenu x:Name="Generation"/>
+                    </StackPanel>
+                    <TextBlock Text="Review for private details. Sending starts a new turn that can edit the destination worktree and run checks." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <Button Content="Cancel" Click="CancelDraft"/>
+                        <Button x:Name="Send" Grid.Column="1" Content="Send handoff" Click="SubmitDraft" Style="{StaticResource AccentButtonStyle}"/>
+                    </Grid>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

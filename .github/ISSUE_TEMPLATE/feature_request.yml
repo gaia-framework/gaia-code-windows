@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest an improvement to GAIA Code for Windows.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use sample data. Remove pairing codes, tokens, private URLs and personal information.
+        For a security concern, follow the [private reporting process](https://github.com/gaia-framework/gaia-code-windows/security/policy).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the affected device or layout and what makes the task difficult.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would improve the experience?
+      description: Give a concrete example of the desired behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds

@@ -1,5 +1,6 @@
 <Include xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <!-- Reviewed publish allowlist. Regenerate only after reviewing changed dependencies. -->
+  <File Source="$(var.CodeDirectory)\AngleSharp.dll"/>
   <File Source="$(var.CodeDirectory)\App.xbf"/>
   <File Source="$(var.CodeDirectory)\clretwrc.dll"/>
   <File Source="$(var.CodeDirectory)\clrgc.dll"/>
@@ -14,13 +15,19 @@
   <File Source="$(var.CodeDirectory)\DwmSceneI.dll"/>
   <File Source="$(var.CodeDirectory)\DWriteCore.dll"/>
   <File Source="$(var.CodeDirectory)\Gaia.Sdk.dll"/>
+  <File Source="$(var.CodeDirectory)\CommunityToolkit.Mvvm.dll"/>
+  <File Source="$(var.CodeDirectory)\GaiaCode.Shared.dll"/>
   <File Source="$(var.CodeDirectory)\GaiaCode.deps.json"/>
   <File Source="$(var.CodeDirectory)\GaiaCode.dll"/>
   <File Id="CodeExe" Source="$(var.CodeDirectory)\GaiaCode.exe"/>
   <File Source="$(var.CodeDirectory)\GaiaCode.pri"/>
   <File Source="$(var.CodeDirectory)\GaiaCode.runtimeconfig.json"/>
+  <File Source="$(var.CodeDirectory)\H.GeneratedIcons.System.Drawing.dll"/>
+  <File Source="$(var.CodeDirectory)\H.NotifyIcon.dll"/>
+  <File Source="$(var.CodeDirectory)\H.NotifyIcon.WinUI.dll"/>
   <File Source="$(var.CodeDirectory)\hostfxr.dll"/>
   <File Source="$(var.CodeDirectory)\hostpolicy.dll"/>
+  <File Source="$(var.CodeDirectory)\Markdig.dll"/>
   <File Source="$(var.CodeDirectory)\marshal.dll"/>
   <File Source="$(var.CodeDirectory)\Microsoft.CSharp.dll"/>
   <File Source="$(var.CodeDirectory)\Microsoft.DiaSymReader.Native.amd64.dll"/>
@@ -64,6 +71,7 @@
   <File Source="$(var.CodeDirectory)\Microsoft.Web.WebView2.Core.Projection.dll"/>
   <File Source="$(var.CodeDirectory)\Microsoft.Win32.Primitives.dll"/>
   <File Source="$(var.CodeDirectory)\Microsoft.Win32.Registry.dll"/>
+  <File Source="$(var.CodeDirectory)\Microsoft.Win32.SystemEvents.dll"/>
   <File Source="$(var.CodeDirectory)\Microsoft.Windows.AI.AICapabilities.dll"/>
   <File Source="$(var.CodeDirectory)\Microsoft.Windows.AI.ContentModerationInternal.winmd"/>
   <File Source="$(var.CodeDirectory)\Microsoft.Windows.AI.ContentSafety.dll"/>
@@ -154,12 +162,14 @@
   <File Source="$(var.CodeDirectory)\Microsoft.WindowsAppRuntime.pri"/>
   <File Source="$(var.CodeDirectory)\Microsoft.WinUI.dll"/>
   <File Source="$(var.CodeDirectory)\MRM.dll"/>
-  <File Source="$(var.CodeDirectory)\mscordaccore_amd64_amd64_10.0.1626.57010.dll"/>
+  <File Source="$(var.CodeDirectory)\$(var.RuntimeDacName)"/>
   <File Source="$(var.CodeDirectory)\mscordaccore.dll"/>
   <File Source="$(var.CodeDirectory)\mscordbi.dll"/>
   <File Source="$(var.CodeDirectory)\mscorlib.dll"/>
   <File Source="$(var.CodeDirectory)\mscorrc.dll"/>
   <File Source="$(var.CodeDirectory)\msquic.dll"/>
+  <File Source="$(var.CodeDirectory)\NAudio.Core.dll"/>
+  <File Source="$(var.CodeDirectory)\NAudio.WinMM.dll"/>
   <File Source="$(var.CodeDirectory)\netstandard.dll"/>
   <File Source="$(var.CodeDirectory)\Newtonsoft.Json.dll"/>
   <File Source="$(var.CodeDirectory)\NPUDetect.dll"/>
@@ -167,7 +177,6 @@
   <File Source="$(var.CodeDirectory)\PerceptiveStreaming.dll"/>
   <File Source="$(var.CodeDirectory)\PushNotificationsLongRunningTask.ProxyStub.dll"/>
   <File Source="$(var.CodeDirectory)\RestartAgent.exe"/>
-  <File Source="$(var.CodeDirectory)\ReviewWindow.xbf"/>
   <File Source="$(var.CodeDirectory)\SessionHandleIPCProxyStub.dll"/>
   <File Source="$(var.CodeDirectory)\System.AppContext.dll"/>
   <File Source="$(var.CodeDirectory)\System.Buffers.dll"/>
@@ -199,6 +208,7 @@
   <File Source="$(var.CodeDirectory)\System.Diagnostics.TraceSource.dll"/>
   <File Source="$(var.CodeDirectory)\System.Diagnostics.Tracing.dll"/>
   <File Source="$(var.CodeDirectory)\System.dll"/>
+  <File Source="$(var.CodeDirectory)\System.Drawing.Common.dll"/>
   <File Source="$(var.CodeDirectory)\System.Drawing.dll"/>
   <File Source="$(var.CodeDirectory)\System.Drawing.Primitives.dll"/>
   <File Source="$(var.CodeDirectory)\System.Dynamic.Runtime.dll"/>
@@ -257,6 +267,8 @@
   <File Source="$(var.CodeDirectory)\System.Private.CoreLib.dll"/>
   <File Source="$(var.CodeDirectory)\System.Private.DataContractSerialization.dll"/>
   <File Source="$(var.CodeDirectory)\System.Private.Uri.dll"/>
+  <File Source="$(var.CodeDirectory)\System.Private.Windows.Core.dll"/>
+  <File Source="$(var.CodeDirectory)\System.Private.Windows.GdiPlus.dll"/>
   <File Source="$(var.CodeDirectory)\System.Private.Xml.dll"/>
   <File Source="$(var.CodeDirectory)\System.Private.Xml.Linq.dll"/>
   <File Source="$(var.CodeDirectory)\System.Reflection.DispatchProxy.dll"/>
@@ -339,7 +351,6 @@
   <File Source="$(var.CodeDirectory)\WindowsBase.dll"/>
   <File Source="$(var.CodeDirectory)\WinRT.Runtime.dll"/>
   <File Source="$(var.CodeDirectory)\WinUIEdit.dll"/>
-  <File Source="$(var.CodeDirectory)\Workbench.xbf"/>
   <File Source="$(var.CodeDirectory)\workloads.365.json"/>
   <File Source="$(var.CodeDirectory)\workloads.j32.json"/>
   <File Source="$(var.CodeDirectory)\workloads.json"/>

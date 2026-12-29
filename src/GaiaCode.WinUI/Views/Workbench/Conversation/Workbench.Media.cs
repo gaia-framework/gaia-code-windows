@@ -1,0 +1,199 @@
+using System.Net;
+using Gaia.Sdk.Code;
+using Gaia.Sdk.Core;
+using GaiaCode.Controls;
+using GaiaCode.Services.Media;
+using GaiaCode.Models;
+using GaiaCode.ViewModels;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Windows.ApplicationModel.DataTransfer;
+
+namespace GaiaCode.Views;
+
+public sealed partial class Workbench
+{
+    private CancellationTokenSource? uploading;
+    private bool choosingMedia;
+    private string[] kinds = [];
+    private CodeCapabilities? mediaCapabilities;
+    private string? mediaModel;
+
+    private void ConnectAttachments(object sender, RoutedEventArgs args)
+    {
+        var strip = (AttachmentStrip)sender;
+        var files = strip == LatestAttachments ? ViewModel.Conversation.Attachments :
+            strip == QueuedAttachments ? detail?.QueuedAttachments : (strip.DataContext as ConversationTurn)?.Attachments;
+        strip.Connect(connection, detail?.Id, files);
+    }
+
+    private void RebindAttachments(FrameworkElement sender, DataContextChangedEventArgs args)
+    {
+        if (sender.IsLoaded)
+            ((AttachmentStrip)sender).Connect(connection, detail?.Id, (args.NewValue as ConversationTurn)?.Attachments);
+    }
+
+    private void ConnectDraftMedia(object sender, RoutedEventArgs args)
+        => SelectedMedia.Draft(ViewModel.Attachments.Items, kinds);
+
+    private bool UpdateAttachments()
+    {
+        if (Attach == null || MediaHint == null || SelectedMedia == null) return true;
+
+        var media = ViewModel.Attachments;
+        var canCompose = access?.CanCreate == true && (detail == null || detail.CanContinue || detail.CanQueue);
+        if (!ReferenceEquals(mediaCapabilities, access) || mediaModel != ActiveModel)
+        {
+            mediaCapabilities = access;
+            mediaModel = ActiveModel;
+            kinds = access?.MediaFor(mediaModel) ?? [];
+            string hint = kinds.Length == 0 ? "Choose a model with media support." :
+                $"Attach {string.Join(", ", kinds)}" + (kinds.Contains("image") ? " or paste an image (Ctrl+V)" : "");
+            ToolTipService.SetToolTip(Attach, hint);
+            AutomationProperties.SetName(Attach, hint);
+        }
+
+        var offered = canCompose && access?.MediaInputs?.Count > 0;
+        Attach.Visibility = Show(offered);
+        Attach.IsEnabled = offered && Prompt.IsEnabled && !choosingMedia && kinds.Length != 0;
+        var wasEmpty = SelectedMedia.Visibility == Visibility.Collapsed;
+        SelectedMedia.Draft(media.Items, kinds);
+        if (wasEmpty == media.HasItems) UpdateComposerLimit();
+        SelectedMedia.IsEnabled = !busy && !choosingMedia;
+        var reason = media.Unsupported(kinds);
+        var queue = media.HasItems && CanSteer;
+        MediaHint.Visibility = Show(reason != null || queue);
+        MediaHint.Text = reason ?? (queue ? detail?.CanQueue == true
+            ? "Attachments go with the queued follow-up. Remove them to steer the active task."
+            : "Your attachments are saved here until you can send a follow-up." : "");
+        var steer = CanSteer && !media.HasItems;
+        Steer.Visibility = Show(steer);
+        var placeholder = detail == null ? "Describe a task…" : steer
+            ? detail.CanQueue ? "Steer this task or queue a follow-up…" : "Steer this task…"
+            : detail.CanQueue ? "Queue a follow-up…" : "Request a follow-up…";
+        if (Prompt.PlaceholderText != placeholder)
+        {
+            Prompt.PlaceholderText = placeholder;
+            AutomationProperties.SetName(Prompt, detail == null ? "Task" : steer ? "Task guidance or follow-up" : "Follow-up");
+        }
+        return reason == null && !choosingMedia;
+    }
+
+    private void RemoveAttachment(Guid id)
+    {
+        if (busy || choosingMedia) return;
+        ViewModel.Attachments.Remove(id);
+        UpdateSubmitButtons();
+        Prompt.Focus(FocusState.Programmatic);
+    }
+
+    private async void ChooseMedia(object sender, RoutedEventArgs args)
+    {
+        if (!Attach.IsEnabled) return;
+        await SelectAttachmentsAsync(() => AttachmentSources.PickAsync(this, kinds));
+    }
+
+    private void PasteMedia(object sender, TextControlPasteEventArgs args)
+        => args.Handled = TryPasteMedia();
+
+    // TextBox can ignore a clipboard that contains only a bitmap. Inspect explicit paste
+    // gestures before the text editor handles them, leaving plain text paste untouched.
+    private bool TryPasteMedia()
+    {
+        if (!Prompt.IsEnabled || busy || choosingMedia || access?.MediaInputs?.Count is not > 0) return false;
+
+        try
+        {
+            return TryPasteMedia(Clipboard.GetContent());
+        }
+        catch (Exception error) when (AttachmentPreview.Unavailable(error))
+        {
+            return false;
+        }
+    }
+
+    private bool TryPasteMedia(DataPackageView clipboard)
+    {
+        if (!clipboard.Contains(StandardDataFormats.Bitmap) && !clipboard.Contains(StandardDataFormats.StorageItems))
+            return false;
+
+        if (Attach.Visibility != Visibility.Visible || !Attach.IsEnabled)
+        {
+            Warn("Choose a model with media support before attaching files to a new task or follow-up.");
+            return true;
+        }
+
+        _ = SelectAttachmentsAsync(() => AttachmentSources.PasteAsync(clipboard));
+        return true;
+    }
+
+    private async Task SelectAttachmentsAsync(Func<Task<PromptAttachment[]>> select)
+    {
+        var peer = connection;
+        var task = detail?.Id;
+        choosingMedia = true;
+        UpdateSubmitButtons();
+        try
+        {
+            var selected = await select();
+            if (closed || connection != peer || task != detail?.Id || selected.Length == 0) return;
+            ViewModel.Attachments.Add(selected);
+            Prompt.Focus(FocusState.Programmatic);
+        }
+        catch (Exception error) when (AttachmentPreview.Unavailable(error))
+        {
+            if (!closed && peer == connection && task == detail?.Id)
+                Warn(error is InvalidDataException ? error.Message : "Couldn’t read the file. Choose a supported image, audio or video file.");
+        }
+        finally
+        {
+            choosingMedia = false;
+            if (!closed) UpdateSubmitButtons();
+        }
+    }
+
+    private void CancelUpload(object sender, RoutedEventArgs args) => uploading?.Cancel();
+
+    private async Task<bool> UploadAttachmentsAsync()
+    {
+        if (connection is not { } peer) return false;
+        using var source = new CancellationTokenSource();
+        uploading = source;
+        UploadProgress.Value = 0;
+        UploadPanel.Visibility = Visibility.Visible;
+        var count = ViewModel.Attachments.Items.Length;
+        UploadLabel.Text = count == 1 ? "Uploading attachment…" : $"Uploading {count} attachments…";
+        var progress = new Progress<int>(percentage =>
+        {
+            if (!closed && uploading == source) UploadProgress.Value = percentage;
+        });
+
+        try
+        {
+            await ViewModel.Attachments.UploadAsync(peer.Sessions, progress, source.Token);
+            return !closed && peer == connection && !source.IsCancellationRequested;
+        }
+        catch (Exception error) when (AttachmentPreview.Unavailable(error))
+        {
+            if (error is GaiaApiException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden })
+                throw;
+            if (closed || peer != connection) return false;
+            Warn(error switch
+            {
+                OperationCanceledException when source.IsCancellationRequested => "Upload cancelled. Your message and attachments are still here.",
+                InvalidDataException => error.Message,
+                GaiaApiException { StatusCode: HttpStatusCode.RequestEntityTooLarge } => "Choose a smaller file.",
+                GaiaApiException { StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.Conflict } =>
+                    "The file could not be accepted. Check its format, then remove and reattach it.",
+                _ => "Upload interrupted. Your draft is safe. Check the connection and send again."
+            });
+            return false;
+        }
+        finally
+        {
+            uploading = null;
+            if (!closed) UploadPanel.Visibility = Visibility.Collapsed;
+        }
+    }
+}

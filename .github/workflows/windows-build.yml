@@ -47,7 +47,7 @@ jobs:
           path: release
           sparse-checkout: eng/Signing
           persist-credentials: false
-      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
       - name: Check release inputs and source runs
@@ -62,7 +62,7 @@ jobs:
         if: inputs.product == 'Code'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 949da453efdc31b89b6670a6bf364a11e034f4f6
+          ref: ${{ github.sha }}
           path: code
           persist-credentials: false
       - name: Fetch the matching public Windows SDK sources
@@ -70,7 +70,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gaia-framework/gaia-windows
-          ref: ca574aa7b3e4a97e044a3fff2c37f657d469bba9
+          ref: 65a275e7bf30d9d1c3a499b3a2cc1e985c33c78f
           path: sdk
           persist-credentials: false
       - name: Build and test unsigned Code
@@ -78,8 +78,9 @@ jobs:
         working-directory: code
         run: |
           $env:NUGET_PACKAGES = Join-Path $PWD 'artifacts/nuget-packages'
+          $env:GaiaCodeVersion = $env:VERSION
           ./eng/Build-Preview.ps1 -WindowsRepository (Resolve-Path ../sdk).Path -Configuration Release
-          dotnet publish src/GaiaCode.WinUI/GaiaCode.WinUI.csproj --no-restore -c Release -o ../layout "-p:Version=$env:VERSION"
+          dotnet publish src/GaiaCode.WinUI/GaiaCode.WinUI.csproj --no-restore -c Release -o ../layout
           if ($LASTEXITCODE) { throw 'Publish failed.' }
           New-Item -ItemType Directory ../unsigned | Out-Null
           foreach ($file in 'GaiaCode.exe', 'GaiaCode.dll', 'GaiaCode.Shared.dll', 'Gaia.Sdk.dll') {
