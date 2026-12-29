@@ -22,8 +22,7 @@ public sealed partial class Workbench
         if (steeringPost != null && steeringSubmission is { } submission)
         {
             Stop.IsEnabled = false;
-            steeringPost.Cancel();
-            await submission;
+            await Task.WhenAll(steeringPost.CancelAsync(), submission);
             if (closed || connection != peer || pendingStop != null || detail is not { CanStop: true } current ||
                 current.Id != session.Id || current.Attempt != session.Attempt)
                 return;

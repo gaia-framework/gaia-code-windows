@@ -80,7 +80,7 @@ public sealed partial class Workbench
         }
     }
 
-    private async void OpenActivityFile(CodeRunEntry entry)
+    private void OpenActivityFile(CodeRunEntry entry)
     {
         if (closed || busy || !Interactive || stale || requiresRefresh || !CanSwitchFile || !ContainsTool(entry)
             || entry.Path is not { } path) return;
@@ -88,6 +88,6 @@ public sealed partial class Workbench
         paneOpen = true;
         View.SelectedItem = FilesTab;
         LayoutPanes();
-        await SwitchDocumentAsync(path);
+        Observe(SwitchDocumentAsync(path), "Couldn’t open the activity file.");
     }
 }

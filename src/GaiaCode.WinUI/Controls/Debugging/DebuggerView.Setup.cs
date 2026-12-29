@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Gaia.Sdk.Code;
 using GaiaCode.Models;
+using GaiaCode.Services;
 using Microsoft.UI.Xaml;
 using Windows.Security.Cryptography;
 using Windows.Security.Cryptography.DataProtection;
@@ -22,14 +23,16 @@ public sealed partial class DebuggerView
         ArgumentException or UnauthorizedAccessException or CryptographicException or
         System.Runtime.InteropServices.COMException or InvalidOperationException;
 
-    private async void RestoreSetup(CodeShell shell)
+    private void RestoreSetup(CodeShell shell)
     {
-        if (setupKey == null)
+        if (setupKey is not { } key)
             return;
 
-        try
+        bool Current() => leaseId == shell.Id && setupKey == key;
+
+        async Task LoadSetupAsync()
         {
-            string file = SetupFile(setupKey);
+            string file = SetupFile(key);
             if (!File.Exists(file) || new FileInfo(file).Length > 16384)
                 return;
 
@@ -37,7 +40,7 @@ public sealed partial class DebuggerView
             var data = await new DataProtectionProvider().UnprotectAsync(CryptographicBuffer.CreateFromByteArray(bytes));
             CryptographicBuffer.CopyToByteArray(data, out var plain);
             var launch = JsonSerializer.Deserialize<DebugLaunch>(plain);
-            if (leaseId != shell.Id || Model.Snapshot != null || Model.Script != "" || Model.Lines != "" ||
+            if (!Current() || Model.Snapshot != null || Model.Script != "" || Model.Lines != "" ||
                 launch is not { Lines: not null })
                 return;
 
@@ -46,11 +49,12 @@ public sealed partial class DebuggerView
             if (Model.Script == launch.Path)
                 SaveStatus.Text = "Saved setup restored. Review before starting.";
         }
-        catch (Exception error) when (SetupUnavailable(error))
+
+        _ = UiOperation.ObserveAsync(LoadSetupAsync(), () =>
         {
-            if (leaseId == shell.Id)
+            if (Current())
                 SaveStatus.Text = "Could not restore the saved setup.";
-        }
+        });
     }
 
     private async void SaveSetup(object sender, RoutedEventArgs args)

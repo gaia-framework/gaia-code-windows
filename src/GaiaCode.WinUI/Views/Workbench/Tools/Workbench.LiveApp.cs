@@ -298,7 +298,10 @@ public sealed partial class Workbench
         return $"{stamp} · Reuses this shell copy. End it in {TerminalTab.Header} to load newer edits.";
     }
 
-    private async void RenderAppFrame(string? jpeg)
+    private void RenderAppFrame(string? jpeg) =>
+        Observe(RenderAppFrameAsync(jpeg), "Couldn’t display the live app preview.");
+
+    private async Task RenderAppFrameAsync(string? jpeg)
     {
         if (jpeg == appCapture)
         {

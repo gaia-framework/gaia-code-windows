@@ -337,7 +337,7 @@ public sealed partial class SharedBrowser : UserControl
         if (Model is { } model) await model.PollAsync();
     }
 
-    private async void RenderImage(CodeBrowserSession page, SharedBrowserViewModel model)
+    private void RenderImage(CodeBrowserSession page, SharedBrowserViewModel model)
     {
         if (page.Jpeg is not { Length: > 0 } jpeg)
         {
@@ -359,7 +359,8 @@ public sealed partial class SharedBrowser : UserControl
         imageData = jpeg;
         var stamp = ++generation;
         PageImage.IsHitTestVisible = false;
-        try
+
+        async Task LoadFrameAsync()
         {
             var bitmap = await CaptureImage.DecodeAsync(jpeg, Math.Min(4096, page.Width),
                 maxEncodedLength: page.Kind == "computer" ? 16_777_216 : 4_000_000);
@@ -368,12 +369,13 @@ public sealed partial class SharedBrowser : UserControl
             PageImage.IsHitTestVisible = true;
             Placeholder.Visibility = Visibility.Collapsed;
         }
-        catch (Exception ex) when (CaptureImage.IsInvalid(ex))
+
+        _ = UiOperation.ObserveAsync(LoadFrameAsync(), () =>
         {
             if (stamp != generation) return;
             PageImage.Source = null;
             Placeholder.Visibility = Visibility.Visible;
             PlaceholderText.Text = "This frame could not be displayed. Waiting for the next frame…";
-        }
+        });
     }
 }

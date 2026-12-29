@@ -318,7 +318,10 @@ public sealed partial class Workbench
 
     private sealed record CommentTarget(int? Line, string Label);
 
-    private async void CommentOnFile(CodeDiffFile file)
+    private void CommentOnFile(CodeDiffFile file) =>
+        Observe(CommentOnFileAsync(file), "Couldn’t confirm the review comment. Refresh before trying again.");
+
+    private async Task CommentOnFileAsync(CodeDiffFile file)
     {
         if (busy || dirty || connection == null || detail == null || !CanCommentOnFile(file)) return;
         var session = detail;
@@ -410,7 +413,10 @@ public sealed partial class Workbench
         }
     }
 
-    private async void StageRequested(CodeDiffFile file, string label, string? range)
+    private void StageRequested(CodeDiffFile file, string label, string? range) =>
+        Observe(StageAsync(file, label, range), "Couldn’t confirm the change. Refresh the diff before trying again.");
+
+    private async Task StageAsync(CodeDiffFile file, string label, string? range)
     {
         if (!Interactive || dirty || requiresRefresh || detail?.Review == null || connection == null ||
             review.Evidence is not { } comparison || !review.Files.Any(item => ReferenceEquals(item, file))) return;

@@ -9,7 +9,7 @@ namespace GaiaCode.Controls;
 public sealed partial class ReplyActions : UserControl
 {
     private ClipPlayback? player;
-    private Action<ReplyActions>? speak;
+    private Func<ReplyActions, Task>? speak;
     private Func<string, bool>? copy;
     private Action<string>? draft;
     private Action<ReplyActions>? quote;
@@ -32,7 +32,7 @@ public sealed partial class ReplyActions : UserControl
     }
 
     internal void Attach(RunActivityView activity, int index, string answer, ClipPlayback playback,
-        bool canRead, Action<ReplyActions> start, Func<string, bool> copyAnswer)
+        bool canRead, Func<ReplyActions, Task> start, Func<string, bool> copyAnswer)
     {
         Bind(playback, index, answer, canRead && !string.IsNullOrWhiteSpace(answer), start, copyAnswer);
         Activity = activity;
@@ -40,7 +40,7 @@ public sealed partial class ReplyActions : UserControl
         activity.HasResponseActions = Visibility == Visibility.Visible;
     }
 
-    internal void AttachRecording(TranscriptLine line, ClipPlayback playback, Action<ReplyActions>? playClip,
+    internal void AttachRecording(TranscriptLine line, ClipPlayback playback, Func<ReplyActions, Task>? playClip,
         Func<string, bool> copyText, Action<string>? addToDraft)
     {
         Bind(playback, -1, line.DisplayText, line.HasClip && playClip != null, playClip, copyText, line);
@@ -51,7 +51,7 @@ public sealed partial class ReplyActions : UserControl
         ToolTipService.SetToolTip(CopyAnswer, "Copy transcript");
     }
 
-    private void Bind(ClipPlayback playback, int index, string answer, bool canRead, Action<ReplyActions>? start,
+    private void Bind(ClipPlayback playback, int index, string answer, bool canRead, Func<ReplyActions, Task>? start,
         Func<string, bool> copyAnswer, TranscriptLine? line = null)
     {
         if (player != playback)
@@ -99,7 +99,10 @@ public sealed partial class ReplyActions : UserControl
             CopyIcon.Glyph = "\uE8C8";
     }
 
-    private void OnListen(object sender, RoutedEventArgs args) => speak?.Invoke(this);
+    private async void OnListen(object sender, RoutedEventArgs args)
+    {
+        if (speak != null) await speak(this);
+    }
 
     private void OnDraft(object sender, RoutedEventArgs args) => draft?.Invoke(Answer);
 

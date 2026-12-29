@@ -154,7 +154,7 @@ public sealed partial class Workbench
             string? answer = detail?.History?.LastOrDefault()?.Summary;
             var active = current.TurnSummary.Length > 0 ? TurnActions : SummaryActions;
             if (bar == active)
-                bar.Attach(CurrentRun, turns.LatestIndex, answer ?? "", playback, speech.Read.Available && callPanel?.Active != true, Speak, CopyAnswer);
+                bar.Attach(CurrentRun, turns.LatestIndex, answer ?? "", playback, speech.Read.Available && callPanel?.Active != true, SpeakAsync, CopyAnswer);
             else
             {
                 if (ReferenceEquals(playback.Owner, bar))
@@ -164,7 +164,7 @@ public sealed partial class Workbench
         }
         else if (bar.DataContext is ConversationTurn turn && bar.Parent is FrameworkElement { Parent: StackPanel row } &&
             row.Children.OfType<RunActivityView>().FirstOrDefault() is { } activity)
-            bar.Attach(activity, turn.Index, turn.Summary, playback, speech.Read.Available && callPanel?.Active != true, Speak, CopyAnswer);
+            bar.Attach(activity, turn.Index, turn.Summary, playback, speech.Read.Available && callPanel?.Active != true, SpeakAsync, CopyAnswer);
 
         UpdateQuoteAction(bar);
     }
@@ -194,7 +194,7 @@ public sealed partial class Workbench
         }
     }
 
-    private async void Speak(ReplyActions bar)
+    private async Task SpeakAsync(ReplyActions bar)
     {
         if (speech.Read.Choice == null)
         {
@@ -347,7 +347,7 @@ public sealed partial class Workbench
             Render();
             Prompt.Focus(FocusState.Programmatic);
         };
-        panel.Initialize(setup);
+        Observe(panel.InitializeAsync(setup), "Couldn’t load saved calls.");
     }
 
     private void UpdateCallStrip()
@@ -409,7 +409,8 @@ public sealed partial class Workbench
             ComposerViewport.ChangeView(null, 0, null, true);
         }
 
-        callPanel?.Reveal(type);
+        if (callPanel != null)
+            Observe(callPanel.RevealAsync(type), "Couldn’t open the call transcript.");
     }
 
     private void ScrollToVoice()
@@ -576,10 +577,8 @@ public sealed partial class Workbench
         var panel = callPanel;
         StopSpeech();
         settingsDialog?.Hide();
-        discovery?.Cancel();
         catalogLoad = null;
-        if (panel != null)
-            await panel.StopAsync();
+        await Task.WhenAll(discovery?.CancelAsync() ?? Task.CompletedTask, panel?.StopAsync() ?? Task.CompletedTask);
         catalog = new([], []);
         hasCatalog = false;
         speech = new(catalog, new());

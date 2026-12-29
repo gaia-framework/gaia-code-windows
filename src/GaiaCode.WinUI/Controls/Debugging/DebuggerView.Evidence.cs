@@ -1,4 +1,5 @@
 using Gaia.Sdk.Code;
+using GaiaCode.Services;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
 
@@ -16,7 +17,7 @@ public sealed partial class DebuggerView
         RenderScreenshot(visible ? Model.Snapshot?.Screenshot : null);
     }
 
-    private async void RenderScreenshot(string? jpeg)
+    private void RenderScreenshot(string? jpeg)
     {
         PreviewHint.Visibility = Show(!string.IsNullOrEmpty(jpeg));
         if (capture == jpeg)
@@ -33,7 +34,7 @@ public sealed partial class DebuggerView
         if (string.IsNullOrEmpty(jpeg))
             return;
 
-        try
+        async Task LoadPreviewAsync()
         {
             var image = await CaptureImage.DecodeAsync(jpeg);
             if (jpeg != capture)
@@ -42,11 +43,12 @@ public sealed partial class DebuggerView
             Preview.Source = image;
             PreviewHint.Text = BrowserHint();
         }
-        catch (Exception error) when (CaptureImage.IsInvalid(error))
+
+        _ = UiOperation.ObserveAsync(LoadPreviewAsync(), () =>
         {
             if (jpeg == capture)
                 PreviewHint.Text = "Unable to open this capture. Request another frame.";
-        }
+        });
     }
 
     private string BrowserHint() => Model.Running

@@ -136,7 +136,7 @@ public sealed partial class Workbench
             await Task.Delay(250);
 
             var panel = callPanel!;
-            panel.Reveal();
+            await panel.RevealAsync();
             await Task.Delay(350);
             var earlierButton = (Button)panel.FindName("Earlier");
             var laterButton = (Button)panel.FindName("Later");
@@ -304,7 +304,7 @@ public sealed partial class Workbench
         Prompt.Text = "";
 
         var panel = callPanel!;
-        panel.Reveal();
+        await panel.RevealAsync();
         await Task.Delay(250);
         var earlier = (Button)panel.FindName("Earlier");
         var later = (Button)panel.FindName("Later");
