@@ -24,7 +24,8 @@ internal static class AttachmentPreview
             try
             {
                 const int maxRetries = 5;
-                for (int retry = 0; ; retry++)
+                int retry = 0;
+                while (true)
                 {
                     try
                     {
@@ -36,6 +37,7 @@ internal static class AttachmentPreview
                     {
                         // Turn metadata may arrive before a new attachment is ready. Retry only this read.
                         await Task.Delay(TimeSpan.FromMilliseconds(250 << retry), token).ConfigureAwait(false);
+                        retry++;
                     }
                 }
 
