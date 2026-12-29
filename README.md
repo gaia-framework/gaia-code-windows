@@ -1,5 +1,7 @@
 # GAIA Code for Windows
 
+[![CI](https://github.com/gaia-framework/gaia-code-windows/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gaia-framework/gaia-code-windows/actions/workflows/ci.yml) [![SonarQube Cloud Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=gaia-framework_gaia-code-windows&metric=alert_status)](https://sonarcloud.io/dashboard?id=gaia-framework_gaia-code-windows)
+
 Review code, steer a running task and inspect changes from a native WinUI 3 desktop app. Connect to a GAIA server with Code enabled, or open a saved review offline. GAIA Code runs on x64 Windows and installs separately from GAIA Assistant and the Local Agent.
 
 ## Get started
