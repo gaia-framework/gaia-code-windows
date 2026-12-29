@@ -8,6 +8,7 @@ The [Windows workflow](../.github/workflows/ci.yml) uses a full checkout, the pi
 
 | Revision | App version | Release behavior |
 | --- | --- | --- |
+| Push to `feature/**` | `X.Y.Z-branch.K` | Test the branch head without publishing |
 | Pull request merge preview | `X.Y.Z-PullRequestN.K` | Test the merged code |
 | `develop` | `X.Y.Z-alpha.K` | Build and test |
 | `release/X.Y.Z` or `hotfix/X.Y.Z` | `X.Y.Z-beta.K` | Require the branch version to match |

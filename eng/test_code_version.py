@@ -37,6 +37,17 @@ class VersionTests(unittest.TestCase):
         self.git("switch", base)
         self.git("merge", "--no-ff", source, "-m", f"Merge pull request #24 from owner/{source}")
 
+    def test_nested_feature_push(self):
+        self.git("switch", "-c", "develop")
+        self.commit()
+        branch = "feature/review/browser"
+        self.git("switch", "-c", branch)
+        self.commit()
+
+        plan = version_for_checkout(branch)
+        self.assertEqual(plan["tag"], "")
+        self.assertRegex(plan["version"], r"^\d+\.\d+\.\d+-review-browser\.\d+$")
+
     def test_pull_request(self):
         self.git("switch", "-c", "develop")
         self.commit()
