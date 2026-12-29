@@ -285,7 +285,7 @@ public sealed partial class Workbench
             await VerifyLinkedReadAsync(id);
             proof += ", live linked pair and independent review reads";
         }
-        if (access is { CanCreate: true, ModelChoices.Length: > 1 } grant)
+        if (access is { CanCreate: true } grant && grant.GetModelChoices() is { Length: > 1 } models)
         {
             ResetWorkspace();
             Render();
@@ -298,7 +298,7 @@ public sealed partial class Workbench
                 Ensure(local.Host.StartsWith("Local Agent · ", StringComparison.Ordinal));
                 proof += ", local target selection";
             }
-            ModelPicker.SelectedItem = grant.ModelChoices.First(item => item != grant.Model);
+            ModelPicker.SelectedItem = models.First(item => item != grant.Model);
             Ensure(Generation.Caption == ModelPicker.SelectedItem as string);
             if (SmokeCapture)
             {
@@ -379,7 +379,7 @@ public sealed partial class Workbench
         if (access?.CanChooseModel(detail) == true)
         {
             Ensure(ModelPicker.Visibility == Visibility.Visible && (string?)ModelPicker.SelectedItem == detail!.Model);
-            var alternative = access.ModelChoices.First(value => value != detail!.Model);
+            var alternative = access.GetModelChoices().First(value => value != detail!.Model);
             ModelPicker.SelectedItem = alternative;
             Prompt.Text = "Draft, never submitted";
             await GuardedAsync(RefreshWorkspaceAsync);

@@ -4,7 +4,7 @@ namespace GaiaCode.Models;
 
 public sealed record SavedRevision(string Value, string Caption)
 {
-    public static SavedRevision[] For(CodeSession session) => session.SavedRevisions.Select(value =>
+    public static SavedRevision[] For(CodeSession session) => session.GetSavedRevisions().Select(value =>
     {
         var label = RevisionLabel(session, value);
         return new SavedRevision(value, $"{label} · {value[..Math.Min(8, value.Length)]}");

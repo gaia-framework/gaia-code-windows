@@ -954,7 +954,7 @@ public sealed partial class Workbench : Window
     private void ConfigureGeneration(CodeSession? live, bool queued)
     {
         var chosen = modelChoice.Resolve(access, live, Generation.Model);
-        var choices = access?.ModelChoices ?? [];
+        var choices = access?.GetModelChoices() ?? [];
         if (live == null && applyNewTaskDefault && access?.CanChooseModel(null) is true)
         {
             chosen = access.SelectModel(speech.CodingModel);

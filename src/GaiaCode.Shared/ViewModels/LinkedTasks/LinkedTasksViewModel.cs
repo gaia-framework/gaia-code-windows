@@ -123,7 +123,7 @@ public sealed partial class LinkedTasksViewModel : ObservableObject
     public string[] Models(int index)
     {
         if (sides[index].Session is not { } session) return [];
-        var models = access.ModelChoices;
+        var models = access.GetModelChoices();
         if (access.TurnModels && models.Length > 0) return models;
         return !string.IsNullOrWhiteSpace(session.Model) && (access.Models == null || models.Contains(session.Model))
             ? [session.Model] : [];
