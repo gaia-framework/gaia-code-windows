@@ -64,7 +64,7 @@
                     <TextBlock x:Name="PairHeader" Text="Connect a workspace" TextWrapping="Wrap"
                                Style="{StaticResource TitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level1"/>
                     <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               Text="In GAIA Assistant, open Code preview and choose Pair GAIA Code. Enter the server address and one-time code shown there."/>
+                               Text="In GAIA Assistant, open Code and choose Pair GAIA Code. Enter the server address and one-time code shown there."/>
                 </StackPanel>
                 <TextBox x:Name="Endpoint" Header="GAIA API endpoint" PlaceholderText="https://your-server/api/v1"
                          IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>

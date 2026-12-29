@@ -31,7 +31,9 @@ The [version check](../eng/code_version.py) verifies the branch and commit. [Sha
 3. Check that the release job created `vX.Y.Z` at that tested merge and published release notes. A retry accepts a tag only if it already points to the same commit. No unsigned MSI is attached.
 4. Check the shared sync workflow for the pull request carrying `main` history back to `develop`. GitHub Actions needs permission to create pull requests. Resolve conflicts and satisfy branch protection as usual.
 
-Windows binaries have a separate [packaging](packaging.md) and [signing](windows-signing.md) process. The manual build and signing jobs use the reviewed `develop` dispatch commit and explicit three-part Windows release version. They do not run on a pull request or source release.
+Windows binaries have a separate [packaging](packaging.md) and [signing](windows-signing.md) process. The manual build and signing jobs use the reviewed `develop` dispatch commit and explicit three-part Windows release version. They do not run on a pull request or source release. To add a binary,
+[verify and publish the signed MSI](windows-signing.md#attach-the-installer-to-a-github-release)
+while the reviewed `develop` revision still matches the release source tree.
 
 ## Rehearse locally
 

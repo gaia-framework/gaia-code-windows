@@ -1,0 +1,113 @@
+name: Publish signed Windows installer
+run-name: Publish signed GAIA Code MSI · ${{ inputs.tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing source release tag (vX.Y.Z)
+        required: true
+        type: string
+      release_sha:
+        description: Reviewed 40-character main commit for the tag
+        required: true
+        type: string
+      artifact_id:
+        description: Signed Code Installer artifact ID
+        required: true
+        type: string
+      sha256:
+        description: Reviewed SHA-256 of the signed artifact ZIP (lowercase)
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: windows-publish
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag }}
+  RELEASE_SHA: ${{ inputs.release_sha }}
+  ARTIFACT_ID: ${{ inputs.artifact_id }}
+  APPROVED_HASH: ${{ inputs.sha256 }}
+
+jobs:
+  review:
+    if: github.repository_id == '1509513993' && github.ref == 'refs/heads/develop' && github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+      digest: ${{ steps.check.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: eng/Signing
+
+      - name: Check the release and download the signed archive
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $request = ./eng/Signing/Get-ReleaseRequest.ps1
+          $request | ConvertTo-Json | Set-Content "$env:RUNNER_TEMP/request.json"
+          gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:ARTIFACT_ID/zip" > "$env:RUNNER_TEMP/signed.zip"
+          if ($LASTEXITCODE) { throw 'Cannot download the signed installer.' }
+
+      - name: Verify signatures, timestamps, contents and version before approval
+        id: check
+        shell: pwsh
+        run: |
+          $request = Get-Content "$env:RUNNER_TEMP/request.json" -Raw | ConvertFrom-Json
+          $tools = "$env:RUNNER_TEMP/signing-tools"
+          ./eng/Signing/Get-SigningTools.ps1 -Destination $tools
+          $asset = ./eng/Signing/Get-VerifiedReleaseMsi.ps1 -Request $request -Tools $tools `
+            -Archive "$env:RUNNER_TEMP/signed.zip" -Destination "$env:RUNNER_TEMP/verified"
+          "release=$($request.ReleaseId)" >> $env:GITHUB_OUTPUT
+          "digest=$($asset.Hash)" >> $env:GITHUB_OUTPUT
+          @(
+            "## Publish $($request.Name) to release $($request.ReleaseId)"
+            "Release commit $env:RELEASE_SHA · identical source tree at $env:GITHUB_SHA"
+            "Signing run $($request.RunId) · artifact $env:ARTIFACT_ID · ZIP SHA-256 $env:APPROVED_HASH"
+            "Verified MSI SHA-256 $($asset.Hash)"
+          ) -join ([Environment]::NewLine * 2) | Set-Content $env:GITHUB_STEP_SUMMARY
+
+  publish:
+    needs: review
+    environment: windows-signing
+    runs-on: windows-2025
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: eng/Signing
+
+      - name: Retrieve the same archive without creating another public artifact
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $request = ./eng/Signing/Get-ReleaseRequest.ps1
+          gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:ARTIFACT_ID/zip" > "$env:RUNNER_TEMP/signed.zip"
+          if ($LASTEXITCODE) { throw 'Cannot download the approved installer.' }
+          ./eng/Signing/Expand-ReviewedArtifact.ps1 -Product Code -Stage Installer -SignedCodeInstaller `
+            -Archive "$env:RUNNER_TEMP/signed.zip" -Sha256 $env:APPROVED_HASH -Destination "$env:RUNNER_TEMP/verified"
+          Rename-Item -LiteralPath "$env:RUNNER_TEMP/verified/GaiaCode-preview-x64.msi" -NewName $request.Name
+
+      - name: Confirm the target again and append the approved MSI once
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_RELEASE: ${{ needs.review.outputs.release }}
+          EXPECTED_DIGEST: ${{ needs.review.outputs.digest }}
+        run: ./eng/Signing/Publish-ReleaseMsi.ps1 -Directory "$env:RUNNER_TEMP/verified"

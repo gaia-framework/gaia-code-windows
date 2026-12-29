@@ -139,7 +139,7 @@ jobs:
           tag: ${{ env.TAG }}
           token: ${{ github.token }}
           name: GAIA Code for Windows ${{ env.TAG }}
-          body: Source release. Windows installers require separate signing and approval.
+          body: Signed Windows installers are attached separately after verification and approval.
           generateReleaseNotes: true
           skipIfReleaseExists: true
 

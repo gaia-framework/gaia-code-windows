@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory)][ValidateSet('Payload', 'Installer')][string] $Stage,
     [Parameter(Mandatory)][string] $Archive,
     [Parameter(Mandatory)][ValidatePattern('\A[0-9a-f]{64}\z')][string] $Sha256,
-    [Parameter(Mandatory)][string] $Destination
+    [Parameter(Mandatory)][string] $Destination,
+    [switch] $SignedCodeInstaller
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,6 +16,11 @@ $names = if ($Stage -eq 'Installer') {
     'GaiaCode.exe', 'GaiaCode.dll', 'GaiaCode.Shared.dll', 'Gaia.Sdk.dll'
 } else {
     'gaia-local-agent.exe', 'Gaia.Agent.Tray.exe'
+}
+
+if ($SignedCodeInstaller) {
+    if ($Product -cne 'Code' -or $Stage -cne 'Installer') { throw 'Only the signed Code MSI can be published.' }
+    $names = @($names) + 'verification.json'
 }
 
 $path = (Get-Item -LiteralPath $Archive).FullName
@@ -30,8 +36,9 @@ try {
         if ($zip.Entries.Count -ne @($names).Count) { throw 'Unexpected artifact contents.' }
         foreach ($name in $names) {
             $matchesByName = @($zip.Entries | Where-Object FullName -CEQ $name)
+            $maxLength = if ($name -ceq 'verification.json') { 64KB } else { 1GB }
             if ($matchesByName.Count -ne 1 -or $matchesByName[0].Length -le 0 -or
-                $matchesByName[0].Length -gt 1GB) {
+                $matchesByName[0].Length -gt $maxLength) {
                 throw "Missing, duplicate or oversized release file: $name."
             }
         }

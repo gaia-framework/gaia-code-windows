@@ -15,20 +15,6 @@ if (-not $Wix) {
 }
 
 if ($RollbackFixture -and -not $PreviousPackage) { throw 'A rollback fixture needs the baseline package.' }
-function Get-CodePackageIdentity($Database) {
-    $properties = @{}
-    $view = $Database.OpenView('SELECT * FROM Property')
-    $view.Execute()
-    while ($row = $view.Fetch()) { $properties[$row.StringData(1)] = $row.StringData(2) }
-    $view.Close()
-    if ($properties.ProductName -ne 'GAIA Code Preview' -or
-        $properties.UpgradeCode -ne '{275B045D-659C-4B45-8B76-099362467939}' -or
-        $properties.ProductVersion -notmatch '^\d+\.\d+\.\d+$' -or
-        -not $properties.ProductCode -or $properties.ALLUSERS -or $properties.DISABLEROLLBACK) {
-        throw 'Expected the per-user Code Preview product with rollback enabled.'
-    }
-    return $properties
-}
 
 function Assert-CodeUpgradeRules($Database, $Identity) {
     $view = $Database.OpenView('SELECT * FROM Upgrade')
@@ -75,11 +61,11 @@ try {
     }
     $installer = New-Object -ComObject WindowsInstaller.Installer
     $msi = $installer.OpenDatabase((Resolve-Path -LiteralPath $Package).Path, 0)
-    $current = Get-CodePackageIdentity $msi
+    $current = & "$PSScriptRoot/../../eng/Signing/Get-CodePackageIdentity.ps1" $msi
     Assert-CodeUpgradeRules $msi $current
     if ($PreviousPackage) {
         $older = $installer.OpenDatabase((Resolve-Path -LiteralPath $PreviousPackage).Path, 0)
-        $baseline = Get-CodePackageIdentity $older
+        $baseline = & "$PSScriptRoot/../../eng/Signing/Get-CodePackageIdentity.ps1" $older
         Assert-CodeUpgradeRules $older $baseline
         if ($current.ProductCode -eq $baseline.ProductCode -or
             [version]$current.ProductVersion -le [version]$baseline.ProductVersion) {
