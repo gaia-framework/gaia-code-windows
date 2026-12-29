@@ -187,6 +187,9 @@ public sealed class RunActivityTests
     public void LegacyAndIncompleteTurnsDoNotInventTimesOrUsage()
     {
         Assert.Null(RunActivityViewModel.FromTurn(new("Task", "Done")));
+        Assert.Null(RunActivityViewModel.FromTurn(Turn with { Activity = Example with { Id = "" } }));
+        Assert.Null(RunActivityViewModel.FromTurn(Turn with { Activity = Example with { Status = "unknown" } }));
+
         var activity = Example with { Status = "completed", InputTokens = -1, Entries = [] };
         var run = RunActivityViewModel.FromTurn(Turn with { Activity = activity })!;
         Assert.Equal("Completed", run.Heading(Start.AddDays(10)));

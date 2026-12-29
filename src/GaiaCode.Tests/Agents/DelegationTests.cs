@@ -26,6 +26,15 @@ public sealed class DelegationTests
     }
 
     [Fact]
+    public void EmptyAndUnrecognizedAssignmentsDoNotCreateAnAgentGroup()
+    {
+        var unknown = new CodeRunAgent("a", "First", "Layout", "Code", "unknown", Now);
+
+        Assert.Null(AgentGroup.From([]));
+        Assert.Null(AgentGroup.From([unknown, unknown with { Status = "running", Id = "" }]));
+    }
+
+    [Fact]
     public void DisplayUsesLatestAgentStatusAndNeverBorrowsContextFromAnotherAgent()
     {
         var context = new CodeRunContext(20, 150, 50, 100, "estimated", Now);

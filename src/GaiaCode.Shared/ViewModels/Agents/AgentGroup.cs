@@ -82,7 +82,7 @@ public sealed record AgentFile(CodeAgentChange Change)
 
 public sealed class AgentGroup
 {
-    private AgentGroup(Specialist[] members)
+    internal AgentGroup(Specialist[] members)
     {
         Members = members;
         var count = members.Length == 1 ? "1 agent" : $"{members.Length} agents";
