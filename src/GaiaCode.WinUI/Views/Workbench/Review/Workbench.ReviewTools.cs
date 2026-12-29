@@ -11,7 +11,7 @@ public sealed partial class Workbench
 {
     private CodeMergePreview? mergeDraft;
     private bool OffersRange => access is { Ranges: true, ReviewScopes: true, CanReview: true } &&
-        CanUseTerminal && detail is { Review: not null, SavedRevisions.Length: >= 2 };
+        CanUseTerminal && detail?.Review != null && detail.GetSavedRevisions().Length >= 2;
 
     private void RangeChanged(object sender, SelectionChangedEventArgs args)
     {

@@ -4,7 +4,7 @@ Start with [desktop pairing](#pair-your-desktop), [browser sharing](shared-brows
 
 ## Pair your desktop
 
-1. In GAIA Assistant open **Code preview** and choose **Pair GAIA Code**.
+1. On the web, open GAIA Assistant and choose **Code → Devices → Pair GAIA Code**. In Windows Assistant, choose **Code → Pair GAIA Code**.
 2. In the Windows app enter the API endpoint ending in `/api/v1` and the one-time code. Use HTTPS for remote endpoints. Plain HTTP is accepted only on loopback.
 3. Choose a session or start one against a repository offered by the server. When multiple models are configured, the model picker starts on the server default. Follow-ups use the session model by default. On servers offering `turnModels` and multiple models, choose a different model beside the next message. Refreshing keeps the draft and model choice. Narrow windows use a collapsible session list.
 4. Review the changes and checks. Add a comment, rerun checks or send a follow-up when available. Commit and push require separate confirmations and a server-advertised action. Push also requires a reviewed commit ID and a destination.

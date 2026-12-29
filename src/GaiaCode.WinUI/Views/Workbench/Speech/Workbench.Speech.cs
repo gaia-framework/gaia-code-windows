@@ -56,7 +56,7 @@ public sealed partial class Workbench
         speech = new(catalog, preferences.Load(pairedEndpoint, speechScope));
         Frame.RequestedTheme = (ElementTheme)speech.Theme;
         if (detail == null && ActiveModel == access?.Model && string.IsNullOrWhiteSpace(Prompt.Text) &&
-            speech.CodingModel is { } model && access?.CanChooseModel(null) is true && access.ModelChoices.Contains(model))
+            speech.CodingModel is { } model && access?.CanChooseModel(null) is true && access.GetModelChoices().Contains(model))
             Generation.ModelList.SelectedItem = model;
         SyncSpeech();
     }
@@ -79,7 +79,7 @@ public sealed partial class Workbench
             var edit = new SpeechSettings(catalog, speech.Selected);
             var panel = new SpeechSettingsPanel(pairedEndpoint, catalog, edit, string.IsNullOrEmpty(speechScope)
                 ? "The tray choice stays on this PC. Other settings last until you disconnect."
-                : "The tray choice applies across GAIA accounts on this PC. Other settings are specific to this account.", access?.CanChooseModel(null) is true ? access.ModelChoices : []);
+                : "The tray choice applies across GAIA accounts on this PC. Other settings are specific to this account.", access?.CanChooseModel(null) is true ? access.GetModelChoices() : []);
             panel.TrayBehavior = trayBehavior;
             settingsDialog = new ContentDialog
             {

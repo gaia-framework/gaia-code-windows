@@ -130,6 +130,8 @@ try {
     Assert-Blocked $checkLogin 'Missing or indeterminate*'
     $fixtureUser.type = 'user'
     Assert-Blocked $checkLogin 'Expected the dedicated*'
+    $releaseFixtures = New-Item -ItemType Directory -Path (Join-Path $root 'release')
+    & "$PSScriptRoot/Test-ReleaseGuards.ps1" -FixtureRoot $releaseFixtures.FullName
     Write-Output 'PASS archive, source run, login and signing policy checks.'
 } finally {
     if ((Resolve-Path -LiteralPath $root).Path -eq $root -and [IO.Path]::GetFileName($root).StartsWith('gaia-action-test-')) {

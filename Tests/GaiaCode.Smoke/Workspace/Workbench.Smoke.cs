@@ -39,6 +39,17 @@ public sealed partial class Workbench
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 375, 540));
         await CaptureAsync("pair-compact", ElementTheme.Light);
         Ensure(Grid.GetColumnSpan((Button)LocalActions.Children[0]) == 2);
+
+        Endpoint.Text = "http://127.0.0.1:1";
+        Ticket.Password = "sample";
+        Pair(ConnectButton, new RoutedEventArgs());
+        Ensure(Feedback.IsOpen && Feedback.Message.Contains("/api/v1", StringComparison.Ordinal));
+        Ensure(Ticket.Password == "sample");
+
+        Endpoint.Text += "/api/v1";
+        Ticket.Password = string.Empty;
+        Pair(ConnectButton, new RoutedEventArgs());
+        Ensure(Feedback.Message.Contains("one-time code", StringComparison.Ordinal));
     }
 
     // A loopback integration fixture can issue a grant after startup without
@@ -97,7 +108,13 @@ public sealed partial class Workbench
             Ensure(CheckHeading.Text == expected && OutputHeading.Text == expected && CheckCard.Visibility == Visibility.Visible);
         }
         ShowResult("Checks passed", new CodeCheck("Layout", "passed", "12 passed"));
+        Ensure(CheckAdvice.Visibility == Visibility.Collapsed);
+        task = task with { Version = task.Version + 1, Review = task.Review! with { Truncated = true } };
+        Accept(task);
+        UpdateControls();
+        Ensure(CheckAdvice.Visibility == Visibility.Visible);
         ShowResult("Checks incomplete", new CodeCheck("Layout", "unknown", null));
+        Ensure(CheckAdvice.Visibility == Visibility.Visible);
         ShowResult("Checks failed", new CodeCheck("Unit", "passed", "12 passed"), new CodeCheck("Layout", "failed", "Phone layout overflows by 32px"));
         await Task.Delay(400);
         OpenCheckOutput(ViewOutput, new RoutedEventArgs());
@@ -268,7 +285,7 @@ public sealed partial class Workbench
             await VerifyLinkedReadAsync(id);
             proof += ", live linked pair and independent review reads";
         }
-        if (access is { CanCreate: true, ModelChoices.Length: > 1 } grant)
+        if (access is { CanCreate: true } grant && grant.GetModelChoices() is { Length: > 1 } models)
         {
             ResetWorkspace();
             Render();
@@ -281,7 +298,7 @@ public sealed partial class Workbench
                 Ensure(local.Host.StartsWith("Local Agent · ", StringComparison.Ordinal));
                 proof += ", local target selection";
             }
-            ModelPicker.SelectedItem = grant.ModelChoices.First(item => item != grant.Model);
+            ModelPicker.SelectedItem = models.First(item => item != grant.Model);
             Ensure(Generation.Caption == ModelPicker.SelectedItem as string);
             if (SmokeCapture)
             {
@@ -362,7 +379,7 @@ public sealed partial class Workbench
         if (access?.CanChooseModel(detail) == true)
         {
             Ensure(ModelPicker.Visibility == Visibility.Visible && (string?)ModelPicker.SelectedItem == detail!.Model);
-            var alternative = access.ModelChoices.First(value => value != detail!.Model);
+            var alternative = access.GetModelChoices().First(value => value != detail!.Model);
             ModelPicker.SelectedItem = alternative;
             Prompt.Text = "Draft, never submitted";
             await GuardedAsync(RefreshWorkspaceAsync);

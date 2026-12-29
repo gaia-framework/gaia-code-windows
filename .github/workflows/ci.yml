@@ -45,7 +45,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gaia-framework/gaia-windows
-          ref: 65a275e7bf30d9d1c3a499b3a2cc1e985c33c78f
+          ref: 0c8801c74a7e78eca835f93731eee848b0148463
           path: sdk
           persist-credentials: false
 
@@ -139,7 +139,7 @@ jobs:
           tag: ${{ env.TAG }}
           token: ${{ github.token }}
           name: GAIA Code for Windows ${{ env.TAG }}
-          body: Source release. Windows installers require separate signing and approval.
+          body: Signed Windows installers are attached separately after verification and approval.
           generateReleaseNotes: true
           skipIfReleaseExists: true
 
