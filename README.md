@@ -33,3 +33,10 @@ Start with [Build from source](docs/development.md#build-from-source) for the .N
 - [MSI packaging and upgrade checks](docs/packaging.md)
 - [CI, versioning and GitHub releases](docs/releases.md)
 - [Windows signing and approvals](docs/windows-signing.md)
+
+## Contributing
+
+Start with the [contribution guide](CONTRIBUTING.md) for setup, tests and pull requests.
+[AGENTS.md](AGENTS.md) maps changes to the relevant architecture and testing guides.
+
+[Code of conduct](CODE_OF_CONDUCT.md) · [Report a vulnerability privately](SECURITY.md) · [MIT license](LICENSE) · [Third-party components](THIRD_PARTY_NOTICES.md)

@@ -1,0 +1,42 @@
+name: Bug report
+description: Report a reproducible problem in GAIA Code for Windows.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use sample data. Remove pairing codes, tokens, private URLs and personal information.
+        For a security concern, follow the [private reporting process](https://github.com/gaia-framework/gaia-code-windows/security/policy).
+  - type: input
+    id: version
+    attributes:
+      label: App version or commit
+      description: Include the GAIA server version if known.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Windows build, installation method, display scale and window size.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include any setup needed to reproduce this with sample data.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Observed behavior
+      description: Describe what happened, how often and any workaround.
+    validations:
+      required: true

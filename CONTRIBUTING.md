@@ -114,3 +114,11 @@ alongside the code. Check the branch build and the pull request build.
 Use synthetic examples in issues and pull requests. Keep pairing codes,
 tokens, real conversations, repository contents and signing credentials
 private. Report potential vulnerabilities through [SECURITY.md](SECURITY.md).
+
+## Fork CI access
+
+When an upstream run needs approval, ask a maintainer to review the workflow.
+Private repositories also require the organization and repository to allow fork
+pull request workflows. If those runs are disabled, include the local test
+results and tell the maintainer which checks still need to run. Keep fork
+validation read-only and leave publishing credentials out of the build.
