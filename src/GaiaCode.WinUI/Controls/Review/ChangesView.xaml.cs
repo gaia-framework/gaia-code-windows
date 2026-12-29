@@ -138,10 +138,10 @@ public sealed partial class ChangesView : UserControl
             }
 
             var spans = options.Words ? DiffPresentation.Highlights(pair) : default;
-            var left = pair.Old == null ? null : new ContentRow(pair.Old,
-                split ? CodeGutters.Before : file.Gutters, options.Wrap, spans.Old);
-            var right = pair.New == null ? null : new ContentRow(pair.New,
-                split ? CodeGutters.After : file.Gutters, options.Wrap, spans.New);
+            var leftGutter = split ? CodeGutters.Before : file.Gutters;
+            var rightGutter = split ? CodeGutters.After : file.Gutters;
+            var left = pair.Old == null ? null : new ContentRow(pair.Old, leftGutter, options.Wrap, spans.Old);
+            var right = pair.New == null ? null : new ContentRow(pair.New, rightGutter, options.Wrap, spans.New);
             if (split)
                 lines.Add(new SplitRow(left ?? SplitRow.Blank, right ?? SplitRow.Blank));
             else

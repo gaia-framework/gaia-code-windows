@@ -232,11 +232,13 @@ public sealed partial class Workbench
             return;
         }
 
-        FileStatus.Text = dirty
-            ? "Preview of unsaved changes"
-            : SupportsShell && LiveAppViewModel.IsHtml(opened!.Path)
-                ? "Static preview · Choose Run app for JavaScript."
-                : "Static preview · Scripts and network off";
+        var runnable = SupportsShell && LiveAppViewModel.IsHtml(opened.Path);
+        FileStatus.Text = (dirty, runnable) switch
+        {
+            (true, _) => "Preview of unsaved changes",
+            (_, true) => "Static preview · Choose Run app for JavaScript.",
+            _ => "Static preview · Scripts and network off"
+        };
         var current = opened;
         async Task<string?> ReadStyle(string path, CancellationToken token)
         {

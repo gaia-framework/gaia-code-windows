@@ -17,7 +17,7 @@ public sealed class NavigatorTests
         var other = recent with { Id = "other" };
         var groups = nav.Sections([recent, old, other], "", null, false).ToArray();
         Assert.Equal(["Pinned", "Recent", ""], groups.Select(row => row.Heading));
-        Assert.Equal(old.Id, groups.First().Session.Id);
+        Assert.Equal(old.Id, groups[0].Session.Id);
         Assert.Equal(2, groups.Count(row => row.StartsGroup));
         var sections = SessionGroup.FromRows(groups);
         Assert.Equal(["Pinned", "Recent"], sections.Select(group => group.Heading));

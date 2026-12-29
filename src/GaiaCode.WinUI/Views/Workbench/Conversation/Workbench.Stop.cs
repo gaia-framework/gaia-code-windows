@@ -19,7 +19,7 @@ public sealed partial class Workbench
 
         // Cancel only the wait for guidance. Its POST may already have succeeded.
         // Never transfer a Stop click to the next queued turn.
-        if (steeringPost != null && steeringSubmission is { } submission)
+        if (steeringPost.IsPending && steeringSubmission is { } submission)
         {
             Stop.IsEnabled = false;
             await Task.WhenAll(steeringPost.CancelAsync(), submission);

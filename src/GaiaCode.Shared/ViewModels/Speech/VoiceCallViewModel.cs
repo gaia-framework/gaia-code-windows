@@ -81,7 +81,7 @@ public sealed partial class VoiceCallViewModel(
         int version = ++historyVersion;
         try
         {
-            var target = direction < 0 ? before : direction > 0 ? newerPages.Peek() : null;
+            var target = direction switch { < 0 => before, > 0 => newerPages.Peek(), _ => null };
             var page = await api.GetHistoryPageAsync(SessionId, target, token);
             if (version != historyVersion || token.IsCancellationRequested || Active)
                 return;
@@ -105,7 +105,10 @@ public sealed partial class VoiceCallViewModel(
                 transcript.Add(message);
             History = transcript.SavedCalls();
         }
-        catch (Exception) when (token.IsCancellationRequested) { }
+        catch (Exception) when (token.IsCancellationRequested)
+        {
+            // The caller closed the transcript. Keep the last complete page.
+        }
         catch (Exception error) when (selected == null && direction == 0 && Messages.Count == 0 &&
             error is GaiaApiException { StatusCode: HttpStatusCode.NotFound } or
                 HttpRequestException { StatusCode: HttpStatusCode.NotFound })
@@ -287,9 +290,14 @@ public sealed partial class VoiceCallViewModel(
                     hintUntil = 0;
                 }
 
-                var reply = await ExchangeAsync(id, sequence, pcm, text, token);
-                sequence++;
+                var reply = await TryExchangeAsync(id, sequence, pcm, text, token);
                 token.ThrowIfCancellationRequested();
+                if (reply == null)
+                {
+                    Notice = "The microphone changed before the server confirmed receipt. Check the transcript before restarting the call.";
+                    break;
+                }
+                sequence++;
 
                 if (audio?.RouteChanged == true)
                     PauseAudio();
@@ -377,13 +385,14 @@ public sealed partial class VoiceCallViewModel(
                     await Task.Delay(delay, token);
             }
         }
-        catch (Exception) when (token.IsCancellationRequested) { }
+        catch (Exception) when (token.IsCancellationRequested)
+        {
+            // Hang-up interrupts the exchange. The finally block still stops the server call.
+        }
         catch (Exception error)
         {
             Notice = error switch
             {
-                CaptureInterruptedException =>
-                    "The microphone changed before the server confirmed receipt. Check the transcript before restarting the call.",
                 GaiaApiException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized } =>
                     "Access ended. Pair again before starting a call.",
                 GaiaApiException { StatusCode: HttpStatusCode.Conflict } =>
@@ -422,8 +431,6 @@ public sealed partial class VoiceCallViewModel(
         }
     }
 
-    private sealed class CaptureInterruptedException : Exception { }
-
     public static string ProviderNotice(string? message)
     {
         // Keep raw provider diagnostics out of the conversation.
@@ -433,7 +440,7 @@ public sealed partial class VoiceCallViewModel(
             : "The voice provider could not continue this call. Try again or select another model.";
     }
 
-    private async Task<CodeVoiceExchange> ExchangeAsync(string id, int sequence, byte[]? pcm, string? text,
+    private async Task<CodeVoiceExchange?> TryExchangeAsync(string id, int sequence, byte[]? pcm, string? text,
         CancellationToken token)
     {
         var generation = captureGeneration;
@@ -441,7 +448,8 @@ public sealed partial class VoiceCallViewModel(
         {
             // The server retains the last reply by sequence and frame. Retry only this exchange,
             // never start, hang-up or a separate task request. Keep below the 30 s inactivity lease.
-            for (int attempt = 0; ; attempt++)
+            int attempt = 0;
+            while (true)
             {
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
                 limit.CancelAfter(VoiceExchangeTiming.AttemptTimeout);
@@ -451,7 +459,7 @@ public sealed partial class VoiceCallViewModel(
                     // A rapid mute and unmute can restore the same device. Never replay its old
                     // samples. An ambiguous sequence cannot safely be replaced with silence.
                     if (pcm != null && (generation != captureGeneration || Muted || audio?.RouteChanged != false))
-                        throw new CaptureInterruptedException();
+                        return null;
 
                     return await api.ExchangeAsync(id, sequence, pcm, text, limit.Token);
                 }
@@ -463,6 +471,7 @@ public sealed partial class VoiceCallViewModel(
                         Retrying = true;
 
                     await Task.Delay(VoiceExchangeTiming.RetryDelays[attempt], token);
+                    attempt++;
                 }
             }
         }

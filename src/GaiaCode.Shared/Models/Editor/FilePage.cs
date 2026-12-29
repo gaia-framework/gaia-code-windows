@@ -21,9 +21,15 @@ public sealed class FilePage
     public int Number => previous.Length + 1;
     public bool HasNext => next != null || legacyMatches != null && Number * Size < legacyMatches.Length;
     public bool HasPrevious => previous.Length > 0;
-    public string Summary => Files.Length == 0 ? Query.Length == 0 ? "No editable files" : "No matching paths"
-        : (HasNext || HasPrevious ? $"Page {Number:N0} · " : "") +
-          (Files.Length == 1 ? "1 file" : $"{Files.Length:N0} files");
+    public string Summary
+    {
+        get
+        {
+            if (Files.Length == 0) return Query.Length == 0 ? "No editable files" : "No matching paths";
+            var count = Files.Length == 1 ? "1 file" : $"{Files.Length:N0} files";
+            return HasNext || HasPrevious ? $"Page {Number:N0} · {count}" : count;
+        }
+    }
 
     private string? cursor;
     private string? next;
@@ -56,9 +62,9 @@ public sealed class FilePage
             if (query.Length == 0 && after == null && result.Next == null && result.Files.Length > Size)
                 snapshot = result.Files;
             var all = snapshot ?? result.Files;
-            var matches = prefiltered != null ? prefiltered :
-                result.Next != null || after != null || query.Length == 0 ? all :
-                all.Where(file =>
+            var matches = prefiltered ?? all;
+            if (prefiltered == null && result.Next == null && after == null && query.Length != 0)
+                matches = all.Where(file =>
                 {
                     token.ThrowIfCancellationRequested();
                     return file.Contains(query, StringComparison.OrdinalIgnoreCase);

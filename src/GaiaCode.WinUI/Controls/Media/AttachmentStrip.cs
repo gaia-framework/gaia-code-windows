@@ -131,7 +131,7 @@ public sealed class AttachmentStrip : UserControl
         };
         var thumbnail = new Grid
         {
-            Width = image ? editable ? 78 : 116 : 36,
+            Width = (image, editable) switch { (false, _) => 36, (_, true) => 78, _ => 116 },
             Height = editable ? 58 : 88,
             CornerRadius = new CornerRadius(7),
             Children = { icon }

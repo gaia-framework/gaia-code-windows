@@ -167,7 +167,7 @@ public sealed partial class Workbench
         async Task Send(string action)
         {
             await ConsoleOperationAsync("debug", debug: model.Request(action));
-            Ensure(fixture.DebugActions.Last() == action);
+            Ensure(fixture.DebugActions[^1] == action);
         }
 
         await Send("start");
@@ -190,7 +190,7 @@ public sealed partial class Workbench
         })
         {
             await ConsoleOperationAsync("debug", debug: request);
-            Ensure(fixture.DebugActions.Last() == request.Action);
+            Ensure(fixture.DebugActions[^1] == request.Action);
         }
 
         await Send("stepIn");

@@ -94,25 +94,25 @@ public sealed partial class Workbench
         Ensure(detail!.History?.FirstOrDefault()?.Prompt == prompt);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var reported = false;
-        for (var index = 0; index < 65 && detail!.State != "review"; index++)
+        for (var index = 0; index < 65 && detail.State != "review"; index++)
         {
             if (!busy && detail.Approval is { } approval)
             {
                 var pending = detail;
                 Ensure(approval.Tools is [{ Name: "code_workspace", Detail: read or report }]);
-                bool reading = approval.Tools[0].Detail == read;
-                Ensure(!reported && seen.Add(approval.Id) && (!reading || seen.Count == 1));
-                reported = !reading;
+                bool isRead = approval.Tools[0].Detail == read;
+                Ensure(!reported && seen.Add(approval.Id) && (!isRead || seen.Count == 1));
+                reported = !isRead;
                 UpdateControls();
                 ApprovalReview.IsExpanded = true;
-                await CaptureAsync(reading ? "approval-live-read" : "approval-live-report", ElementTheme.Dark);
+                await CaptureAsync(isRead ? "approval-live-read" : "approval-live-report", ElementTheme.Dark);
                 Ensure(ApproveTools.IsEnabled && ReferenceEquals(pending, detail));
                 InvokeButton(ApproveTools);
             }
             await Task.Delay(1000);
             if (busy) continue;
             Ensure(!requiresRefresh);
-            await ReadStatusAsync(connection!, detail!);
+            await ReadStatusAsync(connection!, detail);
         }
         await CaptureAsync("approval-live-result", ElementTheme.Dark);
         Ensure(detail is { State: "review", Approval: null } &&

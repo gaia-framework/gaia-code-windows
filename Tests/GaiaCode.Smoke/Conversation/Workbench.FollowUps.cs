@@ -114,15 +114,15 @@ public sealed partial class Workbench
 
     private async Task VerifySteeringAsync(ToolsFixture fixture, CodeSession active)
     {
-        var turns = active.History!.ToArray();
-        var activity = turns[^1].Activity! with
+        var historyTurns = active.History!.ToArray();
+        var activity = historyTurns[^1].Activity! with
         {
             Id = active.Attempt!,
             Status = "running",
             FinishedAt = null
         };
-        turns[^1] = turns[^1] with { Summary = "", Activity = activity };
-        var current = active with { Steerable = true, History = turns, Message = null };
+        historyTurns[^1] = historyTurns[^1] with { Summary = "", Activity = activity };
+        var current = active with { Steerable = true, History = historyTurns, Message = null };
         fixture.Update = current;
         Accept(current);
         Prompt.Text = "Focus on tablet widths.";
@@ -199,8 +199,8 @@ public sealed partial class Workbench
         await GuardedAsync(RefreshWorkspaceAsync);
         Ensure(!requiresRefresh && Prompt.IsEnabled && fixture.SteeringCount == 3);
 
-        var applied = detail!.Steering!.First();
-        var note = detail.Steering!.Last();
+        var applied = detail!.Steering![0];
+        var note = detail.Steering[^1];
         fixture.Update = active with
         {
             Version = detail.Version + 1,

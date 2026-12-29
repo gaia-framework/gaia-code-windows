@@ -20,7 +20,7 @@ public sealed partial class Workbench
     private CodeSpeechCatalog catalog = new([], []);
     private SpeechSettings speech = new(new([], []), new());
     private string? speechScope;
-    private CancellationTokenSource? discovery;
+    private readonly WorkbenchOperation discovery = new();
     private Task? catalogLoad;
     private bool hasCatalog;
     private bool applyNewTaskDefault = true;
@@ -33,8 +33,7 @@ public sealed partial class Workbench
 
     private async Task DiscoverSpeechAsync(CodeConnection peer)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-        discovery = timeout;
+        using var timeout = discovery.Start(TimeSpan.FromSeconds(8));
         CodeSpeechCatalog next = new([], []);
         bool available = false;
         try
@@ -47,13 +46,8 @@ public sealed partial class Workbench
         {
             // Speech is optional on older servers. Its availability must not block access to a task.
         }
-        finally
-        {
-            if (discovery == timeout)
-                discovery = null;
-        }
 
-        if (closed || peer != connection)
+        if (closed || peer != connection || !timeout.IsCurrent)
             return;
 
         hasCatalog = available;
@@ -382,8 +376,13 @@ public sealed partial class Workbench
         TypeInCall.Visibility = Show(panel.CanType);
         MuteCall.IsEnabled = panel.Ready;
         ResumeAudioLabel.Visibility = Show(panel.AudioPaused);
-        MuteGlyph.Glyph = panel.AudioPaused ? "\uE768" : panel.Muted ? "\uE74F" : "\uE720";
-        string action = panel.AudioPaused ? "Resume audio with microphone off" : panel.Muted ? "Unmute" : "Mute";
+        var (glyph, action) = panel switch
+        {
+            { AudioPaused: true } => ("\uE768", "Resume audio with microphone off"),
+            { Muted: true } => ("\uE74F", "Unmute"),
+            _ => ("\uE720", "Mute")
+        };
+        MuteGlyph.Glyph = glyph;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(MuteCall, action);
         ToolTipService.SetToolTip(MuteCall, action);
     }
@@ -429,7 +428,7 @@ public sealed partial class Workbench
     {
         // The code task can add messages above a full transcript. Its own size
         // does not change, but the last spoken reply moves below the viewport.
-        if (args.NewSize.Height != args.PreviousSize.Height && args.NewSize.Height > 0)
+        if (args.NewSize.Height > 0 && Math.Abs(args.NewSize.Height - args.PreviousSize.Height) > 0.01)
             QueueVoiceAnchor();
     }
 
@@ -578,7 +577,7 @@ public sealed partial class Workbench
         StopSpeech();
         settingsDialog?.Hide();
         catalogLoad = null;
-        await Task.WhenAll(discovery?.CancelAsync() ?? Task.CompletedTask, panel?.StopAsync() ?? Task.CompletedTask);
+        await Task.WhenAll(discovery.CancelAsync(), panel?.StopAsync() ?? Task.CompletedTask);
         catalog = new([], []);
         hasCatalog = false;
         speech = new(catalog, new());

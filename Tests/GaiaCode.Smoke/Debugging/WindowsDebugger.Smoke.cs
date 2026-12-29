@@ -88,7 +88,7 @@ public sealed partial class WindowsDebugger
                 // No process is available to attach to in this session.
             }
 
-            File.AppendAllText(Path.Combine(destination, "App.xbf"), "changed");
+            await File.AppendAllTextAsync(Path.Combine(destination, "App.xbf"), "changed");
             try
             {
                 candidate.StartApp();

@@ -32,7 +32,7 @@ public sealed class SharedBrowserViewModel(IBrowserLink link) : IDisposable
 
     public static Uri? ChromeListing(string? id) =>
         id is { Length: 32 } && id.All(letter => letter is >= 'a' and <= 'p')
-            ? new Uri("https://chromewebstore.google.com/detail/" + id)
+            ? new UriBuilder(Uri.UriSchemeHttps, "chromewebstore.google.com") { Path = $"/detail/{id}" }.Uri
             : null;
 
     public void UpdateTask(CodeSession task)
@@ -221,10 +221,13 @@ public sealed class SharedBrowserViewModel(IBrowserLink link) : IDisposable
                 if (Session != null && Paused) Session = Session with { Jpeg = null };
                 if (Session == null) Paused = false;
                 NeedsRefresh = false;
-                Notice = Session != null ? "Browser changed. Check who has control before trying again." :
-                    opening && status == HttpStatusCode.Conflict ?
-                        "Couldn’t open a browser. Wait for the current turn to finish or close another connection." :
-                        "Browser closed. Check the last action before reopening.";
+                Notice = Session switch
+                {
+                    not null => "Browser changed. Check who has control before trying again.",
+                    null when opening && status == HttpStatusCode.Conflict =>
+                        "Couldn’t open a browser. Wait for the current turn to finish or close another connection.",
+                    _ => "Browser closed. Check the last action before reopening."
+                };
                 return;
             }
             catch (Exception failure) when (failure is not OutOfMemoryException)

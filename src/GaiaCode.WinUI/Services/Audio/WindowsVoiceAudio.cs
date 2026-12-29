@@ -12,7 +12,7 @@ internal sealed class WindowsVoiceAudio : IVoiceAudio
 {
     private readonly WaveFormat format = new(24000, 16, 1);
     private readonly MicrophoneBuffer frames = new();
-    private readonly object gate = new();
+    private readonly System.Threading.Lock gate = new();
     private WaveInEvent? input;
     private WaveOutEvent? output;
     private CallPlaybackBuffer? buffer;

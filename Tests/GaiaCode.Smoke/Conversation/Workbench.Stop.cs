@@ -67,8 +67,8 @@ public sealed partial class Workbench
             await TryStop("pending");
             Ensure(detail?.State == "stopping" && StopSpinner.IsActive && !Stop.IsEnabled);
             await CaptureAsync("stop-confirmed-stopping", ElementTheme.Dark);
-            fixture.Update = detail! with { Version = detail!.Version + 1, State = "stopped", Message = "Task stopped." };
-            await ReadStatusAsync(connection!, detail!);
+            fixture.Update = detail! with { Version = detail.Version + 1, State = "stopped", Message = "Task stopped." };
+            await ReadStatusAsync(connection!, detail);
             Ensure(detail?.State == "stopped" && !StopSpinner.IsActive && Send.IsEnabled);
             await CaptureAsync("stop-confirmed-stopped", ElementTheme.Light);
 

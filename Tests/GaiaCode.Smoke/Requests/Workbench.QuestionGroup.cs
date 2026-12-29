@@ -144,9 +144,9 @@ public sealed partial class Workbench
         Ensure(GroupReview.Items[2] is QuestionReviewRow { Answer: "Weekdays only" });
         Ensure(ReviewVoiceHint.Visibility == Visibility.Visible && ReviewVoiceHint.Text.Contains("question 1"));
 
-        var review = fixture.Update!;
+        var reviewState = fixture.Update;
         Ensure(Descendants<Button>(GroupReview).ElementAt(1).Focus(FocusState.Keyboard));
-        fixture.Update = review with
+        fixture.Update = reviewState with
         {
             Question = question with
             {
@@ -158,7 +158,7 @@ public sealed partial class Workbench
         Ensure(Descendants<Button>(GroupReview).ElementAt(1).FocusState != FocusState.Unfocused);
         Ensure(SubmitAnswers.FocusState == FocusState.Unfocused && fixture.GroupReplies == 0);
 
-        fixture.Update = review;
+        fixture.Update = reviewState;
         await ReadStatusAsync(connection!, detail!);
         Ensure(GroupReview.Items[2] is QuestionReviewRow { Answer: "Weekdays only" });
         if (active)

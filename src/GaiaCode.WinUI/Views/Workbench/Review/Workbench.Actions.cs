@@ -217,7 +217,7 @@ public sealed partial class Workbench
 
     private async void FileSelected(object sender, SelectionChangedEventArgs args)
     {
-        if (busy || !CanSwitchFile || settingPaths || listing != null || Paths.SelectedItem is not string path) return;
+        if (busy || !CanSwitchFile || settingPaths || listing.IsPending || Paths.SelectedItem is not string path) return;
         if (opened?.Path != path) await SwitchDocumentAsync(path);
     }
 

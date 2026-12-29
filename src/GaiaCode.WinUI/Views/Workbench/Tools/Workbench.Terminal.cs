@@ -43,21 +43,25 @@ public sealed partial class Workbench
         WorkspaceExtensions.Visibility = Show(access?.AvailableExtensions(detail).Length > 0);
         WorkspaceExtensions.IsEnabled = !dirty && !busy && !sending && !requiresRefresh;
         RebaseBranch.IsEnabled = !dirty && !busy && !sending && !requiresRefresh && !stale;
-        TerminalHint.Text = LocalDebugger
-            ? "Isolated debugger only. Commands in your local checkout are disabled."
-            : debugOnly
-            ? "An isolated debugger copy is active. Choose End debugger to open a command shell."
-            : enabled
-            ? "Isolated shell. No external network. Files are discarded when the shell ends."
-            : "Runs once in an isolated workspace. No network. Output is limited and the command stops after 30 seconds.";
+        TerminalHint.Text = (LocalDebugger, debugOnly, enabled) switch
+        {
+            (true, _, _) => "Isolated debugger only. Commands in your local checkout are disabled.",
+            (_, true, _) => "An isolated debugger copy is active. Choose End debugger to open a command shell.",
+            (_, _, true) => "Isolated shell. No external network. Files are discarded when the shell ends.",
+            _ => "Runs once in an isolated workspace. No network. Output is limited and the command stops after 30 seconds."
+        };
         ShellActions.Visibility = ShellState.Visibility = Show(enabled);
         Interrupt.IsEnabled = input;
         EndShell.Visibility = Show(active);
         ShellSessionActions.Visibility = Show(active);
         EndShell.IsEnabled = active && !sending && !busy;
         OpenShell.IsEnabled = !sending && !busy && !requiresRefresh;
-        OpenShell.Content = uncertain && sending ? "Connecting…" :
-            active || uncertain ? "Reconnect" : debugOnly ? "Open debugger" : "Open shell";
+        if (uncertain && sending)
+            OpenShell.Content = "Connecting…";
+        else if (active || uncertain)
+            OpenShell.Content = "Reconnect";
+        else
+            OpenShell.Content = debugOnly ? "Open debugger" : "Open shell";
         EndShell.Content = debugOnly ? "End debugger" : "End shell";
         Execute.Content = enabled ? "Send" : "Run…";
         Command.PlaceholderText = enabled ? "Type a line and press Enter" : "Enter a command";
@@ -333,13 +337,13 @@ public sealed partial class Workbench
             op == "debug" && debug is not ({ Action: "capture" } or { Operation: "resize" });
         if (debug is { Operation: "text" } && debug.Text == AppText.Text)
             AppText.Text = "";
-        ShellState.Text = unconfirmedInput
-            ? "The last action may have completed. Reconnect to check the result. Nothing will be resent."
-            : error is GaiaApiException { StatusCode: HttpStatusCode.Conflict }
-                ? "This copy is busy or expired. Reconnect to check its state."
-                : Browser.Open
-                    ? "The page could not refresh. Reconnect to get a new preview."
-                    : "Connection interrupted. Reconnect to check the workspace.";
+        ShellState.Text = error switch
+        {
+            _ when unconfirmedInput => "The last action may have completed. Reconnect to check the result. Nothing will be resent.",
+            GaiaApiException { StatusCode: HttpStatusCode.Conflict } => "This copy is busy or expired. Reconnect to check its state.",
+            _ when Browser.Open => "The page could not refresh. Reconnect to get a new preview.",
+            _ => "Connection interrupted. Reconnect to check the workspace."
+        };
         UpdateTerminal();
     }
 

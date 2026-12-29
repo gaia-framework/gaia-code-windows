@@ -241,7 +241,12 @@ public sealed partial class Workbench
                             ["Compact"] = ["image"]
                         } : null,
                         Model = WithQuestions ? "Calendar QA" : "Review",
-                        Models = WithQuestions ? ["Calendar QA"] : WithTools || WithEffort || WithVoice ? ["Review", "Compact", "Basic"] : null,
+                        Models = WithQuestions switch
+                        {
+                            true => ["Calendar QA"],
+                            _ when WithTools || WithEffort || WithVoice => ["Review", "Compact", "Basic"],
+                            _ => null
+                        },
                         TurnModels = WithTools || WithQuestions || WithEffort,
                         DraftScope = WithEffort || WithQuestions ? new string('b', 64) : null,
                         ReasoningEfforts = WithTools || WithQuestions || WithEffort ? new()
@@ -349,7 +354,7 @@ public sealed partial class Workbench
     private async Task VerifyJpegAsync(CodeCommandResult sample)
     {
         var bytes = await SampleJpegAsync(172);
-        string Evidence(string jpeg) => JsonSerializer.Serialize(new
+        static string Evidence(string jpeg) => JsonSerializer.Serialize(new
         {
             title = "Fixture",
             viewport = "desktop",
@@ -366,7 +371,7 @@ public sealed partial class Workbench
 
         var tagged = detail! with
         {
-            Version = detail!.Version + 1,
+            Version = detail.Version + 1,
             DebugEvidence = [new("Before", "changed", Convert.ToBase64String(bytes))]
         };
         // Switch tasks while a malformed capture is decoding, then reopen the original task.
@@ -431,7 +436,7 @@ public sealed partial class Workbench
             DisplayPanel();
             await ReadFileAsync("src/main.js");
         });
-        var preview = await connection!.Sessions.PreviewMergeAsync(access!, detail!, opened!);
+        var preview = await connection!.Sessions.PreviewMergeAsync(access, detail!, opened!);
         var choice = "";
         var dialog = MergeDialog(preview, value => choice = value);
         var open = dialog.ShowAsync();
@@ -448,7 +453,7 @@ public sealed partial class Workbench
         Ensure(!dirty && fixture.Saves == 1 && AgentDebug.IsChecked == false);
         View.SelectedItem = TerminalTab;
         DisplayPanel();
-        var extension = access!.AvailableExtensions(detail).Single();
+        var extension = access.AvailableExtensions(detail).Single();
         var result = await connection.Sessions.RunExtensionAsync(access, detail!, Guid.NewGuid(), extension);
         Ensure(fixture.Extensions == 1 && WorkspaceExtensions.Visibility == Visibility.Visible);
         var report = await ExtensionReportAsync(result, detail!.Review!.Revision);

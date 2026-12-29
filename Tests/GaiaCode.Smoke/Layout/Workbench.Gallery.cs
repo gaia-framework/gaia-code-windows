@@ -29,7 +29,7 @@ public sealed partial class Workbench
                 var edit = key.Capture(original, $"unsaved {original.Path}", null, DateTimeOffset.UtcNow);
                 await store.StoreAsync(key, edit);
             }
-            File.WriteAllText(Path.Combine(directory, "ready"), "stored");
+            await File.WriteAllTextAsync(Path.Combine(directory, "ready"), "stored");
             await Task.Delay(TimeSpan.FromSeconds(45));
             throw new TimeoutException("The test did not stop the draft writer.");
         }

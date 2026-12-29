@@ -85,7 +85,11 @@ public sealed partial class DebuggerView
         finally
         {
             try { File.Delete(temp); }
-            catch (Exception error) when (SetupUnavailable(error)) { }
+            catch (Exception error) when (SetupUnavailable(error))
+            {
+                if (lease == leaseId)
+                    SaveStatus.Text += " Windows could not remove the temporary setup file.";
+            }
         }
     }
 }

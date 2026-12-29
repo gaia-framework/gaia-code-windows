@@ -160,13 +160,15 @@ public sealed partial class DebuggerView : UserControl
         Apply.IsEnabled = Model.Request("breakpoints") != null && (!Model.Advanced || PointPath.Text == Model.BreakpointPath);
         Watch.IsEnabled = Model.Request("watch") != null;
         Watch.Content = Model.Snapshot?.Watches?.Any(w => w.Name == Model.Expression.Trim()) == true ? "Remove" : "Watch";
-        Hint.Text = DebuggerViewModel.ParseLines(Model.Lines) == null
-            ? "Enter up to 64 different line numbers from 1 to 1,000,000."
-            : Conditions.Text.Length > 0 && (Model.Active ? !Apply.IsEnabled : !Start.IsEnabled)
-                ? "Match one comparison to each line, for example gap > 4. Only simple comparisons are allowed."
-            : Model.Active && !Apply.IsEnabled ? "Choose a relative file path."
-            : Model.Active ? "Clear the list and choose Update to remove breakpoints for this file."
-            : "Choose a relative path. Leave the list empty to start without breakpoints.";
+        var ready = Model.Active ? Apply.IsEnabled : Start.IsEnabled;
+        if (DebuggerViewModel.ParseLines(Model.Lines) == null)
+            Hint.Text = "Enter up to 64 different line numbers from 1 to 1,000,000.";
+        else if (Conditions.Text.Length > 0 && !ready)
+            Hint.Text = "Match one comparison to each line, for example gap > 4. Only simple comparisons are allowed.";
+        else if (!Model.Active)
+            Hint.Text = "Choose a relative path. Leave the list empty to start without breakpoints.";
+        else
+            Hint.Text = ready ? "Clear the list and choose Update to remove breakpoints for this file." : "Choose a relative file path.";
     }
 
     private void Edited(object sender, TextChangedEventArgs args)

@@ -113,12 +113,12 @@ public sealed partial class Workbench
                     await AwaitVoiceAsync(() => Descendants<MediaPlayerElement>(dialog).Any(player =>
                         player.AreTransportControlsEnabled &&
                         player.MediaPlayer?.PlaybackSession.NaturalDuration > TimeSpan.Zero), "Decode " + kind);
-                    var playback = Descendants<MediaPlayerElement>(dialog).Single().MediaPlayer;
-                    playback.IsMuted = true;
-                    playback.Play();
-                    await AwaitVoiceAsync(() => playback.PlaybackSession.Position > TimeSpan.FromMilliseconds(100) &&
-                        (kind != "video" || playback.PlaybackSession.NaturalVideoWidth > 0), "Play " + kind);
-                    playback.Pause();
+                    var player = Descendants<MediaPlayerElement>(dialog).Single().MediaPlayer;
+                    player.IsMuted = true;
+                    player.Play();
+                    await AwaitVoiceAsync(() => player.PlaybackSession.Position > TimeSpan.FromMilliseconds(100) &&
+                        (kind != "video" || player.PlaybackSession.NaturalVideoWidth > 0), "Play " + kind);
+                    player.Pause();
                 }
 
                 if (row != SelectedMedia) return;
@@ -132,7 +132,7 @@ public sealed partial class Workbench
                         viewport.ActualHeight is > 0 and < 350, "Resize " + kind + " preview");
                     await RenderProofAsync(name + "-narrow", dialog);
                     if (kind == "image")
-                        Ensure(Descendants<Image>(viewport).Any(img => img.ActualWidth == viewport.ActualWidth));
+                        Ensure(Descendants<Image>(viewport).Any(img => Math.Abs(img.ActualWidth - viewport.ActualWidth) < 0.001));
                     else
                     {
                         var controls = Descendants<MediaPlayerElement>(viewport).Single().TransportControls;
@@ -218,7 +218,7 @@ public sealed partial class Workbench
             {
                 var video = await StorageFile.GetFileFromPathAsync(videoPath);
                 await SelectAttachmentsAsync(() => AttachmentSources.FromFilesAsync(new IStorageItem[] { video }));
-                Ensure(ViewModel.Attachments.Items.Last().File.Kind == "video");
+                Ensure(ViewModel.Attachments.Items[^1].File.Kind == "video");
                 await VerifyMediaPreviewAsync(SelectedMedia, "video");
             }
 

@@ -333,7 +333,7 @@ public sealed partial class Workbench
         var buffer = new byte[4800];
         int count;
         while ((count = pcm.Read(buffer, 0, buffer.Length)) > 0)
-            stream.Write(buffer, 0, count);
+            await stream.WriteAsync(buffer.AsMemory(0, count));
         Ensure(stream.Length is > 0 and < 480000);
         return stream.ToArray();
     }
@@ -494,7 +494,7 @@ public sealed partial class Workbench
         Ensure(callPanel?.Active == true && EndCall.IsEnabled);
         await VerifyQuestionGroupAsync(fixture, active: true);
         fixture.Update = original with { Version = detail!.Version + 1 };
-        await ReadStatusAsync(connection!, detail!);
+        await ReadStatusAsync(connection!, detail);
         FocusVoice();
     }
 
@@ -565,9 +565,12 @@ public sealed partial class Workbench
         // so desktop focus changes cannot interrupt an unrelated scripted utterance.
         Activated -= OnWindowActivated;
         SilentCallDevice? microphone = null;
-        voiceDevice = () => fixture.OutputUnavailable
-            ? throw new InvalidOperationException("No output available")
-            : microphone = new SilentCallDevice();
+        voiceDevice = () =>
+        {
+            if (fixture.OutputUnavailable) throw new InvalidOperationException("No output available");
+            microphone = new SilentCallDevice();
+            return microphone;
+        };
         bool copied = false;
         copyPage = (_, options) => copied = !options.IsAllowedInHistory && !options.IsRoamable;
         await GuardedAsync(() => ConnectAsync(endpoint, "fixture"));
@@ -615,7 +618,7 @@ public sealed partial class Workbench
             Ensure(speech.CodingModel == "Compact" && detail?.Model == "Review");
             await CaptureDialogAsync("voice-settings", () => InvokeButton(SettingsButton));
             var samples = Path.Combine(AppContext.BaseDirectory, "voice-memory.csv");
-            File.WriteAllText(samples, "cycle,managedBytes,privateBytes,handles,activeDevices\n");
+            await File.WriteAllTextAsync(samples, "cycle,managedBytes,privateBytes,handles,activeDevices\n");
 
             async Task<VoicePanel> PrepareAsync()
             {
@@ -731,7 +734,7 @@ public sealed partial class Workbench
                 GC.WaitForPendingFinalizers();
                 GC.Collect();
                 using var process = Process.GetCurrentProcess();
-                File.AppendAllText(samples,
+                await File.AppendAllTextAsync(samples,
                     $"{index},{GC.GetTotalMemory(false)},{process.PrivateMemorySize64},{process.HandleCount},0\n");
             }
 
@@ -749,7 +752,7 @@ public sealed partial class Workbench
             fixture.FailHistoryOnce = true;
             await GuardedAsync(() => ConnectAsync(endpoint, "fixture"));
             timer.Stop();
-            await catalogLoad!;
+            await catalogLoad;
             await AwaitVoiceAsync(() => callPanel?.FindName("RetryHistory") is Button { Visibility: Visibility.Visible },
                 "Offer retry after invalid history");
             InvokeButton((Button)callPanel!.FindName("RetryHistory"));
@@ -808,7 +811,7 @@ public sealed partial class Workbench
                 element.ActualWidth is > 200 and < 600 && element.ActualHeight is > 60 and < 250 &&
                 Descendants<ComboBoxItem>(element).Contains(choice));
             await RenderProofAsync("voice-call-picker", options, true);
-            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "voice-preview.txt"),
+            await File.WriteAllTextAsync(Path.Combine(AppContext.BaseDirectory, "voice-preview.txt"),
                 $"Preview {title.ActualWidth} x {title.ActualHeight}, visible {title.Visibility}, trimmed {title.IsTextTrimmed}.");
             Ensure(title.Visibility == Visibility.Visible && title.ActualHeight > 20 && !title.IsTextTrimmed);
             savedCalls.IsDropDownOpen = false;
@@ -818,12 +821,12 @@ public sealed partial class Workbench
             Ensure(lines.Items[1] is TranscriptLine { Author: "Task status", Id: "previous-reply", HasClip: true });
             Ensure(lines.Items[2] is TranscriptLine { Author: "Task status", Id: "previous-update", HasClip: false });
             await RenderProofAsync("voice-status", Frame);
-            var matched = Descendants<ReplyActions>(callPanel!).Single(row => row.DataContext is TranscriptLine { Id: "previous-reply" });
+            var matched = Descendants<ReplyActions>(callPanel).Single(row => row.DataContext is TranscriptLine { Id: "previous-reply" });
             Ensure(((Button)matched.FindName("Listen")).Visibility == Visibility.Visible);
             savedCalls.SelectedIndex = 0;
             await AwaitVoiceAsync(() => lines.Items.Count == 3 && lines.Items[0] is TranscriptLine { Id: "one" }, "Return to saved call");
             await Task.Delay(150);
-            var rows = Descendants<ReplyActions>(callPanel!).ToArray();
+            var rows = Descendants<ReplyActions>(callPanel).ToArray();
             var first = rows.First(item => item.DataContext is TranscriptLine { Id: "one" });
             Ensure(((Button)first.FindName("Listen")).Visibility == Visibility.Collapsed);
             var restored = rows.Single(item => item.DataContext is TranscriptLine { HasClip: true });
@@ -836,9 +839,9 @@ public sealed partial class Workbench
             speech.Call.Model = speech.Call.Models.Single(model => !model.TextInput);
             panel = await PrepareAsync();
             Ensure(playback.Owner == null);
-            InvokeButton((Button)callPanel!.FindName("StartCall"));
+            InvokeButton((Button)callPanel.FindName("StartCall"));
             await AwaitVoiceAsync(() => microphone is { Recording: true }, "Reconnect");
-            Ensure(((Grid)callPanel!.FindName("TextInput")).Visibility == Visibility.Collapsed);
+            Ensure(((Grid)callPanel.FindName("TextInput")).Visibility == Visibility.Collapsed);
             Ensure(MuteCall.IsEnabled && EndCall.IsEnabled);
             foreach (var button in new[] { MuteCall, EndCall })
             {
@@ -847,7 +850,7 @@ public sealed partial class Workbench
             }
             InvokeButton(MuteCall);
             Ensure(microphone is { Recording: false });
-            await VerifyAudioRouteAsync(panel, microphone!, fixture);
+            await VerifyAudioRouteAsync(panel, microphone, fixture);
             Ensure(microphone is { PlaybackOpened: true, Recording: false });
 
             InvokeButton(MuteCall);
@@ -867,7 +870,7 @@ public sealed partial class Workbench
             await CaptureAsync("voice-new-task", ElementTheme.Light);
             panel = await PrepareAsync();
             await RenderProofAsync("voice-new-confirm", Frame);
-            InvokeButton((Button)callPanel!.FindName("StartCall"));
+            InvokeButton((Button)callPanel.FindName("StartCall"));
             await AwaitVoiceAsync(() => microphone is { Recording: true }, "New task call");
             InvokeButton(TypeInCall);
             await AwaitVoiceAsync(() => ((Grid)panel.FindName("TextInput")).Visibility == Visibility.Visible, "Text for new task");

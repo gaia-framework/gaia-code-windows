@@ -44,8 +44,14 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
     public bool Running => Tools.Any(row => row.Running);
     public bool Stopped => Tools.Any(row => row.Entry.State == "stopped");
     public bool NeedsAttention => Failed || Stopped;
-    public string Status => Running ? (Failed ? "Running · Failed step" : "Running") :
-        Failed ? "Failed" : Stopped ? "Stopped" : "Completed";
+    public string Status => (Running, Failed) switch
+    {
+        (true, true) => "Running · Failed step",
+        (true, false) => "Running",
+        (false, true) => "Failed",
+        _ when Stopped => "Stopped",
+        _ => "Completed"
+    };
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Chevron))]
@@ -112,9 +118,8 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
         // An operation can disappear during a refresh. Stop its pending capture and
         // release any rendered diff even if the containing run is still active.
         var retained = result.SelectMany(step => step.Tools).ToHashSet();
-        foreach (var row in open)
-            if (!retained.Contains(row))
-                row.Close();
+        foreach (var row in open.Where(row => !retained.Contains(row)))
+            row.Close();
 
         return [.. result];
     }

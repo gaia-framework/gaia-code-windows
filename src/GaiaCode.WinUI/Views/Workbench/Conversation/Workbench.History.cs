@@ -10,15 +10,14 @@ namespace GaiaCode.Views;
 public sealed partial class Workbench
 {
     private readonly ConversationWindow turns = new();
-    private CancellationTokenSource? pageRequest;
+    private readonly WorkbenchOperation pageRequest = new();
     private bool pausePaging;
     private bool? failedDirection;
     private double previousOffset;
 
     private void CancelPage()
     {
-        pageRequest?.Cancel();
-        pageRequest = null;
+        pageRequest.Reset();
         failedDirection = null;
         previousOffset = 0;
         pausePaging = false;
@@ -74,7 +73,7 @@ public sealed partial class Workbench
         var offset = Conversation.VerticalOffset;
         var movement = offset - previousOffset;
         previousOffset = offset;
-        if (pageRequest != null || pausePaging || closed || detail == null ||
+        if (pageRequest.IsPending || pausePaging || closed || detail == null ||
             Thread.Visibility != Visibility.Visible || Conversation.ScrollableHeight < 1)
             return;
 
@@ -98,55 +97,51 @@ public sealed partial class Workbench
 
     private async Task LoadPageAsync(bool earlier)
     {
-        if (pageRequest != null || detail is not { } session || closed ||
+        if (pageRequest.IsPending || detail is not { } session || closed ||
             !(earlier ? turns.HasEarlier : turns.HasLater))
             return;
 
         int position = earlier ? turns.Start : turns.End;
-        using var request = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        pageRequest = request;
+        using var request = pageRequest.Start(TimeSpan.FromSeconds(20));
         failedDirection = null;
         var peer = connection;
+        bool Current() => !closed && request.IsCurrent && detail?.Id == session.Id && peer == connection;
         UpdateHistory();
 
         try
         {
-            var page = ConversationWindow.LocalPage(session, position, earlier);
-            if (page == null)
+            var history = ConversationWindow.LocalPage(session, position, earlier);
+            if (history == null)
             {
                 if (peer == null)
                     throw new InvalidDataException("Pair again to read earlier turns.");
 
                 await RenewIfDueAsync(peer, true);
-                page = await peer.Sessions.GetHistoryPageAsync(session.Id,
+                if (!Current()) return;
+                history = await peer.Sessions.GetHistoryPageAsync(session.Id,
                     before: earlier ? position : null, start: earlier ? null : position, cancellationToken: request.Token);
             }
 
-            if (closed || pageRequest != request || detail?.Id != session.Id || peer != connection)
-                return;
+            if (!Current()) return;
 
             pausePaging = true;
-            turns.Apply(page, earlier);
+            turns.Apply(history, earlier);
             UpdateHistory();
             Conversation.UpdateLayout();
         }
         catch (Exception error) when (error is InvalidDataException or HttpRequestException or JsonException
             or GaiaApiException or OperationCanceledException)
         {
-            if (!closed && pageRequest == request)
-            {
-                failedDirection = earlier;
-            }
+            if (Current()) failedDirection = earlier;
         }
         finally
         {
-            if (!closed && pageRequest == request)
+            if (request.Finish() && !closed)
             {
-                pageRequest = null;
                 UpdateHistory();
                 DispatcherQueue.TryEnqueue(() =>
                 {
-                    if (closed || detail?.Id != session.Id || pageRequest != null) return;
+                    if (closed || detail?.Id != session.Id || pageRequest.IsPending) return;
                     previousOffset = Conversation.VerticalOffset;
                     pausePaging = false;
                 });

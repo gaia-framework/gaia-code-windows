@@ -106,13 +106,13 @@ public sealed partial class WorkflowView : UserControl
         Details.Text = item.Describe(access);
         if (plan.Steps.Count > 0)
             Requirements.Children.Add(Text("Wait for passing checks from", true));
-        foreach (var earlier in plan.Steps)
+        foreach (var earlier in plan.Steps.Select(step => step.Routine))
         {
-            bool required = item.RequiresPassing == earlier.Routine.Id;
+            bool required = item.RequiresPassing == earlier.Id;
             Requirements.Children.Add(new CheckBox
             {
-                Content = Text(earlier.Routine.Name + (required ? " (required)" : "")),
-                Tag = earlier.Routine.Id,
+                Content = Text(earlier.Name + (required ? " (required)" : "")),
+                Tag = earlier.Id,
                 IsEnabled = !required,
                 IsChecked = required
             });

@@ -65,9 +65,8 @@ public sealed partial class Workbench
         // Reviewing several answers takes more room than editing one. Preserve the
         // conversation above it and let oversized content scroll in one viewport.
         var question = QuestionCard.Visibility == Visibility.Visible;
-        var max = question
-            ? Math.Min(height - 128, height * (ReviewingAnswers ? 0.77 : 0.68))
-            : Math.Min(height - 200, height * 0.68);
+        var fraction = question && ReviewingAnswers ? 0.77 : 0.68;
+        var max = Math.Min(height - (question ? 128 : 200), height * fraction);
         ComposerViewport.MaxHeight = question || ApprovalCard.Visibility == Visibility.Visible ||
             Queued.Visibility == Visibility.Visible || ViewModel.Attachments.HasItems
             ? Math.Max(160, max)
@@ -94,9 +93,10 @@ public sealed partial class Workbench
         Body.Visibility = Show(visible);
         ResumeTools.Visibility = Show(WorkspaceAvailable && !visible);
         if (Divider != null) Divider.Visibility = Show(twoColumns);
+        var threadWidth = new GridLength(visible ? 0 : 1, GridUnitType.Star);
         CanvasGrid.ColumnDefinitions[0].Width = twoColumns
             ? new GridLength(Math.Clamp(CanvasGrid.ActualWidth * split, 390, CanvasGrid.ActualWidth - 470))
-            : new GridLength(visible ? 0 : 1, GridUnitType.Star);
+            : threadWidth;
         CanvasGrid.ColumnDefinitions[1].Width = new GridLength(visible ? 1 : 0, GridUnitType.Star);
         Expand.Visibility = Show(CanvasGrid.ActualWidth >= 950);
         // Keep every tab reachable when the navigation and close buttons would crowd it out.
@@ -126,7 +126,8 @@ public sealed partial class Workbench
     private void OpenPane(object sender, RoutedEventArgs args)
     {
         if (dirty || busy) return;
-        View.SelectedItem = WaitingForReview ? (access?.SideChat == true ? SideTab : BrowserTab) : View.Items[0];
+        var activeTab = access?.SideChat == true ? SideTab : BrowserTab;
+        View.SelectedItem = WaitingForReview ? activeTab : View.Items[0];
         ReopenTools(sender, args);
     }
 
@@ -154,9 +155,12 @@ public sealed partial class Workbench
         CheckUnfinished.Visibility = Show(status.Outcome == CheckOutcome.Incomplete);
         CheckMissing.Visibility = Show(missing || stale && status.Outcome == CheckOutcome.Passed);
         CheckHeading.Text = OutputHeading.Text = stale ? $"Last review · {status.Heading}" : status.Heading;
-        CheckAdvice.Text = OutputAdvice.Text = ready ? status.Guidance(canRun, stale)
-            : detail?.InProgress == true ? "Wait for the current task to finish. Any results below are from the previous review."
-            : "Open a task ready for review to run checks.";
+        CheckAdvice.Text = OutputAdvice.Text = (ready, detail?.InProgress) switch
+        {
+            (true, _) => status.Guidance(canRun, stale),
+            (_, true) => "Wait for the current task to finish. Any results below are from the previous review.",
+            _ => "Open a task ready for review to run checks."
+        };
         ViewOutput.Visibility = Show(!missing);
         ViewOutput.Content = status.HasOutput ? "View check output" : "View check details";
         ViewOutput.IsEnabled = !busy && !dirty;
@@ -188,14 +192,14 @@ public sealed partial class Workbench
 
     private void ExpandFolder(TreeView sender, TreeViewExpandingEventArgs args)
     {
-        if (!args.Node.HasUnrealizedChildren || args.Node.Content is not FolderItem item) return;
+        if (closed || !args.Node.HasUnrealizedChildren || args.Node.Content is not FolderItem item) return;
         foreach (var child in item.Children) args.Node.Children.Add(Node(child));
         args.Node.HasUnrealizedChildren = false;
     }
 
     private void TreeInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)
     {
-        if (busy || !CanSwitchFile || listing != null || args.InvokedItem is not TreeViewNode node ||
+        if (busy || !CanSwitchFile || listing.IsPending || args.InvokedItem is not TreeViewNode node ||
             node.Content is not FolderItem { Path: { } path }) return;
         if (FilePanel.DisplayMode == SplitViewDisplayMode.Overlay)
             FilePanel.IsPaneOpen = false;
@@ -227,10 +231,14 @@ public sealed partial class Workbench
         Scope.SelectedIndex = 0;
         ApplyReview(live?.Review, "branch");
         var browserOnly = BrowserAvailable && access?.SideChat != true;
-        ReviewIcon.Glyph = WaitingForReview ? (browserOnly ? "\uE774" : "\uE8BD") : "\uE8A5";
-        ReviewLabel.Text = WaitingForReview ? (browserOnly ? "Open browser" : "Open side chat") :
-            live?.Review == null ? "Open workspace" :
-            review.Files.Length == 0 ? "Open workspace · No file changes" : $"Review changes   ·   {review.Totals}";
+        (ReviewIcon.Glyph, ReviewLabel.Text) = (WaitingForReview, browserOnly) switch
+        {
+            (true, true) => ("\uE774", "Open browser"),
+            (true, false) => ("\uE8BD", "Open side chat"),
+            _ when live?.Review == null => ("\uE8A5", "Open workspace"),
+            _ when review.Files.Length == 0 => ("\uE8A5", "Open workspace · No file changes"),
+            _ => ("\uE8A5", $"Review changes   ·   {review.Totals}")
+        };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ShowReview, ReviewLabel.Text);
     }
 
@@ -316,7 +324,7 @@ public sealed partial class Workbench
         !stale && !requiresRefresh && access?.Allows(detail, "comment") == true &&
         review.CanAnnotate(detail?.Review, file);
 
-    private sealed record CommentTarget(int? Line, string Label);
+    private sealed record CommentTarget(int? Line, string Caption);
 
     private void CommentOnFile(CodeDiffFile file) =>
         Observe(CommentOnFileAsync(file), "Couldn’t confirm the review comment. Refresh before trying again.");
@@ -341,7 +349,7 @@ public sealed partial class Workbench
         {
             Header = "Location",
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = options.Select(option => option.Label).ToArray(),
+            ItemsSource = options.Select(option => option.Caption).ToArray(),
             SelectedIndex = 0
         };
         var message = new TextBox

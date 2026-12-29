@@ -51,8 +51,33 @@ public sealed partial class Workbench
         return await reader.ReadLineAsync(timeout.Token) ?? throw new EndOfStreamException();
     }
 
+    private static async Task VerifyRequestLifetimeAsync()
+    {
+        var paging = new WorkbenchOperation();
+        var saving = new WorkbenchOperation();
+        using var save = saving.Start();
+        WorkbenchOperation.Request replacement;
+        using (var first = paging.Start())
+        {
+            replacement = paging.Replace(out var cancellation);
+            await cancellation;
+            Ensure(first.Token.IsCancellationRequested && !first.IsCurrent);
+        }
+
+        using (replacement)
+        {
+            Ensure(paging.IsPending && replacement.IsCurrent && !replacement.Token.IsCancellationRequested);
+            paging.Reset();
+            Ensure(!paging.IsPending && !replacement.IsCurrent && replacement.Token.IsCancellationRequested);
+        }
+
+        Ensure(save.IsCurrent && !save.Token.IsCancellationRequested);
+        Ensure(save.Finish() && !saving.IsPending);
+    }
+
     internal async Task VerifyCheckStatesAsync()
     {
+        await VerifyRequestLifetimeAsync();
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1380, 900));
         AppWindow.Show(false);
         access = new(true, 1, false, true, [new("demo", "Calendar", "main", "QA")], ["rerun"]);
@@ -303,11 +328,11 @@ public sealed partial class Workbench
                     Ensure(stale && WorkspaceWarning.IsOpen && !Commit.IsEnabled && !Save.IsEnabled);
                     SetWorkspaceStatus(null);
                     Ensure(stale && WorkspaceWarning.Title.Contains("unavailable") && WorkspaceWarning.IsOpen);
-                    await ReadStatusAsync(connection!, detail!);
+                    await ReadStatusAsync(connection, detail!);
                     Ensure(!stale && !WorkspaceWarning.IsOpen && !retryRead.Pending);
                     proof += ", synthetic changed/offline and live recheck";
                 }
-                var location = await connection!.WorktreeLocationAsync(id);
+                var location = await connection.WorktreeLocationAsync(id);
                 Ensure(!string.IsNullOrWhiteSpace(location.Directory));
                 proof += ", local session, base, location and allowed controls";
                 if (Environment.GetEnvironmentVariable("GAIA_SMOKE_LOCAL_SCOPES") == "1")
@@ -486,8 +511,10 @@ public sealed partial class Workbench
                 expanded = true;
                 LayoutPanes();
                 FilePanel.IsPaneOpen = true;
-                foreach (var node in FileTree.RootNodes)
-                    if (node.Content is Models.FolderItem { Text: "docs" }) node.IsExpanded = true;
+                foreach (var node in FileTree.RootNodes.Where(item => item.Content is Models.FolderItem { Text: "docs" }))
+                {
+                    node.IsExpanded = true;
+                }
                 await CaptureAsync("windows-editor", ElementTheme.Dark);
                 await LineNumbers.TestScrollAsync(() => CaptureAsync("windows-scroll", ElementTheme.Dark));
             }
@@ -519,7 +546,7 @@ public sealed partial class Workbench
                     MeasureEdit();
                     Ensure(dirty);
                     await SaveFileAsync();
-                    Ensure(!dirty && opened!.Content.Contains("<!-- GAIA Windows acceptance -->", StringComparison.Ordinal));
+                    Ensure(!dirty && opened.Content.Contains("<!-- GAIA Windows acceptance -->", StringComparison.Ordinal));
                 }
                 finally
                 {
@@ -531,7 +558,7 @@ public sealed partial class Workbench
                     }
                 }
 
-                Ensure(opened!.Content == original);
+                Ensure(opened.Content == original);
                 proof += ", guarded file save and restore";
             }
 
@@ -546,7 +573,7 @@ public sealed partial class Workbench
 
             if (Environment.GetEnvironmentVariable("GAIA_SMOKE_RERUN") == "1")
             {
-                Ensure(access!.Allows(detail, "rerun"));
+                Ensure(access.Allows(detail, "rerun"));
                 await ActAsync("rerun");
                 Ensure(!requiresRefresh);
                 for (int i = 0; i < 45 && detail!.InProgress; i++)
@@ -695,7 +722,7 @@ public sealed partial class Workbench
                     View.SelectedItem = View.Items[0];
                     DisplayPanel();
                 }
-                Ensure(response.Messages.Last().Answer.Contains("docs/testing.md", StringComparison.Ordinal));
+                Ensure(response.Messages[^1].Answer.Contains("docs/testing.md", StringComparison.Ordinal));
                 Ensure((await api.Sessions.GetAsync(id)).Version == version);
             }
             Scope.SelectedIndex = 0;

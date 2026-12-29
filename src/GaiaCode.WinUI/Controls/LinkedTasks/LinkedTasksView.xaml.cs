@@ -99,10 +99,13 @@ public sealed partial class LinkedTasksView : UserControl
         Resume.Visibility = pending > 0 ? Visibility.Visible : Visibility.Collapsed;
         Both.IsEnabled = model.CanCheck(0) && model.CanCheck(1);
         Refresh.IsEnabled = model.HasPair;
-        Hint.Text = model.HasPending ? "A request needs confirmation. Retry only that task or refresh the comparison."
-            : model.HasPair ? "" : model.Candidates(ProjectId).Length < 2
-                ? "Choose a project with two active tasks or use all active tasks."
-                : "Choose two different tasks to load the saved reviews.";
+        Hint.Text = model switch
+        {
+            { HasPending: true } => "A request needs confirmation. Retry only that task or refresh the comparison.",
+            { HasPair: true } => "",
+            _ when model.Candidates(ProjectId).Length < 2 => "Choose a project with two active tasks or use all active tasks.",
+            _ => "Choose two different tasks to load the saved reviews."
+        };
         Hint.Visibility = Hint.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         LeftCard.Content = model.HasPair ? new LinkedTaskCard(model, 0) : null;
         RightCard.Content = model.HasPair ? new LinkedTaskCard(model, 1) : null;
@@ -133,9 +136,12 @@ public sealed partial class LinkedTasksView : UserControl
             if (error is GaiaApiException { StatusCode: HttpStatusCode.Unauthorized } or
                 HttpRequestException { StatusCode: HttpStatusCode.Unauthorized }) { Expire(); return; }
             if (drafting == null) Render();
-            Problem.Message = error is InvalidOperationException ? error.Message : drafting == null
-                ? "Couldn’t confirm these requests. Reopen Linked tasks to refresh before retrying."
-                : "Couldn’t verify the destination. Check the Local Agent and retry. No handoff was sent.";
+            Problem.Message = error switch
+            {
+                InvalidOperationException => error.Message,
+                _ when drafting == null => "Couldn’t confirm these requests. Reopen Linked tasks to refresh before retrying.",
+                _ => "Couldn’t verify the destination. Check the Local Agent and retry. No handoff was sent."
+            };
             Problem.IsOpen = true;
         }
         finally

@@ -14,7 +14,7 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
-    private CancellationTokenSource? uploading;
+    private readonly WorkbenchOperation uploading = new();
     private bool choosingMedia;
     private string[] kinds = [];
     private CodeCapabilities? mediaCapabilities;
@@ -23,8 +23,13 @@ public sealed partial class Workbench
     private void ConnectAttachments(object sender, RoutedEventArgs args)
     {
         var strip = (AttachmentStrip)sender;
-        var files = strip == LatestAttachments ? ViewModel.Conversation.Attachments :
-            strip == QueuedAttachments ? detail?.QueuedAttachments : (strip.DataContext as ConversationTurn)?.Attachments;
+        CodeAttachment[]? files;
+        if (strip == LatestAttachments)
+            files = ViewModel.Conversation.Attachments;
+        else if (strip == QueuedAttachments)
+            files = detail?.QueuedAttachments;
+        else
+            files = (strip.DataContext as ConversationTurn)?.Attachments;
         strip.Connect(connection, detail?.Id, files);
     }
 
@@ -48,8 +53,8 @@ public sealed partial class Workbench
             mediaCapabilities = access;
             mediaModel = ActiveModel;
             kinds = access?.MediaFor(mediaModel) ?? [];
-            string hint = kinds.Length == 0 ? "Choose a model with media support." :
-                $"Attach {string.Join(", ", kinds)}" + (kinds.Contains("image") ? " or paste an image (Ctrl+V)" : "");
+            string hint = kinds.Length == 0 ? "Choose a model with media support." : $"Attach {string.Join(", ", kinds)}";
+            if (kinds.Contains("image")) hint += " or paste an image (Ctrl+V)";
             ToolTipService.SetToolTip(Attach, hint);
             AutomationProperties.SetName(Attach, hint);
         }
@@ -64,18 +69,26 @@ public sealed partial class Workbench
         var reason = media.Unsupported(kinds);
         var queue = media.HasItems && CanSteer;
         MediaHint.Visibility = Show(reason != null || queue);
-        MediaHint.Text = reason ?? (queue ? detail?.CanQueue == true
-            ? "Attachments go with the queued follow-up. Remove them to steer the active task."
-            : "Your attachments are saved here until you can send a follow-up." : "");
+        MediaHint.Text = reason ?? (queue, detail?.CanQueue) switch
+        {
+            (true, true) => "Attachments go with the queued follow-up. Remove them to steer the active task.",
+            (true, _) => "Your attachments are saved here until you can send a follow-up.",
+            _ => ""
+        };
         var steer = CanSteer && !media.HasItems;
         Steer.Visibility = Show(steer);
-        var placeholder = detail == null ? "Describe a task…" : steer
-            ? detail.CanQueue ? "Steer this task or queue a follow-up…" : "Steer this task…"
-            : detail.CanQueue ? "Queue a follow-up…" : "Request a follow-up…";
+        var (placeholder, accessibleName) = (detail?.CanQueue, steer) switch
+        {
+            (null, _) => ("Describe a task…", "Task"),
+            (true, true) => ("Steer this task or queue a follow-up…", "Task guidance or follow-up"),
+            (false, true) => ("Steer this task…", "Task guidance or follow-up"),
+            (true, false) => ("Queue a follow-up…", "Follow-up"),
+            (false, false) => ("Request a follow-up…", "Follow-up")
+        };
         if (Prompt.PlaceholderText != placeholder)
         {
             Prompt.PlaceholderText = placeholder;
-            AutomationProperties.SetName(Prompt, detail == null ? "Task" : steer ? "Task guidance or follow-up" : "Follow-up");
+            AutomationProperties.SetName(Prompt, accessibleName);
         }
         return reason == null && !choosingMedia;
     }
@@ -153,26 +166,25 @@ public sealed partial class Workbench
         }
     }
 
-    private void CancelUpload(object sender, RoutedEventArgs args) => uploading?.Cancel();
+    private void CancelUpload(object sender, RoutedEventArgs args) => uploading.Cancel();
 
     private async Task<bool> UploadAttachmentsAsync()
     {
         if (connection is not { } peer) return false;
-        using var source = new CancellationTokenSource();
-        uploading = source;
+        using var source = uploading.Start();
         UploadProgress.Value = 0;
         UploadPanel.Visibility = Visibility.Visible;
         var count = ViewModel.Attachments.Items.Length;
         UploadLabel.Text = count == 1 ? "Uploading attachment…" : $"Uploading {count} attachments…";
         var progress = new Progress<int>(percentage =>
         {
-            if (!closed && uploading == source) UploadProgress.Value = percentage;
+            if (!closed && source.IsCurrent) UploadProgress.Value = percentage;
         });
 
         try
         {
             await ViewModel.Attachments.UploadAsync(peer.Sessions, progress, source.Token);
-            return !closed && peer == connection && !source.IsCancellationRequested;
+            return !closed && peer == connection && !source.Token.IsCancellationRequested;
         }
         catch (Exception error) when (AttachmentPreview.Unavailable(error))
         {
@@ -181,7 +193,7 @@ public sealed partial class Workbench
             if (closed || peer != connection) return false;
             Warn(error switch
             {
-                OperationCanceledException when source.IsCancellationRequested => "Upload cancelled. Your message and attachments are still here.",
+                OperationCanceledException when source.Token.IsCancellationRequested => "Upload cancelled. Your message and attachments are still here.",
                 InvalidDataException => error.Message,
                 GaiaApiException { StatusCode: HttpStatusCode.RequestEntityTooLarge } => "Choose a smaller file.",
                 GaiaApiException { StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.Conflict } =>
@@ -192,8 +204,7 @@ public sealed partial class Workbench
         }
         finally
         {
-            uploading = null;
-            if (!closed) UploadPanel.Visibility = Visibility.Collapsed;
+            if (source.Finish() && !closed) UploadPanel.Visibility = Visibility.Collapsed;
         }
     }
 }

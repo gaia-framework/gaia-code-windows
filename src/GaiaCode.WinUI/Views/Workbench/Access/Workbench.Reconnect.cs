@@ -273,7 +273,10 @@ public sealed partial class Workbench
                 SetWorkspaceStatus(fresh);
             }
         }
-        catch (ObjectDisposedException) when (!Relevant()) { }
+        catch (ObjectDisposedException) when (!Relevant())
+        {
+            // The previous pairing closed while the read was in flight.
+        }
         catch (Exception error) when (error is GaiaApiException or HttpRequestException or JsonException or
             OperationCanceledException or InvalidDataException)
         {

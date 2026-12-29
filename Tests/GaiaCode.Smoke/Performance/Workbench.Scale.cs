@@ -73,9 +73,9 @@ public sealed partial class Workbench
     // Only use the application scroll handler after the initial anchor has settled.
     private async Task SeedHistoryAsync(int start)
     {
-        var page = await connection!.Sessions.GetHistoryPageAsync(detail!.Id, start: start);
+        var historyPage = await connection!.Sessions.GetHistoryPageAsync(detail!.Id, start: start);
         pausePaging = true;
-        turns.Apply(page, false, true);
+        turns.Apply(historyPage, false, true);
         UpdateHistory();
         Conversation.UpdateLayout();
         Conversation.ChangeView(null, 0, null, true);
@@ -89,7 +89,7 @@ public sealed partial class Workbench
         var endpoint = new Uri(Environment.GetEnvironmentVariable("GAIA_SMOKE_ENDPOINT")!);
         Ensure(endpoint.IsLoopback);
         var log = Path.Combine(AppContext.BaseDirectory, "scale-remote.txt");
-        File.WriteAllText(log, "WinUI using the disposable real Code backend, no task writes\n");
+        await File.WriteAllTextAsync(log, "WinUI using the disposable real Code backend, no task writes\n");
         void Observe(string text) => File.AppendAllText(log, $"{text}\n");
 
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1430, 920));
@@ -113,9 +113,9 @@ public sealed partial class Workbench
 
             var timings = new List<double>();
             var peakControls = 0;
-            for (int page = 0; page < 16; page++)
+            for (int pageIndex = 0; pageIndex < 16; pageIndex++)
             {
-                bool earlier = page < 8;
+                bool earlier = pageIndex < 8;
                 int start = turns.Start;
                 int end = turns.End;
                 watch.Restart();
@@ -171,7 +171,7 @@ public sealed partial class Workbench
         }
 
         var log = Path.Combine(AppContext.BaseDirectory, "scale-results.txt");
-        File.WriteAllText(log, "WinUI physical window with local synthetic HTTP server\n");
+        await File.WriteAllTextAsync(log, "WinUI physical window with local synthetic HTTP server\n");
         void Observe(string text) => File.AppendAllText(log, $"{text}\n");
 
         using var fixture = new ToolsFixture();
@@ -245,8 +245,8 @@ public sealed partial class Workbench
 
         Conversation.ChangeView(null, 700, null, true);
         await Task.Delay(200);
-        var visible = actionBars.Where(bar => bar.DataContext is ConversationTurn &&
-            bar.TransformToVisual(Conversation).TransformPoint(default).Y is > 0 and < 240).First();
+        var visible = actionBars.First(bar => bar.DataContext is ConversationTurn &&
+            bar.TransformToVisual(Conversation).TransformPoint(default).Y is > 0 and < 240);
         var index = visible.Index;
         double y = visible.TransformToVisual(Conversation).TransformPoint(default).Y;
         await LoadPageAsync(true);
@@ -281,10 +281,10 @@ public sealed partial class Workbench
 
         var timings = new List<double>();
         int peak = 0;
-        for (int page = 0; page < 20; page++)
+        for (int pageIndex = 0; pageIndex < 20; pageIndex++)
         {
             watch.Restart();
-            await LoadPageAsync(page < 10);
+            await LoadPageAsync(pageIndex < 10);
             Conversation.UpdateLayout();
             timings.Add(watch.Elapsed.TotalMilliseconds);
             peak = Math.Max(peak, actionBars.Count);

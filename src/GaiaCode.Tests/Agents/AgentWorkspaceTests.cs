@@ -46,7 +46,7 @@ public sealed class AgentWorkspaceTests
             DelegationModes = ["standard"]
         };
         var choices = AgentWorkspaceChoice.Choices(access, target, "standard");
-        Assert.Equal(expected, choices.First().Id);
+        Assert.Equal(expected, choices[0].Id);
         Assert.Contains(choices, item => item.Id == null);
         Assert.Contains(choices, item => item.Id == "isolated");
         Assert.Empty(AgentWorkspaceChoice.Choices(access, target, null));

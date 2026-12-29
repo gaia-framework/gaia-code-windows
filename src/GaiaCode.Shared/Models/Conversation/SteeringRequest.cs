@@ -10,7 +10,8 @@ public sealed record SteeringRequest(string Session, string Attempt, string Prom
         var prompt = draft.Trim();
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
         ArgumentException.ThrowIfNullOrWhiteSpace(session.Attempt);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(prompt.Length, 4000, nameof(draft));
+        if (prompt.Length > 4000)
+            throw new ArgumentOutOfRangeException(nameof(draft), "Guidance cannot exceed 4000 characters.");
 
         if (previous != null && previous.Session == session.Id && previous.Attempt == session.Attempt &&
             previous.Prompt == prompt)

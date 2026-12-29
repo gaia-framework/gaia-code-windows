@@ -5,7 +5,7 @@ namespace GaiaCode.Audio;
 /// <summary>Bounded PCM playback with a short pre-roll at each speech onset.</summary>
 internal sealed class CallPlaybackBuffer(WaveFormat format, TimeProvider? clock = null) : IWaveProvider
 {
-    private readonly object gate = new();
+    private readonly System.Threading.Lock gate = new();
     private readonly TimeProvider time = clock ?? TimeProvider.System;
     private readonly BufferedWaveProvider queue = new(format)
     {

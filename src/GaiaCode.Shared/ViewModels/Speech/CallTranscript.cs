@@ -9,8 +9,12 @@ public sealed record TranscriptLine(CodeVoiceMessage Message, string? FoldedStat
 
     public string Text => Message.Text;
 
-    public string Author => Receipt || FoldedStatus != null ? "Task status" :
-        Message.Speaker == "assistant" ? "Voice assistant" : "You";
+    public string Author => Message.Speaker switch
+    {
+        _ when Receipt || FoldedStatus != null => "Task status",
+        "assistant" => "Voice assistant",
+        _ => "You"
+    };
 
     private const string LegacyPrefix = "Code · ";
 

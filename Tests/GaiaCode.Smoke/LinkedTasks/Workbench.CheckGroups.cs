@@ -25,8 +25,8 @@ public sealed partial class Workbench
         Frame.Children.Add(view);
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1060, 840));
         AppWindow.Show(false);
-        var group = (Expander)view.FindName("GroupPanel");
-        group.IsExpanded = true;
+        var groupPanel = (Expander)view.FindName("GroupPanel");
+        groupPanel.IsExpanded = true;
         await Task.Delay(450);
 
         async Task Click(string name)

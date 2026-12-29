@@ -19,7 +19,7 @@ public sealed partial class Workbench
     internal async Task VerifyQuestionLayoutAsync()
     {
         var log = Path.Combine(AppContext.BaseDirectory, "question-layout.txt");
-        File.WriteAllText(log, "WinUI question layout with isolated loopback HTTP fixture\n");
+        await File.WriteAllTextAsync(log, "WinUI question layout with isolated loopback HTTP fixture\n");
         using var fixture = new ToolsFixture { WithQuestions = true, WithApprovals = true };
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1200, 820));
         AppWindow.Show(false);
@@ -104,10 +104,11 @@ public sealed partial class Workbench
             for (var pass = 0; pass < 4; pass++)
             {
                 var temporary = replacement with { Id = $"next-{pass}" };
-                Accept(fixture.Update = pending with { Question = temporary, Approval = null, Version = request.Version + pass + 1 });
+                fixture.Update = pending with { Question = temporary, Approval = null, Version = request.Version + pass + 1 };
+                Accept(fixture.Update);
                 UpdateControls();
                 await Task.Delay(220);
-                File.AppendAllText(log, $"Switch {pass}: prompt {displayedQuestion?.Id}, answer {AgentAnswer.Text.Length} " +
+                await File.AppendAllTextAsync(log, $"Switch {pass}: prompt {displayedQuestion?.Id}, answer {AgentAnswer.Text.Length} " +
                     $"characters, focus {JumpToReply.FocusState}/{AgentAnswer.FocusState}, scroll {ComposerViewport.VerticalOffset:F0}\n");
                 Ensure(ComposerViewport.VerticalOffset < 1 && AgentAnswer.Text.Length == 0);
 
@@ -116,7 +117,8 @@ public sealed partial class Workbench
                 await AwaitVoiceAsync(() => VisibleInComposer(SendAnswer), "Focus before new question");
             }
 
-            Accept(fixture.Update = pending with { Question = replacement, Approval = null, Version = request.Version + 5 });
+            fixture.Update = pending with { Question = replacement, Approval = null, Version = request.Version + 5 };
+            Accept(fixture.Update);
             UpdateControls();
             await CaptureAsync("question-replaced", ElementTheme.Light);
             CheckText(replacement.Text);

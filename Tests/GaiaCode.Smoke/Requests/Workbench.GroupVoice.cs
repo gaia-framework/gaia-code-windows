@@ -33,7 +33,7 @@ public sealed partial class Workbench
         var panel = callPanel!;
         var list = (ListView)panel.FindName("Transcript");
         var receipt = Path.Combine(AppContext.BaseDirectory, "live-voice-receipts.txt");
-        File.WriteAllText(receipt, provider.Model + Environment.NewLine);
+        await File.WriteAllTextAsync(receipt, provider.Model + Environment.NewLine);
 
         async Task ExpectAsync(string expected, string? phrase = null)
         {
@@ -47,7 +47,7 @@ public sealed partial class Workbench
             await AwaitVoiceAsync(() => !panel.Active || Received() && device.Received > previous &&
                 Environment.TickCount64 - device.LastOutput > 800 && !busy, "Spoken " + expected, 35);
             Ensure(panel.Active && Received() && device.HeardSpeech);
-            File.AppendAllText(receipt, $"{expected} · {device.Received} PCM bytes{Environment.NewLine}");
+            await File.AppendAllTextAsync(receipt, $"{expected} · {device.Received} PCM bytes{Environment.NewLine}");
         }
 
         // The general smoke harness disables polling. Use the production timer here
@@ -75,7 +75,7 @@ public sealed partial class Workbench
             InvokeButton(ReviewAnswers);
             Ensure(SubmitAnswers.IsEnabled && GroupReview.Items.Count == 3);
             await ExpectAsync("Voice drafts", "Code review answers.");
-            Ensure(detail?.Question != null && group!.Answered == 2 && group.SkippedCount == 1);
+            Ensure(detail?.Question != null && group.Answered == 2 && group.SkippedCount == 1);
             await CaptureAsync("live-voice-review", ElementTheme.Light);
             Ensure(LiveCallInView() && LatestSpeechVisible(list));
             await ExpectAsync("Submitted all 3", "Code submit answers.");
@@ -100,15 +100,15 @@ public sealed partial class Workbench
         foreach (var item in messages.Where(item => !prior.Contains(item.Id)))
             transcript.Add(item);
 
-        var folded = transcript.Lines.Where(line => line is { HasClip: true, FoldedStatus: not null }).ToArray();
-        var quoted = folded.Count(line => line.Text.StartsWith('"') || line.Text.StartsWith('“'));
-        File.AppendAllText(receipt, $"{folded.Length} receipts with audio · {quoted} quoted{Environment.NewLine}");
-        Ensure(folded.Length > 0);
-        var clip = folded[^1];
+        var recordings = transcript.Lines.Where(line => line is { HasClip: true, FoldedStatus: not null }).ToArray();
+        var quoted = recordings.Count(line => line.Text.StartsWith('"') || line.Text.StartsWith('“'));
+        await File.AppendAllTextAsync(receipt, $"{recordings.Length} receipts with audio · {quoted} quoted{Environment.NewLine}");
+        Ensure(recordings.Length > 0);
+        var clip = recordings[^1];
         var replay = await api.ReplayAsync(id, clip.Id);
         Ensure(replay.MimeType == "audio/wav" && replay.Audio.Length > 44 && replay.Audio.AsSpan(0, 4).SequenceEqual("RIFF"u8));
         return $", {provider.Model}, grouped voice drafts, skip, review, explicit submit, " +
-            $"{device.Received} PCM bytes, hang-up, {folded.Length} matching recordings, " +
+            $"{device.Received} PCM bytes, hang-up, {recordings.Length} matching recordings, " +
             $"{replay.Audio.Length} WAV replay bytes, synthetic device released";
     }
 }

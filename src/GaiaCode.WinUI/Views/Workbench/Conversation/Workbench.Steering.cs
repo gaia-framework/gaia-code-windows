@@ -12,7 +12,7 @@ public sealed partial class Workbench
 {
     private readonly HashSet<Button> steeringActions = [];
     private SteeringRequest? pendingSteer;
-    private CancellationTokenSource? steeringPost;
+    private readonly WorkbenchOperation steeringPost = new();
     private Task? steeringSubmission;
     private const string SteeringUnconfirmed = "Delivery is unconfirmed. Refresh before retrying. Your draft is unchanged.";
     private const string SteeringChanged = "The task changed before delivery was confirmed. Review your draft before sending it again.";
@@ -42,8 +42,7 @@ public sealed partial class Workbench
             CodeSession updated;
             try
             {
-                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(6));
-                steeringPost = limit;
+                using var limit = steeringPost.Start(TimeSpan.FromSeconds(6));
                 Stop.IsEnabled = session.CanStop && pendingStop == null;
                 updated = await peer.Sessions.SteerAsync(capabilities, session, request.Key, request.Prompt, limit.Token);
             }
@@ -59,10 +58,6 @@ public sealed partial class Workbench
                 if (!closed && connection == peer && pendingSteer == request)
                     AwaitSteeringReceipt();
                 return;
-            }
-            finally
-            {
-                steeringPost = null;
             }
 
             if (closed || connection != peer || detail?.Id != session.Id)

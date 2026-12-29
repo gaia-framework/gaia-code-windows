@@ -21,7 +21,9 @@ public sealed record DocumentPreview(string Html, IReadOnlyDictionary<string, Do
     {
         if (string.IsNullOrWhiteSpace(href)) return null;
 
-        var link = Uri.UnescapeDataString(href.Trim().Split('#', '?')[0]);
+        var relative = href.Trim();
+        var separator = relative.IndexOfAny(['#', '?']);
+        var link = Uri.UnescapeDataString(separator < 0 ? relative : relative[..separator]);
         if (link.Length == 0 || link[0] == '/' || link.IndexOfAny([':', '\\', '?', '#', '%']) >= 0 ||
             link.Any(char.IsControl))
             return null;
@@ -158,15 +160,15 @@ public sealed record DocumentPreview(string Html, IReadOnlyDictionary<string, Do
         {
             token.ThrowIfCancellationRequested();
             var target = element.LocalName == "a" ? ResolveLink(path, element.GetAttribute("href")) : null;
-            foreach (var attribute in element.Attributes.ToArray())
+            foreach (var name in element.Attributes.Select(attribute => attribute.Name).ToArray())
             {
                 // No document-defined URLs, handlers, form bindings, focus or navigation targets.
-                if (attribute.Name is "class" or "id" or "title" or "alt" or "lang" or "dir" or "role" or
+                if (name is "class" or "id" or "title" or "alt" or "lang" or "dir" or "role" or
                     "width" or "height" or "align" or "colspan" or "rowspan" or "start" or
                     "checked" or "type" or "open" or "disabled" or "datetime" or "aria-label")
                     continue;
-                if (attribute.Name == "style" && (!markdown || element.LocalName is "td" or "th")) continue;
-                element.RemoveAttribute(attribute.Name);
+                if (name == "style" && (!markdown || element.LocalName is "td" or "th")) continue;
+                element.RemoveAttribute(name);
             }
             if (element.LocalName == "input" && element.GetAttribute("type") != "checkbox")
                 element.Remove();

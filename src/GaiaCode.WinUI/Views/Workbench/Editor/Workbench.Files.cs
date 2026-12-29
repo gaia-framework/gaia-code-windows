@@ -11,7 +11,7 @@ namespace GaiaCode.Views;
 public sealed partial class Workbench
 {
     private FilePage page = new();
-    private CancellationTokenSource? listing;
+    private readonly WorkbenchOperation listing = new();
     private bool settingPaths;
     private bool listFailed;
 
@@ -37,8 +37,7 @@ public sealed partial class Workbench
 
     private void ClearListing()
     {
-        listing?.Cancel();
-        listing = null;
+        listing.Reset();
         page = new();
         listFailed = false;
         settingPaths = true;
@@ -58,7 +57,7 @@ public sealed partial class Workbench
     private void UpdateFileControls(bool available)
     {
         FileQuery.IsEnabled = RetryFiles.IsEnabled = available;
-        var ready = available && listing == null && !listFailed;
+        var ready = available && !listing.IsPending && !listFailed;
         FileMatches.IsEnabled = FileTree.IsEnabled = Paths.IsEnabled = ready;
         RetryFiles.Visibility = Show(listFailed);
         EarlierFiles.Visibility = LaterFiles.Visibility = Show(!listFailed && (page.HasPrevious || page.HasNext));
@@ -79,9 +78,7 @@ public sealed partial class Workbench
     private async Task LoadFilesAsync(int move = 0, bool debounce = false)
     {
         if (!Interactive || connection is not { } peer || detail is not { } session || closed) return;
-        var previous = listing;
-        using var pending = new CancellationTokenSource();
-        listing = pending;
+        using var pending = listing.Replace(out var cancellation);
         var guarded = busy;
         var query = FileQuery.Text;
         var prior = page;
@@ -90,10 +87,10 @@ public sealed partial class Workbench
         listFailed = false;
         FilePageLabel.Text = query.Length == 0 ? "Loading files…" : "Searching…";
         UpdateFileControls(!busy && CanSwitchFile && !requiresRefresh);
-        bool Current() => !closed && pending == listing && connection == peer && session.Id == detail?.Id;
+        bool Current() => !closed && pending.IsCurrent && connection == peer && session.Id == detail?.Id;
         try
         {
-            if (previous != null) await previous.CancelAsync();
+            await cancellation;
             if (!Current()) return;
             if (debounce) await Task.Delay(250, pending.Token);
             var result = await prior.LoadAsync(query, move, (term, cursor, ct) =>
@@ -120,7 +117,10 @@ public sealed partial class Workbench
             }
             finally { settingPaths = false; }
         }
-        catch (OperationCanceledException) when (pending.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (pending.Token.IsCancellationRequested)
+        {
+            // The next search owns the file list and its status.
+        }
         catch (GaiaApiException ex) when (ex.StatusCode == HttpStatusCode.Conflict && move != 0)
         {
             if (!Current()) return;
@@ -157,17 +157,14 @@ public sealed partial class Workbench
         }
         finally
         {
-            if (listing == pending)
-            {
-                listing = null;
-                if (!closed) UpdateFileControls(Interactive && !busy && CanSwitchFile && !requiresRefresh);
-            }
+            if (pending.Finish() && !closed)
+                UpdateFileControls(Interactive && !busy && CanSwitchFile && !requiresRefresh);
         }
     }
 
     private void PathInvoked(object sender, ItemClickEventArgs args)
     {
-        if (busy || !CanSwitchFile || listing != null || args.ClickedItem is not FileMatch match) return;
+        if (busy || !CanSwitchFile || listing.IsPending || args.ClickedItem is not FileMatch match) return;
         if (FilePanel.DisplayMode == SplitViewDisplayMode.Overlay) FilePanel.IsPaneOpen = false;
         Paths.SelectedItem = match.Path;
     }

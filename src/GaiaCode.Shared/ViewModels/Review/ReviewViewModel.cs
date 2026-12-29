@@ -36,8 +36,8 @@ public sealed class ReviewViewModel
         if (!ReferenceEquals(current, indexed))
         {
             paths.Clear();
-            foreach (var item in current.Files ?? [])
-                if (!string.IsNullOrWhiteSpace(item?.Path)) paths.Add(item.Path);
+            paths.UnionWith((current.Files ?? []).OfType<CodeChange>()
+                .Select(item => item.Path).Where(path => !string.IsNullOrWhiteSpace(path)));
             indexed = current;
         }
         return paths.Contains(file.Path);

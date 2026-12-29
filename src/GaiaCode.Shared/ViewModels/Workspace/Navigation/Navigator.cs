@@ -11,14 +11,15 @@ public sealed class Navigator
 
     public IReadOnlyList<ProjectChoice> Filters { get; } = [new(null, "All sessions"), new("", "Pinned")];
 
-    public ProjectChoice[] Choices => [.. (Projects?.Projects ?? [])
-        .OrderByDescending(item => item.Pinned)
-        .ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
-        .Select(item => new ProjectChoice(item.Id, item.Name, item.Pinned))];
+    public ProjectChoice[] Choices { get; private set; } = [];
 
     public void Load(CodeProjects? value)
     {
         Projects = value;
+        Choices = [.. (value?.Projects ?? [])
+            .OrderByDescending(item => item.Pinned)
+            .ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(item => new ProjectChoice(item.Id, item.Name, item.Pinned))];
         assignments.Clear();
         projects.Clear();
         if (value == null) return;

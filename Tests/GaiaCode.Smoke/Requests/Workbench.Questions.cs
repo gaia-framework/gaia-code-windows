@@ -217,7 +217,7 @@ public sealed partial class Workbench
                 Question = detail!.Question,
                 Compaction = new("compacted", start.AddSeconds(68))
             };
-            await ReadStatusAsync(connection!, detail!);
+            await ReadStatusAsync(connection!, detail);
             Ensure(detail?.State == "review" && AgentAnswer.Text == "Use 12 pixels");
             Ensure(LatestStatus.Visibility == Visibility.Collapsed && LatestAnswer.Visibility == Visibility.Visible);
             await CaptureAsync("question-review", ElementTheme.Light);
@@ -238,14 +238,14 @@ public sealed partial class Workbench
             await ClickAndWaitAsync(SendAnswer);
             Ensure(fixture.Replies == 1 && AgentAnswer.Text == "" && QuestionCard.Visibility == Visibility.Collapsed);
 
-            fixture.Update = detail! with { Version = detail!.Version + 1, Question = new("two", "Any other suggestions?", []) };
+            fixture.Update = detail! with { Version = detail.Version + 1, Question = new("two", "Any other suggestions?", []) };
             Accept(fixture.Update);
             Ensure(AnswerOptions.Visibility == Visibility.Collapsed);
             await ClickAndWaitAsync(SkipQuestion);
             Ensure(fixture.Replies == 2 && QuestionCard.Visibility == Visibility.Collapsed);
             await CaptureAsync("question-history", ElementTheme.Light);
-            var replies = Descendants<TextBlock>(CurrentReplies).Select(item => item.Text).ToArray();
-            Ensure(replies.Contains("Skipped") && replies.Contains("Use 12 pixels"));
+            var replyTexts = Descendants<TextBlock>(CurrentReplies).Select(item => item.Text).ToArray();
+            Ensure(replyTexts.Contains("Skipped") && replyTexts.Contains("Use 12 pixels"));
             InvokeButton((Button)CurrentRun.FindName("ActivityButton"));
             InvokeButton((Button)CurrentRun.FindName("ReasoningButton"));
             await CaptureAsync("question-expanded", ElementTheme.Dark);
@@ -300,9 +300,9 @@ public sealed partial class Workbench
             Ensure(navigator.Choices.Single().Title == "Layout");
             await CaptureDialogAsync("move-session", await ChooseSessionActionAsync("Move to project"),
                 dialog => ((ComboBox)dialog.Content).SelectedIndex = 1);
-            Ensure(navigator.Find(detail!.Id)?.ProjectId == "team");
+            Ensure(navigator.Find(detail.Id)?.ProjectId == "team");
 
-            fixture.Update = detail! with { Version = detail!.Version + 1, Question = new("three", "Should weekends change?", []) };
+            fixture.Update = detail with { Version = detail.Version + 1, Question = new("three", "Should weekends change?", []) };
             Accept(fixture.Update);
             fixture.LoseAnswerReceipt = true;
             AgentAnswer.Text = "Leave weekends unchanged";
@@ -321,13 +321,13 @@ public sealed partial class Workbench
             Ensure(visibleRows.Single().Title == "Phone layout");
             await CaptureDialogAsync("rename-archived", await ChooseSessionActionAsync("Rename session"),
                 dialog => DialogInput(dialog).Text = "Calendar layout review");
-            Ensure(Archived.IsChecked == true && navigator.IsArchived(detail!) &&
+            Ensure(Archived.IsChecked == true && navigator.IsArchived(detail) &&
                 visibleRows.Single().Title == "Calendar layout review");
             await VerifyEarlierRunAsync(completed);
             await VerifyShortWindowAsync();
-            fixture.Update = detail! with
+            fixture.Update = detail with
             {
-                Version = detail!.Version + 1,
+                Version = detail.Version + 1,
                 State = "running",
                 Attempt = "attempt-2",
                 Review = null
@@ -345,7 +345,7 @@ public sealed partial class Workbench
         }
 
         static TextBox DialogInput(ContentDialog dialog) =>
-            (TextBox)((StackPanel)((ScrollViewer)dialog.Content).Content).Children.Last();
+            (TextBox)((StackPanel)((ScrollViewer)dialog.Content).Content).Children[^1];
 
         async Task ClickAndWaitAsync(Button button)
         {
@@ -366,7 +366,7 @@ public sealed partial class Workbench
         await Task.Delay(150);
         Accept(detail! with
         {
-            Version = detail!.Version + 1,
+            Version = detail.Version + 1,
             Question = new("small", "How should I verify the remaining sizes?",
                 ["Tablet", "Phone", "Both sizes", "Widescreen", "Include landscape orientation"])
         });
@@ -380,7 +380,7 @@ public sealed partial class Workbench
         await CaptureAsync("question-short", ElementTheme.Dark);
         Ensure(SessionChevron.Visibility == Visibility.Visible && Pin.Visibility == Visibility.Collapsed &&
             Move.Visibility == Visibility.Collapsed && SessionActions.IsHitTestVisible);
-        Ensure(BuildSessionMenu(detail!).Items.Count == 3);
+        Ensure(BuildSessionMenu(detail).Items.Count == 3);
         Ensure(AgentAnswer.Text == "Include landscape orientation");
         InvokeButton(RevealComposer);
         await Task.Delay(250);

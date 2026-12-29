@@ -68,20 +68,20 @@ public sealed partial class Workbench
         if (Environment.GetEnvironmentVariable("GAIA_SMOKE_SIDEBAR") == "1")
             await VerifySidebarAsync();
         var path = Path.Combine(AppContext.BaseDirectory, "debug-matrix.txt");
-        File.WriteAllText(path, "");
+        await File.WriteAllTextAsync(path, "");
         int passed = 0;
         foreach (var item in cases)
         {
             try
             {
                 await VerifyRuntimeAsync(item);
-                File.AppendAllText(path, $"PASS {item.Runtime} {item.File} line {item.Line}\n");
+                await File.AppendAllTextAsync(path, $"PASS {item.Runtime} {item.File} line {item.Line}\n");
                 passed++;
             }
             catch (Exception error)
             {
                 var state = DebugPanel.Model.Snapshot;
-                File.AppendAllText(path, $"FAIL {item.File} {error.GetType().Name} {state?.State} {state?.Reason} " +
+                await File.AppendAllTextAsync(path, $"FAIL {item.File} {error.GetType().Name} {state?.State} {state?.Reason} " +
                     $"{state?.Line} · {state?.Frames.FirstOrDefault()?.Path}\n{error.StackTrace}\n");
             }
             finally
@@ -120,7 +120,7 @@ public sealed partial class Workbench
                 if (model.Paused)
                 {
                     var frame = model.Snapshot!.Frames.FirstOrDefault();
-                    File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "debug-frames.txt"),
+                    await File.AppendAllTextAsync(Path.Combine(AppContext.BaseDirectory, "debug-frames.txt"),
                         $"{item.File} paused in {frame?.Path}:{frame?.Line} ({model.Snapshot.Reason})\n");
                     if (frame?.Path == (item.FirstFile ?? item.File) && frame.Line == item.Line) return;
                     await Send("continue");
@@ -237,15 +237,15 @@ public sealed partial class Workbench
         AppWindow.ResizeClient(new((int)(1600 * scale), (int)(1080 * scale)));
         await CaptureAsync($"server-{item.Runtime}", release ? ElementTheme.Dark : ElementTheme.Light);
         Ensure(model.Paused && model.Location.Contains("lib/Data.cs") && model.Location.Contains("Line 5"));
-        var resume = (Button)DebugPanel.FindName("Resume");
-        Ensure(resume.IsEnabled && resume.Visibility == Visibility.Visible);
-        InvokeButton(resume);
+        var resumeButton = (Button)DebugPanel.FindName("Resume");
+        Ensure(resumeButton.IsEnabled && resumeButton.Visibility == Visibility.Visible);
+        InvokeButton(resumeButton);
         var running = await WaitForDebuggerAsync(s => s.State == "running" && s.Output.Contains("Now listening on:"));
         Ensure(running.Output.Replace("\r", "").Split('\n').Any(line => line.Trim() == "3"));
         await CaptureAsync($"server-{item.Runtime}-running", ElementTheme.Dark);
         await ConsoleOperationAsync("debug", debug: model.Request("stop"));
         Ensure(!model.Active);
-        File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "debug-frames.txt"),
+        await File.AppendAllTextAsync(Path.Combine(AppContext.BaseDirectory, "debug-frames.txt"),
             $"{item.Runtime}: {state.Frames.Length} frames, {state.Variables.Length} locals, " +
             $"adapter declined: {state.Output.Contains("Locals unavailable")}, watch, switched frames, " +
             "no duplicate warning, output 3, listening, stopped\n");

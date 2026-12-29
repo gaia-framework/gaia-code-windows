@@ -130,7 +130,13 @@ public sealed partial class Workbench
                 }
 
                 previous = new(!done, done, events.ToArray());
-                failures = sequence == 3 ? 2 : typed || sequence % 701 == 700 ? 1 : 0;
+                var transientFailure = typed || sequence % 701 == 700;
+                failures = sequence switch
+                {
+                    3 => 2,
+                    _ when transientFailure => 1,
+                    _ => 0
+                };
                 if (sequence == 100 && seconds >= 60)
                     await Task.Delay(6300, token);
                 else if (sequence % 41 == 7)
@@ -165,7 +171,7 @@ public sealed partial class Workbench
         model.PropertyChanged += (_, _) => retryShown |= model.Retrying;
         var duration = Stopwatch.StartNew();
         var log = Path.Combine(AppContext.BaseDirectory, "endurance.txt");
-        File.WriteAllText(log, "");
+        await File.WriteAllTextAsync(log, "");
         var call = model.RunAsync(token);
         try
         {
@@ -178,7 +184,7 @@ public sealed partial class Workbench
                 var progress = $"{duration.Elapsed.TotalSeconds:F1}s, {run.Exchanges} exchanges, " +
                     $"{run.Replays} retries, {device.Played} frames, {model.Messages.Count} captions, " +
                     $"{GC.GetTotalMemory(false) / 1024} KiB managed heap.";
-                File.AppendAllText(log, progress + Environment.NewLine);
+                await File.AppendAllTextAsync(log, progress + Environment.NewLine);
                 await Task.WhenAny(call, Task.Delay(30000, token));
                 token.ThrowIfCancellationRequested();
             }

@@ -63,7 +63,7 @@ public sealed partial class Workbench
             Ensure(!viewportTimer.IsEnabled && AppInput.Visibility == Visibility.Collapsed);
             await CaptureAsync("workspace-app-recovery", ElementTheme.Light);
             await SendAppKeyAsync("Enter");
-            Ensure(fixture.DebugActions.Last() == "browserInput");
+            Ensure(fixture.DebugActions[^1] == "browserInput");
 
             // Even if a reconnect fails while capturing, the original gesture is not retried.
             fixture.RejectAfter = "capture";
@@ -108,7 +108,7 @@ public sealed partial class Workbench
             await ConsoleOperationAsync("open");
             await AwaitFrameAsync(first);
             Ensure(fixture.DebugActions.Count(action => action == "click") == 1);
-            Ensure(fixture.DebugActions.Last() == "capture");
+            Ensure(fixture.DebugActions[^1] == "capture");
             await ConsoleOperationAsync("close");
             Ensure(shell == null && !uncertain);
         }

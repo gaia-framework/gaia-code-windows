@@ -44,10 +44,11 @@ public sealed partial class Workbench
                         return;
                     }
 
+                    var choices = model.CollectChoices();
                     if (model.Preview.Ready)
                     {
                         var result = await peer.Sessions.ApplyRebaseAsync(
-                            capabilities, session, Guid.NewGuid(), model.Preview, model.Choices);
+                            capabilities, session, Guid.NewGuid(), model.Preview, choices);
                         if (closed)
                             return;
 
@@ -60,7 +61,7 @@ public sealed partial class Workbench
                     }
 
                     var next = await peer.Sessions.ResolveRebaseAsync(
-                        capabilities, session, Guid.NewGuid(), model.Preview, model.Choices);
+                        capabilities, session, Guid.NewGuid(), model.Preview, choices);
                     model.Advance(next);
                 }
             }

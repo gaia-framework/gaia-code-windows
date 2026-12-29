@@ -34,9 +34,18 @@ public sealed partial class Workbench
             stream.Seek(0);
             var name = $"frame-{i:D4}.png";
             await using var file = File.Create(Path.Combine(folder.FullName, name));
-            await stream.AsStreamForRead().CopyToAsync(file);
+            // Finish the frame before publishing it in the manifest, even if stop was requested.
+            await stream.AsStreamForRead().CopyToAsync(file, CancellationToken.None);
             await index.WriteLineAsync($"{time} {name}");
-            await Task.Delay((int)Math.Max(1, 150 - (elapsed.ElapsedMilliseconds - time)));
+            try
+            {
+                var remaining = Math.Max(1, 150 - (elapsed.ElapsedMilliseconds - time));
+                await Task.Delay(TimeSpan.FromMilliseconds(remaining), stop);
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+                break;
+            }
         }
     }
 }

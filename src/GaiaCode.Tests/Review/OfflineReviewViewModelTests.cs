@@ -25,7 +25,7 @@ public sealed class OfflineReviewViewModelTests
         await model.OpenAsync(stream);
         Assert.Equal("Snapshot", model.Heading);
         Assert.Equal("rev", model.SelectedCaption);
-        model.SelectedSection = model.Sections.Last();
+        model.SelectedSection = model.Sections[^1];
         Assert.Equal("private output", model.SelectedText);
         var changes = new List<string?>();
         model.PropertyChanged += (_, args) => changes.Add(args.PropertyName);

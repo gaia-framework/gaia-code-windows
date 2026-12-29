@@ -74,7 +74,7 @@ public sealed partial class Workbench
         AppAuto.IsChecked = false;
         UpdateTerminal();
         await CaptureAsync("app-running", ElementTheme.Dark);
-        var split = Browser.Viewport;
+        var splitViewport = Browser.Viewport;
         if (Browser.Responsive)
         {
             Ensure(shell.IdleTimeoutSeconds > 0);
@@ -88,7 +88,7 @@ public sealed partial class Workbench
             // Send a real click. Keep only the server's acknowledged sequence for the assertion,
             // discarding the response before the UI sees it, as it would after a network outage.
             var click = Target(160, 180);
-            var original = shell!;
+            var original = shell;
             var accepted = (await connection!.DebugAsync(detail!.Id, original, click)).Sequence;
             await HandleShellErrorAsync(new HttpRequestException("Simulated lost reply."), "debug", click);
             Ensure(uncertain && !shellTimer.IsEnabled && AppFrame.Source == null);
@@ -118,7 +118,7 @@ public sealed partial class Workbench
         await RequestAsync(Target(72, 357));
         Ensure(renderedCapture != saved);
         // Live capture is disabled. Verify the first response before any resize can replace it.
-        var destination = shell!.Sequence;
+        var destination = shell.Sequence;
         await CaptureAsync("app-first-destination", ElementTheme.Dark);
         Ensure(shell.Sequence == destination && renderedCapture == shell.Debug?.Screenshot);
         RecordAppUsage("first-navigation", 0);
@@ -138,7 +138,7 @@ public sealed partial class Workbench
         ExpandPane(this, new RoutedEventArgs());
         await Task.Delay(350);
         await WaitAsync(Ready, "expand");
-        if (Browser.Responsive) Ensure(Browser.Viewport.Width > split.Width);
+        if (Browser.Responsive) Ensure(Browser.Viewport.Width > splitViewport.Width);
         await CaptureAsync("app-details", ElementTheme.Light);
 
         foreach (var operation in new[] { "back", "forward", "reload", "back" })
@@ -153,7 +153,7 @@ public sealed partial class Workbench
         if (Browser.Responsive)
         {
             var narrowWidth = Browser.Viewport.Width;
-            Ensure(narrowWidth < split.Width);
+            Ensure(narrowWidth < splitViewport.Width);
             AppZoom.SelectedIndex = 3;
             AppZoom.SelectedIndex = 4;
             await WaitAsync(() => Browser.Viewport.Width < narrowWidth && Ready(), "zoom");

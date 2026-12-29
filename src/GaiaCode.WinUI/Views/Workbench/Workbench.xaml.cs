@@ -86,20 +86,20 @@ public sealed partial class Workbench : Window
         {
             closed = true;
             BrowserView.Close();
-            uploading?.Cancel();
+            uploading.Cancel();
             CancelPage();
             Activated -= OnWindowActivated;
             AppWindow.Changed -= PresenterChanged;
             RemoveTray();
             StopSpeech();
-            discovery?.Cancel();
+            discovery.Cancel();
             timer.Stop();
             shellTimer.Stop();
             timer.Tick -= Poll;
             shellTimer.Tick -= PollConsole;
             DisposeAppControls();
-            listing?.Cancel();
-            savingDraft?.Cancel();
+            listing.Cancel();
+            savingDraft.Cancel();
             Workspace.UnregisterPropertyChangedCallback(SplitView.IsPaneOpenProperty, sidebar);
             FilePanel.UnregisterPropertyChangedCallback(SplitView.IsPaneOpenProperty, filePane);
             FilePanel.UnregisterPropertyChangedCallback(SplitView.DisplayModeProperty, fileMode);
@@ -139,11 +139,10 @@ public sealed partial class Workbench : Window
 
     private void FitLocalActions(object sender, SizeChangedEventArgs args)
     {
-        var grid = (Grid)sender;
         bool stacked = args.NewSize.Width < 400;
-        for (int i = 0; i < grid.Children.Count; i++)
+        for (int i = 0; i < LocalActions.Children.Count; i++)
         {
-            var button = (Button)grid.Children[i];
+            var button = (Button)LocalActions.Children[i];
             Grid.SetColumn(button, stacked ? 0 : i % 2);
             Grid.SetColumnSpan(button, stacked ? 2 : 1);
             Grid.SetRow(button, stacked ? i : i / 2);
@@ -670,11 +669,16 @@ public sealed partial class Workbench : Window
         if (Sessions == null) return;
         bool archived = Archived.IsChecked == true;
         var items = navigator.Sections(sessions, Search.Text, CurrentProject?.Id, access?.Archive == true ? archived : null).ToArray();
-        SessionHeading.Text = items.Length == 0
-            ? Search.Text.Length > 0 ? "No matches" : archived ? "No archived sessions" :
-              CurrentProject?.Id == "" ? "No pinned sessions" : "No sessions yet"
-            : archived ? $"{items.Length} archived" :
-            items.Length == 1 ? "1 session" : $"{items.Length} sessions";
+        SessionHeading.Text = items.Length switch
+        {
+            0 when Search.Text.Length > 0 => "No matches",
+            0 when archived => "No archived sessions",
+            0 when CurrentProject?.Id == "" => "No pinned sessions",
+            0 => "No sessions yet",
+            _ when archived => $"{items.Length} archived",
+            1 => "1 session",
+            _ => $"{items.Length} sessions"
+        };
         if (!visibleRows.SequenceEqual(items))
         {
             var source = new Microsoft.UI.Xaml.Data.CollectionViewSource
@@ -933,7 +937,12 @@ public sealed partial class Workbench : Window
         Send.Visibility = Show(live == null ? create : live.CanContinue || live.CanQueue);
         Steer.Visibility = Show(CanSteer);
         FitComposerActions(ComposerFields.ActualWidth);
-        var sendAction = live == null ? "Start task" : live.CanQueue ? "Queue follow-up" : "Send follow-up";
+        var sendAction = live switch
+        {
+            null => "Start task",
+            { CanQueue: true } => "Queue follow-up",
+            _ => "Send follow-up"
+        };
         SendArrow.Visibility = Show(live?.CanQueue != true);
         Send.Style = (Style)Application.Current.Resources[live?.CanQueue == true ? "QueueAction" : "SendAction"];
         AutomationProperties.SetName(Send, sendAction);

@@ -48,7 +48,7 @@ public sealed partial class Workbench
 
         ToggleDocument(this, new RoutedEventArgs());
         Ensure(SourcePanel.Visibility == Visibility.Visible && Source.Text.Contains("# Release readiness"));
-        var original = opened!.Content;
+        var original = opened.Content;
         Source.Text += "\rUnpublished edit";
         MeasureEdit();
         Ensure(dirty && CanSwitchFile);

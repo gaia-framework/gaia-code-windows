@@ -139,7 +139,10 @@ public sealed class DocumentViewer : Grid
             view.CoreWebView2.NavigateToString(envelope);
             message.Text = "";
         }
-        catch (Exception) when (pending.IsCancellationRequested) { }
+        catch (Exception) when (pending.IsCancellationRequested)
+        {
+            // The replacement document owns the preview and its status.
+        }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             Unavailable();
@@ -303,8 +306,9 @@ public sealed class DocumentViewer : Grid
     internal async Task CaptureAsync(string name)
     {
         if (browser == null) throw new InvalidOperationException("Document preview did not initialize.");
-        if (frameReady != null) await frameReady.Task.WaitAsync(TimeSpan.FromSeconds(30));
-        await Task.Delay(500);
+        using var capture = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        if (frameReady != null) await frameReady.Task.WaitAsync(capture.Token);
+        await Task.Delay(500, capture.Token);
         using var output = new Windows.Storage.Streams.InMemoryRandomAccessStream();
         await browser.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, output);
         output.Seek(0);
@@ -315,7 +319,7 @@ public sealed class DocumentViewer : Grid
             Windows.Graphics.Imaging.ColorManagementMode.DoNotColorManage)).DetachPixelData();
         output.Seek(0);
         await using var file = File.Create(Path.Combine(AppContext.BaseDirectory, name + ".png"));
-        await output.AsStreamForRead().CopyToAsync(file);
+        await output.AsStreamForRead().CopyToAsync(file, capture.Token);
         // Black text may differ from a transparent background only in alpha.
         if (!pixels.Where((value, i) => Math.Abs(value - pixels[i % 4]) > 35).Any())
             throw new InvalidOperationException("Document rendering produced an empty surface.");

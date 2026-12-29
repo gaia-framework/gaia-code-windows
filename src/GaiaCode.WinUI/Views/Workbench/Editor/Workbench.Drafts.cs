@@ -33,7 +33,7 @@ public sealed partial class Workbench
     private readonly EditorDraftStore drafts = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GAIA Code", "Drafts"),
         new UserProtection());
-    private CancellationTokenSource? savingDraft;
+    private readonly WorkbenchOperation savingDraft = new();
     private EditorFile? editedDraft;
 
     private EditorScope? AccountScope => EditorScope.Create(pairedEndpoint, access?.DraftScope);
@@ -64,13 +64,10 @@ public sealed partial class Workbench
 
     private async Task<bool> PersistDraftAsync(EditorFile file, bool debounce)
     {
-        // Publish the replacement before yielding so another edit can cancel it.
-        var previous = savingDraft;
-        using var pending = new CancellationTokenSource();
-        savingDraft = pending;
+        using var pending = savingDraft.Replace(out var cancellation);
         try
         {
-            if (previous != null) await previous.CancelAsync();
+            await cancellation;
             pending.Token.ThrowIfCancellationRequested();
             if (debounce)
                 await Task.Delay(300, pending.Token);
@@ -80,24 +77,19 @@ public sealed partial class Workbench
 
             var record = file.Capture(opened, EditedText(), mergeDraft?.MergeRevision, DateTimeOffset.UtcNow);
             await drafts.StoreAsync(file, record, pending.Token);
-            if (!closed && !pending.IsCancellationRequested && CurrentDraft == file && mergeDraft == null &&
+            if (!closed && !pending.Token.IsCancellationRequested && CurrentDraft == file && mergeDraft == null &&
                 PreviewPage.Visibility != Visibility.Visible)
                 FileStatus.Text = "Unsaved changes · Encrypted draft on this PC";
 
-            return !pending.IsCancellationRequested;
+            return !pending.Token.IsCancellationRequested;
         }
-        catch (OperationCanceledException) when (pending.IsCancellationRequested) { return false; }
+        catch (OperationCanceledException) when (pending.Token.IsCancellationRequested) { return false; }
         catch (Exception error) when (StorageFailure(error))
         {
             if (!closed && file == CurrentDraft)
                 Warn("The draft could not be protected on this PC. Keep the editor open or copy your changes.");
 
             return false;
-        }
-        finally
-        {
-            if (savingDraft == pending)
-                savingDraft = null;
         }
     }
 
@@ -108,7 +100,7 @@ public sealed partial class Workbench
         try
         {
             // Queue deletion on the store gate before a new edit can start saving.
-            await Task.WhenAll(savingDraft?.CancelAsync() ?? Task.CompletedTask,
+            await Task.WhenAll(savingDraft.CancelAsync(),
                 file == null ? Task.CompletedTask : drafts.RemoveAsync(file));
             return true;
         }
@@ -131,8 +123,7 @@ public sealed partial class Workbench
         var scope = AccountScope ?? resume?.Scope;
         try
         {
-            await Task.WhenAll(writingGroup?.CancelAsync() ?? Task.CompletedTask,
-                savingDraft?.CancelAsync() ?? Task.CompletedTask,
+            await Task.WhenAll(writingGroup.CancelAsync(), savingDraft.CancelAsync(),
                 preserve || scope == null ? Task.CompletedTask : drafts.ForgetAsync(scope));
         }
         catch (Exception error) when (StorageFailure(error))
@@ -155,11 +146,10 @@ public sealed partial class Workbench
 
     private async Task<bool> MayCloseWithDraftAsync()
     {
-        if ((group?.HasLocalChanges == true && !await StoreGroupAsync(debounce: false)) || windowGroups.Count > 0)
-        {
-            if (!await ConfirmAsync("Close without saving replies?", "Some question drafts are only available in this window.", "Close"))
-                return false;
-        }
+        var unsavedReplies = group?.HasLocalChanges == true && !await StoreGroupAsync(debounce: false);
+        if ((unsavedReplies || windowGroups.Count > 0) &&
+            !await ConfirmAsync("Close without saving replies?", "Some question drafts are only available in this window.", "Close"))
+            return false;
 
         if (resume != null)
             return await ConfirmAsync("Close the workspace?", resume.Fallback == null

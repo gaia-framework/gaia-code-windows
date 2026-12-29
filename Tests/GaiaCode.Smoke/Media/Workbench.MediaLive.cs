@@ -86,7 +86,7 @@ public sealed partial class Workbench
             Render();
             await GuardedAsync(() => OpenAsync(id));
             await AwaitVoiceAsync(() => Descendants<Image>(LatestAttachments).Any(), "Restored thumbnail");
-            var restored = detail!.History![^1];
+            var restored = detail.History![^1];
             Ensure(restored.Attachments?.Length == originals.Length);
             foreach (var original in originals)
             {

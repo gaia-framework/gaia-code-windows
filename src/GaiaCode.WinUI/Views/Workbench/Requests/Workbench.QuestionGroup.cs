@@ -49,26 +49,26 @@ public sealed partial class Workbench
 
     private void UpdateGroupActions(bool ready)
     {
-        var review = ReviewingAnswers;
-        UpdateReviewRows(review);
-        if (GroupReview.Visibility != Show(review))
+        var reviewing = ReviewingAnswers;
+        UpdateReviewRows(reviewing);
+        if (GroupReview.Visibility != Show(reviewing))
         {
-            GroupReview.Visibility = Show(review);
+            GroupReview.Visibility = Show(reviewing);
             UpdateComposerLimit();
         }
 
         GroupReview.IsEnabled = ready;
-        AgentQuestion.Visibility = ReplyInput.Visibility = Show(!review);
-        AnswerOptions.Visibility = Show(!review && AnswerOptions.Items.Count > 0);
-        SkipItem.Visibility = Show(!review);
-        UseVoiceDraft.Visibility = Show(!review && group?.CanUseVoice == true);
-        VoiceChoice.Visibility = Show(!review && group is { HasVoiceChoice: true, CanUseVoice: false });
-        ReviewAnswers.Visibility = Show(!review && group?.CanSubmit == true);
-        ReviewAnswers.IsEnabled = ready && !review && group?.CanSubmit == true;
-        SubmitAnswers.Visibility = Show(review);
-        SubmitAnswers.IsEnabled = ready && !dirty && !stale && review;
-        AutomationProperties.SetName(JumpToReply, review ? "Go to submit" : "Go to reply");
-        ToolTipService.SetToolTip(JumpToReply, review ? "Go to submit" : "Go to reply");
+        AgentQuestion.Visibility = ReplyInput.Visibility = Show(!reviewing);
+        AnswerOptions.Visibility = Show(!reviewing && AnswerOptions.Items.Count > 0);
+        SkipItem.Visibility = Show(!reviewing);
+        UseVoiceDraft.Visibility = Show(!reviewing && group?.CanUseVoice == true);
+        VoiceChoice.Visibility = Show(!reviewing && group is { HasVoiceChoice: true, CanUseVoice: false });
+        ReviewAnswers.Visibility = Show(!reviewing && group?.CanSubmit == true);
+        ReviewAnswers.IsEnabled = ready && !reviewing && group?.CanSubmit == true;
+        SubmitAnswers.Visibility = Show(reviewing);
+        SubmitAnswers.IsEnabled = ready && !dirty && !stale && reviewing;
+        AutomationProperties.SetName(JumpToReply, reviewing ? "Go to submit" : "Go to reply");
+        ToolTipService.SetToolTip(JumpToReply, reviewing ? "Go to submit" : "Go to reply");
         AgentAnswer.PlaceholderText = group?.Skipped == true ? "Skipped · Type to answer" : "Reply…";
         if (group?.CanUseVoice != true && VoiceSuggestion.Text.Length > 0)
         {

@@ -6,10 +6,17 @@ public sealed record SavedRevision(string Value, string Caption)
 {
     public static SavedRevision[] For(CodeSession session) => session.SavedRevisions.Select(value =>
     {
-        string label = value == session.Review?.Revision ? "Review" : value == session.Review?.Base ? "Base" :
-            value == session.CommitSha ? "Commit" : $"Checkpoint {Array.IndexOf(session.Checkpoints ?? [], value) + 1}";
+        var label = RevisionLabel(session, value);
         return new SavedRevision(value, $"{label} · {value[..Math.Min(8, value.Length)]}");
     }).ToArray();
+
+    private static string RevisionLabel(CodeSession session, string value)
+    {
+        if (value == session.Review?.Revision) return "Review";
+        if (value == session.Review?.Base) return "Base";
+        if (value == session.CommitSha) return "Commit";
+        return $"Checkpoint {Array.IndexOf(session.Checkpoints ?? [], value) + 1}";
+    }
 }
 
 public static class MergeResolution

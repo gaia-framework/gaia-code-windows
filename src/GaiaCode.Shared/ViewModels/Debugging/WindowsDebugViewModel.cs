@@ -26,7 +26,9 @@ public sealed class WindowsDebugViewModel
     public SourceRow[] Rows { get; private set; } = [];
     public WinUiStop? Paused { get; private set; }
 
-    public int[] Lines => Source == null ? [] : points[Source].ToArray();
+    public int[] Lines { get; private set; } = [];
+
+    public int[] CurrentPoints() => Source == null ? [] : points[Source].ToArray();
 
     public void Open(WinUiBuild build)
     {
@@ -34,6 +36,7 @@ public sealed class WindowsDebugViewModel
         Source = null;
         Rows = [];
         points.Clear();
+        Lines = [];
         ClearPause();
     }
 
@@ -47,6 +50,7 @@ public sealed class WindowsDebugViewModel
             points[file] = markers = new();
 
         Source = file;
+        Lines = CurrentPoints();
         Rows = lines.Select((text, i) => new SourceRow(i + 1, text) { Breakpoint = markers.Contains(i + 1) }).ToArray();
         highlight = null;
     }
@@ -65,6 +69,7 @@ public sealed class WindowsDebugViewModel
             markers.Add(row.Number);
         }
 
+        Lines = CurrentPoints();
         row.Breakpoint = markers.Contains(row.Number);
     }
 

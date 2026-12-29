@@ -34,6 +34,7 @@ public sealed partial class LinkedTasksViewModel : ObservableObject
                 membership.GetValueOrDefault(row.Id)?.ProjectId, row.TargetId, row.Version,
                 row.State == "review" && row.QueuedPrompt == null))
             .ToArray();
+        RefreshGroupRows();
     }
 
     private static string Caption(CodeSession row)
@@ -223,6 +224,7 @@ public sealed partial class LinkedTasksViewModel : ObservableObject
         }
         finally
         {
+            RefreshGroupRows();
             Busy = false;
         }
     }
@@ -239,11 +241,12 @@ public sealed partial class LinkedTasksViewModel : ObservableObject
         try
         {
             var response = await client.SendAsync(request, token);
-            sides[index] = response.Id != expected.Id || response.TargetId != expected.TargetId
-                ? new(null, "The response did not match this task. Refresh to check access.")
-                : response.Version < expected.Version
-                    ? new(null, "The task changed. Refresh to review it.")
-                    : new(response, "Accepted. Refresh to check progress.");
+            if (response.Id != expected.Id || response.TargetId != expected.TargetId)
+                sides[index] = new(null, "The response did not match this task. Refresh to check access.");
+            else if (response.Version < expected.Version)
+                sides[index] = new(null, "The task changed. Refresh to review it.");
+            else
+                sides[index] = new(response, "Accepted. Refresh to check progress.");
         }
         catch (Exception error) when (Expected(error))
         {

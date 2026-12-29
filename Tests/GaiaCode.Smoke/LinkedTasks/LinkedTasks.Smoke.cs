@@ -96,11 +96,11 @@ public sealed partial class Workbench
     internal async Task VerifyLinkedAsync()
     {
         var fixture = new LinkedFixture();
-        var access = new CodeCapabilities(true, 1, true, true,
+        var capabilities = new CodeCapabilities(true, 1, true, true,
             [new("local", "API", "main", "Local", Local: true), new("managed", "Client", "main", "Managed")],
             ["rerun"], Projects: true, Models: ["Reasoning", "General"], TurnModels: true, WorktreeStatus: true)
             { LinkedChecks = true, ReasoningEfforts = new() { ["Reasoning"] = ["low", "high"] } };
-        var model = new LinkedTasksViewModel(fixture, access, fixture.Organization, fixture.Rows);
+        var model = new LinkedTasksViewModel(fixture, capabilities, fixture.Organization, fixture.Rows);
         var view = new LinkedTasksView(model, "api");
         Grid.SetRowSpan(view, 3);
         Frame.Children.Add(view);
@@ -158,7 +158,7 @@ public sealed partial class Workbench
         await Click("Done");
         Ensure(view.Completion.IsCompleted);
         Frame.Children.Remove(view);
-        model = new LinkedTasksViewModel(fixture, access, saved, fixture.Rows);
+        model = new LinkedTasksViewModel(fixture, capabilities, saved, fixture.Rows);
         view = new LinkedTasksView(model, null);
         Grid.SetRowSpan(view, 3);
         Frame.Children.Add(view);

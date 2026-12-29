@@ -21,7 +21,12 @@ public sealed partial class ToolActivity(CodeRunEntry entry) : ObservableObject
     public bool HasPath => !string.IsNullOrWhiteSpace(entry.Path) && entry.Operation is "read" or "edit" or "create"
         && entry.Path.IndexOfAny(['\\', ':']) < 0 && !entry.Path.Any(char.IsControl)
         && entry.Path.Split('/').All(part => part is not ("" or "." or ".."));
-    public string Label => HasCommand ? entry.Command! : HasPath ? entry.Path!.Split('/')[^1] : entry.Text;
+    public string Label => entry.Command switch
+    {
+        { } command when HasCommand => command,
+        _ when HasPath => entry.Path!.Split('/')[^1],
+        _ => entry.Text
+    };
     public string AccessibleLabel => $"{Label} · {Status} {Added} {Removed}";
     public bool HasLabel => !HasCommand;
     public string Info => $"{entry.Path ?? entry.Text}\n{Status} · {entry.At.ToLocalTime():T}";
@@ -77,11 +82,14 @@ public sealed partial class ToolActivity(CodeRunEntry entry) : ObservableObject
             if (patch?.StartsWith("===================================================================\n--- ", StringComparison.Ordinal) == true ||
                 patch?.StartsWith("===================================================================\r\n--- ", StringComparison.Ordinal) == true)
                 patch = patch[(patch.IndexOf('\n') + 1)..];
-            var files = string.IsNullOrWhiteSpace(patch) ? [] :
-                CodeDiff.Parse(new("", patch, detail.Truncated, null,
-                    HasPath ? [new(entry.Path!, entry.Operation == "create" ? "A" : "M")] : null));
-            var notice = detail.Truncated ? "Only part of this capture is available." :
-                files.Length == 0 && string.IsNullOrEmpty(detail.Output) ? "No output captured." : "";
+            var change = entry.Operation == "create" ? "A" : "M";
+            CodeDiffFile[] files = [];
+            if (!string.IsNullOrWhiteSpace(patch))
+                files = CodeDiff.Parse(new("", patch, detail.Truncated, null,
+                    HasPath ? [new(entry.Path!, change)] : null));
+            var notice = detail.Truncated ? "Only part of this capture is available." : "";
+            if (!detail.Truncated && files.Length == 0 && string.IsNullOrEmpty(detail.Output))
+                notice = "No output captured.";
             Capture = new(files, detail.Output, notice, detail.Truncated ? null : patch);
         }
         catch (Exception error) when (error is HttpRequestException or GaiaApiException or OperationCanceledException

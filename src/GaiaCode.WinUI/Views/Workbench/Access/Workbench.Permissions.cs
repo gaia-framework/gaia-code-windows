@@ -144,9 +144,12 @@ public sealed partial class Workbench
     {
         if (PermissionDot == null || DelegationPicker == null || WorkspacePicker == null || EditScope == null) return;
         var delegation = DelegationPicker.SelectedItem as DelegationMode;
-        DelegationDetails.Text = delegation == null ? "" : detail == null
-            ? delegation.Description
-            : $"{delegation.Name} · {delegation.Description}";
+        DelegationDetails.Text = delegation switch
+        {
+            null => "",
+            _ when detail == null => delegation.Description,
+            _ => $"{delegation.Name} · {delegation.Description}"
+        };
         ShowWorkspaces();
         var workspace = detail == null ? AgentWorkspaceChoice.From(RequestedAgentWorkspace)
             : AgentWorkspaceChoice.Saved(detail);
@@ -157,7 +160,12 @@ public sealed partial class Workbench
         var active = CanChoosePermissions ? RequestedPermissions() : saved;
         var once = CanChoosePermissions && AgentDebug.IsChecked == true;
         var mode = active?.AutoApprove == true ? "Auto" : "Ask";
-        var debugging = once ? "This turn" : active?.Debug == true ? "Session" : "Off";
+        var debugging = (once, active?.Debug) switch
+        {
+            (true, _) => "This turn",
+            (_, true) => "Session",
+            _ => "Off"
+        };
         var granted = once || active is { AutoApprove: true } or { Debug: true };
         PermissionText.Text = (active?.AutoApprove == true, debugging != "Off") switch
         {
@@ -179,11 +187,12 @@ public sealed partial class Workbench
         ToolTipService.SetToolTip(Permissions, label);
         AutomationProperties.SetName(Permissions, label);
 
-        var hint = CanChoosePermissions
-            ? access?.SessionPermissions == true
-                ? "Changes apply when you send. Queued messages use saved session permissions."
-                : "This turns off after you send."
-            : "Queued messages use saved permissions. Revoking permissions does not resolve a pending request.";
+        var hint = (CanChoosePermissions, access?.SessionPermissions) switch
+        {
+            (false, _) => "Queued messages use saved permissions. Revoking permissions does not resolve a pending request.",
+            (_, true) => "Changes apply when you send. Queued messages use saved session permissions.",
+            _ => "This turns off after you send."
+        };
         if (!permissionsOffered)
             hint = detail == null
                 ? "Choose how agents work before starting this task. Follow-ups keep the same settings."

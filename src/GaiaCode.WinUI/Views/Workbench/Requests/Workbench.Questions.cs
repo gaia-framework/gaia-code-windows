@@ -147,11 +147,11 @@ public sealed partial class Workbench
     private void ScrollToQuestion()
     {
         var key = displayedQuestion;
-        var page = group?.Index;
-        var review = ReviewingAnswers;
+        var pageIndex = group?.Index;
+        var reviewing = ReviewingAnswers;
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            if (closed || key != displayedQuestion || page != group?.Index || review != ReviewingAnswers ||
+            if (closed || key != displayedQuestion || pageIndex != group?.Index || reviewing != ReviewingAnswers ||
                 QuestionCard.Visibility != Visibility.Visible || QuestionEditor.Visibility != Visibility.Visible)
                 return;
 
@@ -244,8 +244,12 @@ public sealed partial class Workbench
             Prompt.Text.Length == 0 && detail is { CanQueue: true } or { CanContinue: true };
         RevealComposer.Visibility = Show(compact);
         ComposerFields.Visibility = Show(!compact);
-        RevealLabel.Text = CanSteer ? "Steer or queue a follow-up" :
-            detail?.CanQueue == true ? "Queue a follow-up" : "Write a follow-up";
+        RevealLabel.Text = detail switch
+        {
+            _ when CanSteer => "Steer or queue a follow-up",
+            { CanQueue: true } => "Queue a follow-up",
+            _ => "Write a follow-up"
+        };
     }
 
     private void OpenComposer(object sender, RoutedEventArgs args)
@@ -313,8 +317,12 @@ public sealed partial class Workbench
         UpdateGroupActions(ready && grouped);
         if (CallQuestionBar.Visibility == Visibility.Visible)
         {
-            ResumeQuestionLabel.Text = ReviewingAnswers ? "Review answers" :
-                group == null ? "View question" : $"Question {QuestionPosition.Text}";
+            ResumeQuestionLabel.Text = group switch
+            {
+                _ when ReviewingAnswers => "Review answers",
+                null => "View question",
+                _ => $"Question {QuestionPosition.Text}"
+            };
             AutomationProperties.SetName(ResumeQuestions, ResumeQuestionLabel.Text);
         }
     }
@@ -337,18 +345,19 @@ public sealed partial class Workbench
         var text = AgentAnswer.Text.Trim();
         var grouped = question.Items != null;
         if (grouped != ReferenceEquals(sender, SubmitAnswers)) return;
-        if (grouped && (access.GroupedQuestions != true || !ReviewingAnswers || stale)) return;
+        if (grouped && (!access.GroupedQuestions || !ReviewingAnswers || stale)) return;
         if (!grouped && !skip && (stale || text.Length == 0)) return;
         var answers = grouped ? group!.Collect() : null;
 
         // A failed write requires an explicit refresh. Never replay a possibly accepted answer.
         await GuardedAsync(async () =>
         {
-            var result = answers != null
-                ? await peer.Sessions.AnswerQuestionsAsync(session, answers)
-                : skip
-                    ? await peer.Sessions.SkipQuestionAsync(session)
-                    : await peer.Sessions.AnswerQuestionAsync(session, text);
+            var result = answers switch
+            {
+                { } groupAnswers => await peer.Sessions.AnswerQuestionsAsync(session, groupAnswers),
+                null when skip => await peer.Sessions.SkipQuestionAsync(session),
+                _ => await peer.Sessions.AnswerQuestionAsync(session, text)
+            };
             if (closed || peer != connection || detail?.Id != session.Id) return;
 
             // A confirmed submission resolves the entire group, even if a separate

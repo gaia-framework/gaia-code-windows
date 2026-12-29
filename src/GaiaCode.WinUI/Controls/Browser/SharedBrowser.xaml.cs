@@ -160,8 +160,11 @@ public sealed partial class SharedBrowser : UserControl
             reader.Start();
 
         if (!model.Busy && !model.NeedsRefresh)
+        {
+            var fallback = page?.Kind == "computer" ? "Open desktop" : "Open browser";
             ActivityChanged?.Invoke(page == null ? null : new(page.Label, page.Controller,
-                page.Events.LastOrDefault()?.Title ?? (page.Kind == "computer" ? "Open desktop" : "Open browser"), page.Events.Length));
+                page.Events.LastOrDefault()?.Title ?? fallback, page.Events.Length));
+        }
     }
 
     private void RenderSetup(SharedBrowserViewModel model)
@@ -223,8 +226,12 @@ public sealed partial class SharedBrowser : UserControl
             "computer" => "This shares a connected screen. Close any private windows before opening.",
             _ => "No destinations available. Share tabs in Chrome or check with your server administrator."
         };
-        Hint.Text = string.IsNullOrEmpty(target?.Hint) ? description :
-            target.Kind is "chrome" or "computer" ? target.Hint + "\n" + description : target.Hint;
+        Hint.Text = target switch
+        {
+            { Hint.Length: > 0, Kind: "chrome" or "computer" } => target.Hint + "\n" + description,
+            { Hint.Length: > 0 } => target.Hint,
+            _ => description
+        };
         UpdateAddresses();
     }
 
@@ -251,8 +258,12 @@ public sealed partial class SharedBrowser : UserControl
         UpdateSessionLabels(page.Kind == "computer");
         var owner = page.Controller == "agent" ? "Agent in control" : "You’re in control";
         if (page.Kind == "chrome" && page.Tabs.Length > 1) owner += $" · {page.Tabs.Length} shared tabs";
-        ControlState.Text = model.Paused ? owner + " · Viewing paused" :
-            model.NeedsRefresh ? "Refresh required" : owner;
+        ControlState.Text = model switch
+        {
+            { Paused: true } => owner + " · Viewing paused",
+            { NeedsRefresh: true } => "Refresh required",
+            _ => owner
+        };
         StopButton.IsEnabled = model.CanSend("close");
         StopButton.Content = page.Kind == "computer" ? "Return control" : "Stop";
         var stop = page.Kind switch

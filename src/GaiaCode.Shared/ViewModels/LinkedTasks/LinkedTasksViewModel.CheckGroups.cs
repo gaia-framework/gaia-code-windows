@@ -20,7 +20,9 @@ public sealed partial class LinkedTasksViewModel
     public LinkedChoice[] GroupChoices(string? project) => Candidates(project).Where(item =>
         item.Reviewable && item.TargetId != null && access.Targets?.Any(t => t.Id == item.TargetId) == true).ToArray();
 
-    public CheckGroupRow[] GroupRows => (organization.CheckBatch ?? []).Select(entry =>
+    public CheckGroupRow[] GroupRows { get; private set; } = [];
+
+    private void RefreshGroupRows() => GroupRows = (organization.CheckBatch ?? []).Select(entry =>
     {
         var choice = choices.FirstOrDefault(item => item.Id == entry.SessionId);
         var status = checkStatus.GetValueOrDefault(entry.RequestId, "Refresh to see current checks");
@@ -84,9 +86,12 @@ public sealed partial class LinkedTasksViewModel
                 Caption = Caption(row),
                 Reviewable = row.State == "review" && row.QueuedPrompt == null
             };
-            checkStatus[entry.RequestId] = row.State != "review" ? row.StateLabel :
-                row.Review?.Revision != entry.Revision ? "Revision changed · Open task" :
-                $"{new ReviewChecks(row.Review).Heading} · {entry.Revision[..Math.Min(9, entry.Revision.Length)]}";
+            checkStatus[entry.RequestId] = row.State switch
+            {
+                "review" when row.Review?.Revision != entry.Revision => "Revision changed · Open task",
+                "review" => $"{new ReviewChecks(row.Review).Heading} · {entry.Revision[..Math.Min(9, entry.Revision.Length)]}",
+                _ => row.StateLabel
+            };
         }
         GroupMessage = "Latest results loaded. Refresh again if a task is running.";
     });

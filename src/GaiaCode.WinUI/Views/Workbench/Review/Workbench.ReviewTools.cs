@@ -55,8 +55,9 @@ public sealed partial class Workbench
     {
         var body = new StackPanel { Spacing = 12 };
         body.Children.Add(Label($"{preview.Path}\nSource · {preview.MergeRevision}"));
+        var conflictLabel = preview.Conflicts == 1 ? "conflict" : "conflicts";
         body.Children.Add(Label(preview.Conflicts == 0 ? "No merge conflicts detected. Review the result before saving." :
-            $"{preview.Conflicts} {(preview.Conflicts == 1 ? "conflict" : "conflicts")}. Resolve all markers in the editor before saving."));
+            $"{preview.Conflicts} {conflictLabel}. Resolve all markers in the editor before saving."));
         var highlights = preview.Conflicts > 0 ? MergeResolution.Conflicts(preview.Merged) : null;
         var options = new List<string> { "Auto merge · Full file", "Current file", "Incoming file", "Common base" };
         if (highlights != null)
@@ -81,7 +82,12 @@ public sealed partial class Workbench
             if (picker.SelectedIndex < 0) return;
             var index = picker.SelectedIndex - (highlights == null ? 0 : 1);
             var selected = content[Math.Max(index, 0)];
-            code.Text = index < 0 ? highlights! : selected.Length == 0 ? "(Empty file)" : selected;
+            code.Text = index switch
+            {
+                < 0 => highlights!,
+                _ when selected.Length == 0 => "(Empty file)",
+                _ => selected
+            };
             scroll.ChangeView(null, 0, null, true);
             dialog.IsPrimaryButtonEnabled = index < 3;
             choose(selected);

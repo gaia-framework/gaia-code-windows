@@ -20,6 +20,7 @@ public sealed partial class RunActivityView : UserControl
 
     internal bool HasResponseActions
     {
+        get => RunMenu.Visibility != Visibility.Visible;
         set => RunMenu.Visibility = Show(!value);
     }
 
@@ -135,7 +136,8 @@ public sealed partial class RunActivityView : UserControl
 
     private void ToggleTools(object sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: RunUpdate step }) step.Toggle();
+        if (sender is Button { DataContext: RunUpdate step } && run?.Timeline.Contains(step) == true)
+            step.Toggle();
     }
 
     private async void ToggleTool(object sender, RoutedEventArgs args)
@@ -214,7 +216,10 @@ public sealed partial class RunActivityView : UserControl
                 IsRoamable = false
             });
         }
-        catch (System.Runtime.InteropServices.COMException) { }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            // Clipboard contention uses the same failure icon as a rejected copy.
+        }
         var original = button.Content;
         button.IsEnabled = false;
         button.Content = new FontIcon { Glyph = copied ? "\uE73E" : "\uE7BA", FontSize = 14 };

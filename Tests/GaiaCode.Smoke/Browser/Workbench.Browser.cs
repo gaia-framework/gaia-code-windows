@@ -205,10 +205,10 @@ public sealed partial class Workbench
         if (connected == "chrome-pilot")
         {
             // The synthetic Field notes page has one centered, 720px-wide form.
-            var page = model.Session!;
-            Ensure(page.Address == "http://127.0.0.1:29845" && page.Width >= 720);
-            var x = page.Width / 2 + 245;
-            var y = page.Width >= 830 ? 302 : 295;
+            var tabSession = model.Session!;
+            Ensure(tabSession.Address == "http://127.0.0.1:29845" && tabSession.Width >= 720);
+            var x = tabSession.Width / 2 + 245;
+            var y = tabSession.Width >= 830 ? 302 : 295;
             Ensure(await model.SendAsync(new("click", X: x, Y: y)));
             await CaptureAsync("browser-complete", ElementTheme.Dark);
         }
@@ -234,8 +234,8 @@ public sealed partial class Workbench
             BrowserField<TextBox>("Address").Text = file + "#reference";
             foreach (var command in new[] { "Go", "Back", "Forward", "Reload" })
             {
-                var current = model.Session!.Events.Last().Id;
-                await UseBrowserButtonAsync(command, () => model.Session?.Events.Last().Id != current);
+                var current = model.Session!.Events[^1].Id;
+                await UseBrowserButtonAsync(command, () => model.Session?.Events[^1].Id != current);
             }
             Ensure(BrowserField<TextBox>("Address").Text == file);
             Ensure(await model.SendAsync(new("click", X: 10, Y: 10)));
@@ -306,7 +306,7 @@ public sealed partial class Workbench
 
         foreach (var kind in new[] { "private", "chrome", "computer" })
         {
-            picker.SelectedItem = BrowserView.Model!.Targets.Single(item => item.Kind == kind);
+            picker.SelectedItem = BrowserView.Model.Targets.Single(item => item.Kind == kind);
             if (kind == "private")
             {
                 source.Text = "https://other.example";
@@ -336,7 +336,7 @@ public sealed partial class Workbench
             await UseBrowserButtonAsync("StopButton", () => BrowserView.Model?.Session == null);
             if (kind == "chrome")
             {
-                Ensure(!BrowserView.Model!.Targets.Any(item => item.Kind == "chrome"));
+                Ensure(!BrowserView.Model.Targets.Any(item => item.Kind == "chrome"));
                 Ensure(BrowserView.Model.Notice.Contains("refresh"));
                 await VerifyChromeSetupAsync();
             }
@@ -360,11 +360,11 @@ public sealed partial class Workbench
         var bottom = refresh.TransformToVisual(setup).TransformPoint(new(0, refresh.ActualHeight));
         Ensure(bottom.Y > 0 && bottom.Y <= setup.ViewportHeight + 1);
         var store = BrowserField<HyperlinkButton>("ChromeStore");
-        var listing = store.NavigateUri?.AbsoluteUri;
-        Ensure((store.Visibility == Visibility.Visible) == (listing != null));
-        Ensure((BrowserField<TextBlock>("ExtensionsAddress").Visibility == Visibility.Visible) == (listing == null));
-        Ensure(listing == null || listing.StartsWith("https://chromewebstore.google.com/detail/", StringComparison.Ordinal));
-        Ensure(AutomationProperties.GetName(copy) == (listing == null ? "Copy Chrome extensions address" : "Copy Chrome Web Store link"));
+        var listingUrl = store.NavigateUri?.AbsoluteUri;
+        Ensure((store.Visibility == Visibility.Visible) == (listingUrl != null));
+        Ensure((BrowserField<TextBlock>("ExtensionsAddress").Visibility == Visibility.Visible) == (listingUrl == null));
+        Ensure(listingUrl == null || listingUrl.StartsWith("https://chromewebstore.google.com/detail/", StringComparison.Ordinal));
+        Ensure(AutomationProperties.GetName(copy) == (listingUrl == null ? "Copy Chrome extensions address" : "Copy Chrome Web Store link"));
         Ensure(BrowserField<TextBlock>("ChromeExample").Text.StartsWith("@chrome youtube.com ", StringComparison.Ordinal));
 
         // Copy to an in-memory fixture so the desktop clipboard stays untouched.
@@ -380,7 +380,7 @@ public sealed partial class Workbench
         {
             InvokeButton(copy);
             var data = await copied.Task.WaitAsync(TimeSpan.FromSeconds(2));
-            Ensure(await data.GetView().GetTextAsync() == (listing ?? "chrome://extensions"));
+            Ensure(await data.GetView().GetTextAsync() == (listingUrl ?? "chrome://extensions"));
         }
         finally
         {
@@ -407,7 +407,7 @@ public sealed partial class Workbench
         typing.Text = "For the first tab only";
         tabs.SelectedIndex = 1;
         await AwaitVoiceAsync(() => BrowserView.Model?.Session?.Tabs[1].Active == true &&
-            BrowserView.Model.Busy == false, "Switch shared Chrome tabs");
+            !BrowserView.Model.Busy, "Switch shared Chrome tabs");
         Ensure(typing.Text.Length == 0 && BrowserField<TextBlock>("ControlState").Text.Contains("2 shared tabs"));
         await CaptureAsync("browser-chrome-group", ElementTheme.Light);
         await ShowHandoffWarningAsync("browser-chrome-confirm");
@@ -462,7 +462,7 @@ public sealed partial class Workbench
             }
             finally
             {
-                stop.Cancel();
+                await stop.CancelAsync();
                 await recording;
             }
         }

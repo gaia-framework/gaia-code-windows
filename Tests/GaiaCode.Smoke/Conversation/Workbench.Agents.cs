@@ -67,7 +67,7 @@ public sealed partial class Workbench
             }
         });
 
-        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "agents-startup.txt"),
+        await File.WriteAllTextAsync(Path.Combine(AppContext.BaseDirectory, "agents-startup.txt"),
             $"{stage}. Paired: {connection != null}. Can create: {access?.CanCreate}. " +
             $"Modes: {access?.DelegationModes?.Length}. Busy: {busy}. Closed: {closed}.");
         Ensure(connection != null && access?.CanCreate == true);
@@ -94,7 +94,8 @@ public sealed partial class Workbench
         }
         Ensure(RequestedAgentWorkspace == workspace);
         if (local) Ensure(EditScope.Text == AgentWorkspaceChoice.From(workspace).Explain(true));
-        var capture = local ? "local" : workspace == "shared" ? "shared" : mode;
+        var capture = workspace == "shared" ? "shared" : mode;
+        if (local) capture = "local";
         if (Frame.ActualWidth < 350) capture += "-narrow";
         Ensure(PermissionViewport.ScrollableWidth == 0 && PermissionSheet.ActualWidth <= Frame.ActualWidth);
         await RenderProofAsync("agents-options-" + capture, PermissionSheet, true);
@@ -102,16 +103,16 @@ public sealed partial class Workbench
         await AwaitVoiceAsync(() => !PermissionSheet.IsLoaded, "Close task options");
     }
 
-    private async Task<AgentPage> OpenAgentPageAsync(ContentDialog dialog, string name)
+    private static async Task<AgentPage> OpenAgentPageAsync(ContentDialog dialog, string name)
     {
         var button = Descendants<Button>(dialog).First(item => item.Name == "OpenSpecialist" &&
             item.DataContext is Specialist worker && worker.Name == name);
         InvokeButton(button);
         await AwaitVoiceAsync(() => Descendants<AgentPage>(dialog).Any(), "Open agent detail");
-        var page = Descendants<AgentPage>(dialog).Single();
-        await AwaitVoiceAsync(() => ((Button)page.FindName("RefreshMessages")).IsEnabled, "Load public messages");
+        var agentPage = Descendants<AgentPage>(dialog).Single();
+        await AwaitVoiceAsync(() => ((Button)agentPage.FindName("RefreshMessages")).IsEnabled, "Load public messages");
         await Task.Delay(220);
-        return page;
+        return agentPage;
     }
 
     private async Task InspectAgentsAsync(string name, Func<ContentDialog, Task>? inspect = null)
@@ -152,7 +153,7 @@ public sealed partial class Workbench
             {
                 Agents = [running, finished]
             };
-            var session = ViewModel.Sessions.First() with
+            var session = ViewModel.Sessions[0] with
             {
                 Title = Prompt.Text,
                 State = "running",
@@ -173,13 +174,13 @@ public sealed partial class Workbench
             {
                 var list = Descendants<ListView>(dialog).Single(item => item.Name == "Agents");
                 Ensure(list.Items.Count == 2 && list.Items[0] is Specialist { Active: true, HasContext: true });
-                var page = await OpenAgentPageAsync(dialog, running.Name);
-                var messages = (ListView)page.FindName("Transcript");
+                var agentPage = await OpenAgentPageAsync(dialog, running.Name);
+                var messages = (ListView)agentPage.FindName("Transcript");
                 Ensure(messages.Items.Count == 2);
                 await RenderProofAsync("agents-detail", dialog);
-                await VerifyContextAsync((ContextButton)page.FindName("Usage"), "agents-context",
+                await VerifyContextAsync((ContextButton)agentPage.FindName("Usage"), "agents-context",
                     "Agent context", "35%", 14000, 40000);
-                InvokeButton((Button)page.FindName("EarlierMessages"));
+                InvokeButton((Button)agentPage.FindName("EarlierMessages"));
                 await AwaitVoiceAsync(() => messages.Items.Count == 4, "Earlier messages");
                 var order = messages.Items.Cast<AgentLine>().Select(item => item.Message.Id);
                 Ensure(order.SequenceEqual(new[] { "1", "2", "3", "4" }));
@@ -206,9 +207,9 @@ public sealed partial class Workbench
                 });
 
                 await AwaitVoiceAsync(() => list.Items.Cast<Specialist>().All(agent => !agent.Active), "Agent refresh");
-                await AwaitVoiceAsync(() => ((TextBlock)page.FindName("Status")).Text.Contains("Imported"), "Agent edits");
+                await AwaitVoiceAsync(() => ((TextBlock)agentPage.FindName("Status")).Text.Contains("Imported"), "Agent edits");
                 Ensure(messages.Items.Count == 4);
-                InvokeButton((Button)page.FindName("BackToAgents"));
+                InvokeButton((Button)agentPage.FindName("BackToAgents"));
                 await AwaitVoiceAsync(() => list.IsLoaded && list.ActualWidth > 0, "Return to agents");
                 await Task.Delay(260);
                 await RenderProofAsync("agents-finished", dialog);
@@ -223,9 +224,9 @@ public sealed partial class Workbench
             await Task.Delay(300);
             await InspectAgentsAsync("agents-compact", async dialog =>
             {
-                var page = await OpenAgentPageAsync(dialog, running.Name);
+                var agentPage = await OpenAgentPageAsync(dialog, running.Name);
                 await RenderProofAsync("agents-detail-compact", dialog);
-                await VerifyContextAsync((ContextButton)page.FindName("Usage"), "agents-context-compact",
+                await VerifyContextAsync((ContextButton)agentPage.FindName("Usage"), "agents-context-compact",
                     "Agent context", "35%", 14000, 40000);
             });
             SetUpAgentTask();
@@ -262,7 +263,7 @@ public sealed partial class Workbench
             await Task.Delay(260);
             await ChooseDelegationAsync("team", "isolated");
             Ensure(PermissionsHint.Text.Contains("Follow-ups keep the same settings"));
-            access = access! with { DelegationModes = null };
+            access = access with { DelegationModes = null };
             UpdatePermissions();
             Ensure(AgentOptions.Visibility == Visibility.Collapsed && RequestedDelegation == null);
         }
@@ -304,20 +305,22 @@ public sealed partial class Workbench
             string start = mode == "team"
                 ? "Use team_plan and team_assign to assign two ready tasks in the agent team. Use team_read and accept results via team_decide. "
                 : "Use subagent_spawn twice with only name and task, then subagent_wait to collect their reports. ";
-            Prompt.Text = start + (workspace == "shared"
-                ? "Orchid must create orchid.txt containing only Purple in the shared task workspace. " +
-                  "Rose must create rose.txt containing only Red. Start both before waiting. " +
-                  "Only workers should author files. Wait for both results, run code_workspace check and report both changes."
-                : parallel
-                ? "Orchid must use code_agent_draft write with revision new to create orchid.txt containing only Purple. " +
-                  "Rose must use code_agent_draft write with revision new to create rose.txt containing only Red. " +
-                  "Start both before waiting. Only workers should author files. Wait for both results. " +
-                  "Use code_agent_changes with each subagentId and review each diff. Import the accepted files " +
-                  "with code_workspace action write, exact path, empty content and exact applyRevision string for revision. " +
-                  "Do not write files manually. Run code_workspace check and then report both changes."
-                : "One worker named Dates should compute 12+27. Another named Times should compute 12*27. " +
-                  "No repository work or commands are needed. You must actually delegate and wait for both, " +
-                  "then use code_workspace report to state both results and which worker produced each.");
+            var assignment = (workspace, parallel) switch
+            {
+                ("shared", _) => "Orchid must create orchid.txt containing only Purple in the shared task workspace. " +
+                    "Rose must create rose.txt containing only Red. Start both before waiting. " +
+                    "Only workers should author files. Wait for both results, run code_workspace check and report both changes.",
+                (_, true) => "Orchid must use code_agent_draft write with revision new to create orchid.txt containing only Purple. " +
+                    "Rose must use code_agent_draft write with revision new to create rose.txt containing only Red. " +
+                    "Start both before waiting. Only workers should author files. Wait for both results. " +
+                    "Use code_agent_changes with each subagentId and review each diff. Import the accepted files " +
+                    "with code_workspace action write, exact path, empty content and exact applyRevision string for revision. " +
+                    "Do not write files manually. Run code_workspace check and then report both changes.",
+                _ => "One worker named Dates should compute 12+27. Another named Times should compute 12*27. " +
+                    "No repository work or commands are needed. You must actually delegate and wait for both, " +
+                    "then use code_workspace report to state both results and which worker produced each."
+            };
+            Prompt.Text = start + assignment;
             await Task.Delay(200);
             Ensure(Send.IsEnabled && RequestedDelegation == mode);
             InvokeButton(Send);
@@ -379,16 +382,16 @@ public sealed partial class Workbench
         {
             for (int i = 0; i < workers.Length; i++)
             {
-                var page = await OpenAgentPageAsync(dialog, workers[i].Name);
+                var agentPage = await OpenAgentPageAsync(dialog, workers[i].Name);
                 await RenderProofAsync("agents-live-detail-" + i, dialog);
-                var list = (ListView)page.FindName("Transcript");
+                var list = (ListView)agentPage.FindName("Transcript");
                 var lines = list.Items.Cast<AgentLine>().ToList();
                 Ensure(lines.Count > 0 && lines.Any(line => line.Message.Role == "assistant"));
                 messages += lines.Count;
                 list.ScrollIntoView(list.Items[^1]);
                 await Task.Delay(320);
                 await RenderProofAsync("agents-live-messages-" + i, dialog);
-                InvokeButton((Button)page.FindName("BackToAgents"));
+                InvokeButton((Button)agentPage.FindName("BackToAgents"));
                 await Task.Delay(240);
             }
         });

@@ -63,7 +63,8 @@ public sealed partial class DebuggerViewModel : ObservableObject
             var frame = Paused
                 ? Snapshot.Frames.FirstOrDefault(f => f.Id == Snapshot.FrameId) ?? Snapshot.Frames.FirstOrDefault()
                 : null;
-            var line = Paused ? (frame?.Line > 0 ? frame.Line : Snapshot.Line) : null;
+            var line = frame?.Line > 0 ? frame.Line : Snapshot.Line;
+            if (!Paused) line = null;
             var path = string.IsNullOrEmpty(frame?.Path) ? Snapshot.Path : frame.Path;
             var position = line > 0 ? $"  ·  Line {line}" : "";
             var reason = string.IsNullOrWhiteSpace(Snapshot.Reason) ? "" : $"  ·  {Snapshot.Reason}";
