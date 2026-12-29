@@ -10,6 +10,8 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private const string CompletedStatus = "completed";
+
     private async Task VerifyContextAsync(ContextButton control, string name, string label,
         string percentLabel, int used, int limit)
     {
@@ -85,26 +87,26 @@ public sealed partial class Workbench
             Ensure(fixture.Renewals == 1 && peer.ExpiresAt > expiry && !peer.Renewable && !Renewal.IsOpen);
             Ensure(DateTimeOffset.UtcNow > expiry && (await peer.Sessions.GetAsync("demo")).Id == "demo");
 
-            var tools = new CodeRunActivity("wide", start, "completed",
+            var tools = new CodeRunActivity("wide", start, CompletedStatus,
             [
                 new("progress", "I checked the calendar grid and adjusted the spacing for smaller screens.", start),
                 new("tool", "Edited src/main.js", start.AddSeconds(18))
                 {
                     Id = EditId, Operation = "edit", Path = "src/main.js", Additions = 2, Deletions = 1,
-                    State = "completed", HasDetail = true
+                    State = CompletedStatus, HasDetail = true
                 },
                 new("tool", "Edited tests/layout.test.js", start.AddSeconds(41))
                 {
                     Id = Guid.NewGuid().ToString(), Operation = "edit", Path = "tests/layout.test.js",
-                    Additions = 17, Deletions = 2, State = "completed"
+                    Additions = 17, Deletions = 2, State = CompletedStatus
                 },
                 new("tool", "Read package.json", start.AddSeconds(45))
                 {
-                    Id = Guid.NewGuid().ToString(), Operation = "read", Path = "package.json", State = "completed"
+                    Id = Guid.NewGuid().ToString(), Operation = "read", Path = "package.json", State = CompletedStatus
                 },
                 new("tool", "Ran layout tests", start.AddSeconds(73))
                 {
-                    Id = CheckId, Operation = "check", Command = "npm test -- layout.test.js", State = "completed", HasDetail = true
+                    Id = CheckId, Operation = "check", Command = "npm test -- layout.test.js", State = CompletedStatus, HasDetail = true
                 }
             ], start.AddSeconds(75), InputTokens: 95421, OutputTokens: 810)
             {

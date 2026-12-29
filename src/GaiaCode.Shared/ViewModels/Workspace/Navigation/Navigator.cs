@@ -64,7 +64,7 @@ public sealed class Navigator
         {
             var relation = Find(item.Id);
             if (archived.HasValue && (relation?.ArchivedVersion == item.Version) != archived.Value) continue;
-            var pinned = relation?.Pinned == true;
+            var pinned = relation?.Pinned is true;
             if (projectId == "" && !pinned || !string.IsNullOrEmpty(projectId) && relation?.ProjectId != projectId) continue;
 
             var project = relation?.ProjectId is { } id ? projects.GetValueOrDefault(id) : null;

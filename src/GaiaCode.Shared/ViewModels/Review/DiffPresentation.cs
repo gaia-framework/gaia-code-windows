@@ -26,7 +26,7 @@ public static partial class DiffPresentation
             var line = lines[index];
             if (line.Marker is not ("+" or "-"))
             {
-                if (line.Marker != " " || !options.HideImports || !Import().IsMatch(line.Text))
+                if (ShowContext(line, options))
                     yield return new(line, line);
                 index++;
                 continue;
@@ -36,21 +36,34 @@ public static partial class DiffPresentation
             while (index < lines.Length && lines[index].Marker == "-") index++;
             int middle = index;
             while (index < lines.Length && lines[index].Marker == "+") index++;
-            int count = Math.Max(middle - start, index - middle);
-            for (int i = 0; i < count; i++)
-            {
-                var left = start + i < middle ? lines[start + i] : null;
-                var right = middle + i < index ? lines[middle + i] : null;
-                if (options.IgnoreSpacing && Equivalent(left?.Text, right?.Text)) continue;
-                if (options.HideImports)
-                {
-                    if (left != null && Import().IsMatch(left.Text)) left = null;
-                    if (right != null && Import().IsMatch(right.Text)) right = null;
-                }
-                if (left != null || right != null) yield return new(left, right);
-            }
+            foreach (var pair in AlignChanges(lines, options, start, middle, index))
+                yield return pair;
         }
     }
+
+    private static bool ShowContext(CodeDiffLine line, DiffOptions options) =>
+        line.Marker != " " || !options.HideImports || !Import().IsMatch(line.Text);
+
+    private static IEnumerable<ChangeLine> AlignChanges(CodeDiffLine[] lines, DiffOptions options,
+        int start, int middle, int end)
+    {
+        int count = Math.Max(middle - start, end - middle);
+        for (int i = 0; i < count; i++)
+        {
+            var left = start + i < middle ? lines[start + i] : null;
+            var right = middle + i < end ? lines[middle + i] : null;
+            if (options.IgnoreSpacing && Equivalent(left?.Text, right?.Text)) continue;
+            if (options.HideImports)
+            {
+                left = WithoutImport(left);
+                right = WithoutImport(right);
+            }
+            if (left != null || right != null) yield return new(left, right);
+        }
+    }
+
+    private static CodeDiffLine? WithoutImport(CodeDiffLine? line) =>
+        line != null && Import().IsMatch(line.Text) ? null : line;
 
     private static bool Equivalent(string? left, string? right) =>
         string.Equals(Spacing().Replace(left ?? "", ""), Spacing().Replace(right ?? "", ""), StringComparison.Ordinal);
@@ -63,13 +76,7 @@ public static partial class DiffPresentation
         var b = Token().Matches(pair.New.Text);
         if (a.Count > 128 || b.Count > 128) return ([], []);
 
-        var scores = new byte[a.Count + 1, b.Count + 1];
-        for (int i = a.Count - 1; i >= 0; i--)
-            for (int j = b.Count - 1; j >= 0; j--)
-                scores[i, j] = a[i].ValueSpan.SequenceEqual(b[j].ValueSpan)
-                    ? (byte)(scores[i + 1, j + 1] + 1)
-                    : Math.Max(scores[i + 1, j], scores[i, j + 1]);
-
+        var scores = CommonTokenScores(a, b);
         var old = new List<ChangedSpan>();
         var next = new List<ChangedSpan>();
         int x = 0, y = 0;
@@ -92,6 +99,17 @@ public static partial class DiffPresentation
             }
         }
         return (old.ToArray(), next.ToArray());
+    }
+
+    private static byte[,] CommonTokenScores(MatchCollection a, MatchCollection b)
+    {
+        var scores = new byte[a.Count + 1, b.Count + 1];
+        for (int i = a.Count - 1; i >= 0; i--)
+            for (int j = b.Count - 1; j >= 0; j--)
+                scores[i, j] = a[i].ValueSpan.SequenceEqual(b[j].ValueSpan)
+                    ? (byte)(scores[i + 1, j + 1] + 1)
+                    : Math.Max(scores[i + 1, j], scores[i, j + 1]);
+        return scores;
     }
 
     [GeneratedRegex(@"^\s*(?:import\s|from\s+[\w.]+\s+import\s|using\s+(?:static\s+)?[\w.]+\s*;|#\s*include\s*[<""])")]

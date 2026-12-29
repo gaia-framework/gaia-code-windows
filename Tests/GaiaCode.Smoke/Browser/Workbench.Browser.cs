@@ -1,6 +1,7 @@
 #if GAIA_SMOKE
 using Gaia.Sdk.Code;
 using GaiaCode.Controls;
+using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -12,6 +13,15 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private const string PrivateBrowser = "private";
+    private const string ChromeBrowser = "chrome";
+    private const string ComputerBrowser = "computer";
+    private const string HumanController = "human";
+    private const string ReleaseControl = "release";
+    private const string MainTabTitle = "Calendar";
+    private const string AgentController = "agent";
+    private const string OpenBrowserButton = "OpenButton";
+
     private sealed partial class ToolsFixture
     {
         internal bool WithBrowser { get; init; }
@@ -23,9 +33,9 @@ public sealed partial class Workbench
         private static readonly CodeBrowserTarget[] destinations =
         [
             new("files", "Workspace", "workspace"),
-            new("preview", "Private preview", "private", ["https://preview.example", "https://assets.example"]),
-            new("desktop", "Connected Chrome", "chrome"),
-            new("screen", "Connected computer", "computer")
+            new("preview", "Private preview", PrivateBrowser, ["https://preview.example", "https://assets.example"]),
+            new("desktop", "Connected Chrome", ChromeBrowser),
+            new("screen", "Connected computer", ComputerBrowser)
         ];
 
         private object BrowserResponse(JsonElement payload)
@@ -45,19 +55,19 @@ public sealed partial class Workbench
                 var target = destinations.Single(x => x.Id == payload.GetProperty("targetId").GetString());
                 var address = payload.TryGetProperty("address", out var url) ? url.GetString() : null;
                 Ensure(target.AllowsAddress(address));
-                browser = new("browser1", 1, target.Id, target.Kind, target.Label, "human", address ?? "",
+                browser = new("browser1", 1, target.Id, target.Kind, target.Label, HumanController, address ?? "",
                     payload.GetProperty("width").GetInt32(), payload.GetProperty("height").GetInt32(),
-                    ["close", "takeover", "release", "click", "text", "key", "scroll", "newTab", "closeTab",
+                    ["close", "takeover", ReleaseControl, ClickAction, "text", "key", "scroll", "newTab", "closeTab",
                         "navigate", "resize", "back", "forward", "reload", "selectTab"],
-                    [new("main", "Calendar", true)], [new("1", "Opened Calendar", DateTimeOffset.UtcNow, "You")],
-                    target.Kind != "computer", BrowserJpeg);
+                    [new("main", MainTabTitle, true)], [new("1", "Opened Calendar", DateTimeOffset.UtcNow, "You")],
+                    target.Kind != ComputerBrowser, BrowserJpeg);
 
-                if (target.Kind == "chrome")
+                if (target.Kind == ChromeBrowser)
                     browser = browser with
                     {
                         Address = "https://preview.example",
-                        Actions = ["close", "takeover", "release", "click", "text", "key", "scroll", "selectTab"],
-                        Tabs = [new("main", "Calendar", true), new("next", "Meetings", false)]
+                        Actions = ["close", "takeover", ReleaseControl, ClickAction, "text", "key", "scroll", "selectTab"],
+                        Tabs = [new("main", MainTabTitle, true), new("next", "Meetings", false)]
                     };
 
                 return browser;
@@ -69,7 +79,7 @@ public sealed partial class Workbench
             switch (op)
             {
                 case "close":
-                    waitingForChrome = browser.Kind == "chrome";
+                    waitingForChrome = browser.Kind == ChromeBrowser;
                     browser = null;
                     return new { closed = true };
                 case "resize":
@@ -79,17 +89,17 @@ public sealed partial class Workbench
                         Height = payload.GetProperty("height").GetInt32()
                     };
                     break;
-                case "takeover" or "release":
+                case "takeover" or ReleaseControl:
                     browser = browser with
                     {
                         Version = browser.Version + 1,
-                        Controller = op == "release" ? "agent" : "human"
+                        Controller = op == ReleaseControl ? AgentController : HumanController
                     };
                     break;
                 case "newTab":
                     browser = browser with
                     {
-                        Tabs = [new("main", "Calendar", false), new("next", "Meetings", true)],
+                        Tabs = [new("main", MainTabTitle, false), new("next", "Meetings", true)],
                         Address = payload.GetProperty("address").GetString()!
                     };
                     break;
@@ -101,7 +111,7 @@ public sealed partial class Workbench
                     };
                     break;
                 case "closeTab":
-                    browser = browser with { Tabs = [new("main", "Calendar", true)] };
+                    browser = browser with { Tabs = [new("main", MainTabTitle, true)] };
                     break;
                 case "navigate":
                     browser = browser with { Address = payload.GetProperty("address").GetString()! };
@@ -167,41 +177,60 @@ public sealed partial class Workbench
         var site = Environment.GetEnvironmentVariable("GAIA_SMOKE_BROWSER_SITE") == "1";
         var connected = Environment.GetEnvironmentVariable("GAIA_SMOKE_BROWSER_CONNECTED");
         picker.SelectedItem = string.IsNullOrWhiteSpace(connected)
-            ? model.Targets.First(item => item.Kind == (site ? "private" : "workspace"))
-            : model.Targets.Single(item => item.Id == connected && item.Kind is "chrome" or "computer");
+            ? model.Targets.First(item => item.Kind == (site ? PrivateBrowser : "workspace"))
+            : model.Targets.Single(item => item.Id == connected && item.Kind is ChromeBrowser or ComputerBrowser);
         if (source.Visibility == Visibility.Visible) source.Text = file;
         await CaptureAsync("browser-start", ElementTheme.Dark);
         var offset = picker.TransformToVisual(BrowserView).TransformPoint(new(0, 0)).X;
         Ensure(offset >= 0 && offset + picker.ActualWidth <= BrowserView.ActualWidth + 1);
+        if (fixture) await VerifyBrowserAvailabilityAsync(model, picker, source, file);
+        await StartSmokeBrowserAsync(model, image, connected);
         if (fixture)
-        {
-            var ready = detail!;
-            var open = BrowserField<Button>("OpenButton");
-            var hint = BrowserField<TextBlock>("StartHint");
-            Accept(ready with { State = "running", Message = "Checking changes" });
-            Ensure(!open.IsEnabled && hint.Visibility == Visibility.Visible && hint.Text.Contains("snapshot"));
-            await CaptureAsync("browser-waiting", ElementTheme.Light);
-            picker.SelectedItem = model.Targets.Single(item => item.Kind == "private");
-            Ensure(open.IsEnabled && hint.Visibility == Visibility.Collapsed);
-            picker.SelectedItem = model.Targets.Single(item => item.Kind == "workspace");
-            source.Text = file;
-            Accept(ready with { Review = null });
-            Ensure(!open.IsEnabled && hint.Visibility == Visibility.Visible);
-            Accept(ready);
-            Ensure(open.IsEnabled && hint.Visibility == Visibility.Collapsed);
-            InvokeButton(BrowserField<Button>("OpenButton"));
-            await AwaitVoiceAsync(() => model is { NeedsRefresh: true, Busy: false }, "Service unavailable");
-            Ensure(!BrowserField<Button>("OpenButton").IsEnabled);
-            await CaptureAsync("browser-recovery", ElementTheme.Light);
-            await UseBrowserButtonAsync("CheckState", () => !model.NeedsRefresh);
-            Ensure(model.Session == null && source.Text == file);
-        }
+            await VerifyFixtureBrowserTabsAsync(model, typing);
+        else if (site)
+            await VerifySiteBrowserAsync(model, file);
+        else if (connected == null)
+            await VerifyBrowserInputAsync(model, typing);
 
-        await UseBrowserButtonAsync("OpenButton", () => model.Session != null);
+        await VerifyBrowserHandoffAsync(model, fixture, connected, site);
+        await VerifyBrowserVisibilityAsync(model, image, fixture);
+        if (!fixture) return;
+
+        foreach (var kind in new[] { PrivateBrowser, ChromeBrowser, ComputerBrowser })
+            await VerifyBrowserDestinationAsync(kind, picker, source, image);
+    }
+
+    private async Task VerifyBrowserAvailabilityAsync(SharedBrowserViewModel model, ComboBox picker, TextBox source, string file)
+    {
+        var ready = detail!;
+        var open = BrowserField<Button>(OpenBrowserButton);
+        var hint = BrowserField<TextBlock>("StartHint");
+        Accept(ready with { State = "running", Message = "Checking changes" });
+        Ensure(!open.IsEnabled && hint.Visibility == Visibility.Visible && hint.Text.Contains("snapshot"));
+        await CaptureAsync("browser-waiting", ElementTheme.Light);
+        picker.SelectedItem = model.Targets.Single(item => item.Kind == PrivateBrowser);
+        Ensure(open.IsEnabled && hint.Visibility == Visibility.Collapsed);
+        picker.SelectedItem = model.Targets.Single(item => item.Kind == "workspace");
+        source.Text = file;
+        Accept(ready with { Review = null });
+        Ensure(!open.IsEnabled && hint.Visibility == Visibility.Visible);
+        Accept(ready);
+        Ensure(open.IsEnabled && hint.Visibility == Visibility.Collapsed);
+        InvokeButton(BrowserField<Button>(OpenBrowserButton));
+        await AwaitVoiceAsync(() => model is { NeedsRefresh: true, Busy: false }, "Service unavailable");
+        Ensure(!BrowserField<Button>(OpenBrowserButton).IsEnabled);
+        await CaptureAsync("browser-recovery", ElementTheme.Light);
+        await UseBrowserButtonAsync("CheckState", () => !model.NeedsRefresh);
+        Ensure(model.Session == null && source.Text == file);
+    }
+
+    private async Task StartSmokeBrowserAsync(SharedBrowserViewModel model, Image image, string? connected)
+    {
+        await UseBrowserButtonAsync(OpenBrowserButton, () => model.Session != null);
         await AwaitVoiceAsync(() => image.Source != null && !model.Busy, "Page image", 15);
         await CaptureAsync("browser-live", ElementTheme.Dark);
         Ensure(BrowserCard.Visibility == Visibility.Visible);
-        if (connected == null) Ensure(model.CanSend("click"));
+        if (connected == null) Ensure(model.CanSend(ClickAction));
         if (connected == "chrome-pilot")
         {
             // The synthetic Field notes page has one centered, 720px-wide form.
@@ -209,75 +238,86 @@ public sealed partial class Workbench
             Ensure(tabSession.Address == "http://127.0.0.1:29845" && tabSession.Width >= 720);
             var x = tabSession.Width / 2 + 245;
             var y = tabSession.Width >= 830 ? 302 : 295;
-            Ensure(await model.SendAsync(new("click", X: x, Y: y)));
+            Ensure(await model.SendAsync(new(ClickAction, X: x, Y: y)));
             await CaptureAsync("browser-complete", ElementTheme.Dark);
         }
+    }
 
-        if (fixture)
-        {
-            var ready = detail!;
-            Accept(ready with { State = "running", Review = null });
-            Ensure(BrowserView.Model == model && model.CanSend("click") && model.Session != null);
-            typing.Text = "Schedule";
-            await UseBrowserButtonAsync("TypeButton", () => typing.Text.Length == 0);
-            BrowserField<TextBox>("Address").Text = "meetings.html";
-            typing.Text = "Do not send to the new tab";
-            await UseBrowserButtonAsync("NewTab", () => model.Session?.Tabs.Length == 2);
-            Ensure(typing.Text.Length == 0);
-            Accept(ready);
-            BrowserField<ComboBox>("Tabs").SelectedIndex = 0;
-            await AwaitVoiceAsync(() => model.Session!.Tabs[0].Active && !model.Busy, "Main tab");
-            await UseBrowserButtonAsync("CloseTab", () => model.Session?.Tabs.Length == 1);
-        }
-        else if (site)
-        {
-            BrowserField<TextBox>("Address").Text = file + "#reference";
-            foreach (var command in new[] { "Go", "Back", "Forward", "Reload" })
-            {
-                var current = model.Session!.Events[^1].Id;
-                await UseBrowserButtonAsync(command, () => model.Session?.Events[^1].Id != current);
-            }
-            Ensure(BrowserField<TextBox>("Address").Text == file);
-            Ensure(await model.SendAsync(new("click", X: 10, Y: 10)));
-            Ensure(await model.SendAsync(new("scroll", X: 40, Y: 50, DeltaX: 0, DeltaY: 240)));
-            await CaptureAsync("browser-scroll", ElementTheme.Dark);
-            await UseBrowserButtonAsync("NewTab", () => model.Session?.Tabs.Length == 2);
-            await CaptureAsync("browser-private-tabs", ElementTheme.Dark);
-            BrowserField<ComboBox>("Tabs").SelectedIndex = 0;
-            await AwaitVoiceAsync(() => model.Session!.Tabs[0].Active && !model.Busy, "Main tab");
-            await UseBrowserButtonAsync("CloseTab", () => model.Session?.Tabs.Length == 1);
-        }
-        else if (connected == null)
-        {
-            await AwaitVoiceAsync(() => model.CanSend("key"), "Ready to focus");
-            Ensure(await model.SendAsync(new("key", Key: "Tab")));
-            await Task.Delay(350);
-            typing.Text = "Bring a spare notebook";
-            await Task.Delay(700);
-            await UseBrowserButtonAsync("TypeButton", () => typing.Text.Length == 0);
-            await CaptureAsync("browser-input", ElementTheme.Dark);
-            Ensure(await model.SendAsync(new("key", Key: "Enter")));
-            await CaptureAsync("browser-added", ElementTheme.Dark);
-        }
+    private async Task VerifyFixtureBrowserTabsAsync(SharedBrowserViewModel model, TextBox typing)
+    {
+        var ready = detail!;
+        Accept(ready with { State = "running", Review = null });
+        Ensure(BrowserView.Model == model && model.CanSend(ClickAction) && model.Session != null);
+        typing.Text = "Schedule";
+        await UseBrowserButtonAsync("TypeButton", () => typing.Text.Length == 0);
+        BrowserField<TextBox>("Address").Text = "meetings.html";
+        typing.Text = "Do not send to the new tab";
+        await UseBrowserButtonAsync("NewTab", () => model.Session?.Tabs.Length == 2);
+        Ensure(typing.Text.Length == 0);
+        Accept(ready);
+        await CloseSecondaryTabAsync(model);
+    }
 
-        if (!fixture && connected == null) Ensure(model.CanSend("release"));
-        if (model.CanSend("release"))
+    private async Task CloseSecondaryTabAsync(SharedBrowserViewModel model)
+    {
+        BrowserField<ComboBox>("Tabs").SelectedIndex = 0;
+        await AwaitVoiceAsync(() => model.Session!.Tabs[0].Active && !model.Busy, "Main tab");
+        await UseBrowserButtonAsync("CloseTab", () => model.Session?.Tabs.Length == 1);
+    }
+
+    private async Task VerifySiteBrowserAsync(SharedBrowserViewModel model, string file)
+    {
+        BrowserField<TextBox>("Address").Text = file + "#reference";
+        foreach (var command in new[] { "Go", "Back", "Forward", "Reload" })
+        {
+            var current = model.Session!.Events[^1].Id;
+            await UseBrowserButtonAsync(command, () => model.Session?.Events[^1].Id != current);
+        }
+        Ensure(BrowserField<TextBox>("Address").Text == file);
+        Ensure(await model.SendAsync(new(ClickAction, X: 10, Y: 10)));
+        Ensure(await model.SendAsync(new("scroll", X: 40, Y: 50, DeltaX: 0, DeltaY: 240)));
+        await CaptureAsync("browser-scroll", ElementTheme.Dark);
+        await UseBrowserButtonAsync("NewTab", () => model.Session?.Tabs.Length == 2);
+        await CaptureAsync("browser-private-tabs", ElementTheme.Dark);
+        await CloseSecondaryTabAsync(model);
+    }
+
+    private async Task VerifyBrowserInputAsync(SharedBrowserViewModel model, TextBox typing)
+    {
+        await AwaitVoiceAsync(() => model.CanSend("key"), "Ready to focus");
+        Ensure(await model.SendAsync(new("key", Key: "Tab")));
+        await Task.Delay(350);
+        typing.Text = "Bring a spare notebook";
+        await Task.Delay(700);
+        await UseBrowserButtonAsync("TypeButton", () => typing.Text.Length == 0);
+        await CaptureAsync("browser-input", ElementTheme.Dark);
+        Ensure(await model.SendAsync(new("key", Key: "Enter")));
+        await CaptureAsync("browser-added", ElementTheme.Dark);
+    }
+
+    private async Task VerifyBrowserHandoffAsync(SharedBrowserViewModel model, bool fixture, string? connected, bool site)
+    {
+        if (!fixture && connected == null) Ensure(model.CanSend(ReleaseControl));
+        if (model.CanSend(ReleaseControl))
         {
             await ShowHandoffWarningAsync();
-            await UseBrowserButtonAsync("ConfirmDelegate", () => model.Session?.Controller == "agent");
-            Ensure(!model.CanSend("click") && !model.CanSend("text"));
+            await UseBrowserButtonAsync("ConfirmDelegate", () => model.Session?.Controller == AgentController);
+            Ensure(!model.CanSend(ClickAction) && !model.CanSend("text"));
             await CaptureAsync("browser-agent", ElementTheme.Dark);
             if (!fixture && connected == null && Environment.GetEnvironmentVariable("GAIA_SMOKE_BROWSER_LEAD") == "1")
             {
                 await VerifyBrowserLeadAsync(site);
-                await AwaitVoiceAsync(() => model.Session?.Controller == "human", "Return after agent finishes");
+                await AwaitVoiceAsync(() => model.Session?.Controller == HumanController, "Return after agent finishes");
             }
             else
-                await UseBrowserButtonAsync("TakeOver", () => model.Session?.Controller == "human");
+                await UseBrowserButtonAsync("TakeOver", () => model.Session?.Controller == HumanController);
         }
+    }
 
+    private async Task VerifyBrowserVisibilityAsync(SharedBrowserViewModel model, Image image, bool fixture)
+    {
         await UseBrowserButtonAsync("PauseButton", () => model.Paused);
-        Ensure(image.Source == null && !model.CanSend("click"));
+        Ensure(image.Source == null && !model.CanSend(ClickAction));
         await CaptureAsync("browser-pause", ElementTheme.Light);
         await UseBrowserButtonAsync("PauseButton", () => !model.Paused);
         await AwaitVoiceAsync(() => image.Source != null, "Resume browser");
@@ -302,44 +342,43 @@ public sealed partial class Workbench
         await CaptureAsync("browser-compact", ElementTheme.Light);
         await UseBrowserButtonAsync("StopButton", () => BrowserView.Model?.Session == null);
         Ensure(image.Source == null && BrowserCard.Visibility == Visibility.Collapsed);
-        if (!fixture) return;
+    }
 
-        foreach (var kind in new[] { "private", "chrome", "computer" })
+    private async Task VerifyBrowserDestinationAsync(string kind, ComboBox picker, TextBox source, Image image)
+    {
+        picker.SelectedItem = BrowserView.Model!.Targets.Single(item => item.Kind == kind);
+        if (kind == PrivateBrowser)
         {
-            picker.SelectedItem = BrowserView.Model.Targets.Single(item => item.Kind == kind);
-            if (kind == "private")
-            {
-                source.Text = "https://other.example";
-                await AwaitVoiceAsync(() => !BrowserField<Button>("OpenButton").IsEnabled, "Invalid destination");
-                BrowserField<ComboBox>("Origins").SelectedIndex = 1;
-                await CaptureAsync("browser-private", ElementTheme.Light);
-            }
-            else
-            {
-                Ensure(source.Visibility == Visibility.Collapsed);
-                if (kind == "chrome")
-                    Ensure(BrowserField<TextBlock>("Hint").Text.Contains("background"));
-                await CaptureAsync("browser-" + kind, ElementTheme.Dark);
-            }
+            source.Text = "https://other.example";
+            await AwaitVoiceAsync(() => !BrowserField<Button>(OpenBrowserButton).IsEnabled, "Invalid destination");
+            BrowserField<ComboBox>("Origins").SelectedIndex = 1;
+            await CaptureAsync("browser-private", ElementTheme.Light);
+        }
+        else
+        {
+            Ensure(source.Visibility == Visibility.Collapsed);
+            if (kind == ChromeBrowser)
+                Ensure(BrowserField<TextBlock>("Hint").Text.Contains("background"));
+            await CaptureAsync("browser-" + kind, ElementTheme.Dark);
+        }
 
-            await UseBrowserButtonAsync("OpenButton", () => BrowserView.Model?.Session?.Kind == kind);
-            var activity = kind == "computer" ? "Desktop activity" : "Browser activity";
-            Ensure(AutomationProperties.GetName(BrowserField<Button>("Activity")) == activity);
-            Ensure(AutomationProperties.GetName(image) == (kind == "computer" ? "Desktop view" : "Browser view"));
-            if (kind == "chrome") await VerifyChromeGroupAsync();
-            if (kind == "computer")
-            {
-                Ensure(BrowserField<Button>("Delegate").Visibility == Visibility.Collapsed);
-                Ensure(BrowserField<Button>("StopButton").Content as string == "Return control");
-            }
+        await UseBrowserButtonAsync(OpenBrowserButton, () => BrowserView.Model?.Session?.Kind == kind);
+        var activity = kind == ComputerBrowser ? "Desktop activity" : "Browser activity";
+        Ensure(AutomationProperties.GetName(BrowserField<Button>("Activity")) == activity);
+        Ensure(AutomationProperties.GetName(image) == (kind == ComputerBrowser ? "Desktop view" : "Browser view"));
+        if (kind == ChromeBrowser) await VerifyChromeGroupAsync();
+        if (kind == ComputerBrowser)
+        {
+            Ensure(BrowserField<Button>("Delegate").Visibility == Visibility.Collapsed);
+            Ensure(BrowserField<Button>("StopButton").Content as string == "Return control");
+        }
 
-            await UseBrowserButtonAsync("StopButton", () => BrowserView.Model?.Session == null);
-            if (kind == "chrome")
-            {
-                Ensure(!BrowserView.Model.Targets.Any(item => item.Kind == "chrome"));
-                Ensure(BrowserView.Model.Notice.Contains("refresh"));
-                await VerifyChromeSetupAsync();
-            }
+        await UseBrowserButtonAsync("StopButton", () => BrowserView.Model?.Session == null);
+        if (kind == ChromeBrowser)
+        {
+            Ensure(!BrowserView.Model.Targets.Any(item => item.Kind == ChromeBrowser));
+            Ensure(BrowserView.Model.Notice.Contains("refresh"));
+            await VerifyChromeSetupAsync();
         }
     }
 
@@ -350,7 +389,7 @@ public sealed partial class Workbench
         var copy = BrowserField<CopyTextButton>("CopyExtensions");
         var picker = BrowserField<ComboBox>("Targets");
         // WinUI gives keyboard focus to the expander's header toggle.
-        Ensure(picker.SelectedItem == null && BrowserField<Button>("OpenButton").Visibility == Visibility.Collapsed);
+        Ensure(picker.SelectedItem == null && BrowserField<Button>(OpenBrowserButton).Visibility == Visibility.Collapsed);
         Ensure(Descendants<ToggleButton>(help).Any(toggle => toggle.IsTabStop));
         Ensure(refresh.IsTabStop && copy.IsTabStop);
         help.IsExpanded = true;
@@ -393,7 +432,7 @@ public sealed partial class Workbench
         Ensure(picker.Visibility == Visibility.Collapsed && BrowserView.Model!.Session == null);
         await CaptureAsync("browser-chrome-waiting", ElementTheme.Light);
         await UseBrowserButtonAsync("FindChrome", () => !help.IsExpanded);
-        Ensure(BrowserView.Model!.Session == null && picker.SelectedItem is CodeBrowserTarget { Kind: "chrome" });
+        Ensure(BrowserView.Model!.Session == null && picker.SelectedItem is CodeBrowserTarget { Kind: ChromeBrowser });
         await CaptureAsync("browser-chrome-discovered", ElementTheme.Light);
     }
 
@@ -414,11 +453,11 @@ public sealed partial class Workbench
         var scope = BrowserField<TextBlock>("HandoffScope").Text;
         Ensure(scope.Contains("2 approved Chrome tabs") && scope.Contains("background"));
         var approvals = BrowserField<TextBlock>("HandoffTabs");
-        Ensure(approvals.Visibility == Visibility.Visible && approvals.Text.Contains("Calendar") &&
+        Ensure(approvals.Visibility == Visibility.Visible && approvals.Text.Contains(MainTabTitle) &&
             approvals.Text.Contains("Meetings"));
-        await UseBrowserButtonAsync("ConfirmDelegate", () => BrowserView.Model?.Session?.Controller == "agent");
+        await UseBrowserButtonAsync("ConfirmDelegate", () => BrowserView.Model?.Session?.Controller == AgentController);
         Ensure(!tabs.IsEnabled);
-        await UseBrowserButtonAsync("TakeOver", () => BrowserView.Model?.Session?.Controller == "human");
+        await UseBrowserButtonAsync("TakeOver", () => BrowserView.Model?.Session?.Controller == HumanController);
         Ensure(tabs.IsEnabled);
     }
 
@@ -492,7 +531,7 @@ public sealed partial class Workbench
         Ensure(detail.State == "review");
         if (!site)
             await AwaitVoiceAsync(() => BrowserView.Model?.Session?.Events.Any(item =>
-                item.Actor == "agent" && item.Title.Contains("Clicked")) == true, "Agent click");
+                item.Actor == AgentController && item.Title.Contains("Clicked")) == true, "Agent click");
     }
 }
 #endif

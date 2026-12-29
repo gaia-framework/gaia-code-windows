@@ -60,23 +60,30 @@ public sealed class ConversationWindow
                 Rows.RemoveAt(0);
         }
 
-        // Keep the old latest visible when someone else submits a turn as we read.
-        // If full, leave the current window intact. Scrolling forward loads the new messages.
         if (extendsTail && LatestIndex - previousLatest <= Capacity - Rows.Count)
-        {
-            int offset = Array.FindIndex(next.History, item => item.Index == previousLatest);
-            if (offset >= 0)
-                for (int i = offset; i < next.History.Length; i++)
-                    Rows.Add(next.History[i]);
-        }
+            AppendTail(next.History, previousLatest);
 
-        // Preserve controls and disclosure state when polling only the active turn.
-        foreach (var row in next.History)
+        RefreshRows(next.History);
+    }
+
+    // Preserve controls and disclosure state when polling only the active turn.
+    private void RefreshRows(ConversationTurn[] history)
+    {
+        foreach (var row in history)
         {
             var offset = row.Index - Start;
             if (offset >= 0 && offset < Rows.Count && !Rows[offset].Matches(row.Turn))
                 Rows[offset] = row;
         }
+    }
+
+    // Keep the old latest visible when someone else submits a turn as we read.
+    private void AppendTail(ConversationTurn[] history, int previousLatest)
+    {
+        int offset = Array.FindIndex(history, item => item.Index == previousLatest);
+        if (offset < 0) return;
+        for (int i = offset; i < history.Length; i++)
+            Rows.Add(history[i]);
     }
 
     public void Latest()
@@ -103,13 +110,7 @@ public sealed class ConversationWindow
 
     public void Apply(CodeHistoryPage page, bool earlier, bool jump = false)
     {
-        if (page.HistoryStart < 0 || page.HistoryTotal < Total ||
-            page.History is not { Length: > 0 and <= PageSize } || page.HistoryStart > LatestIndex ||
-            page.History.Any(turn => turn == null) ||
-            page.History.Length > page.HistoryTotal - page.HistoryStart ||
-            (!jump && (earlier ? page.HistoryStart + page.History.Length != Start : page.HistoryStart != End)))
-            throw new InvalidDataException("Conversation position changed. Reload and try again.");
-
+        ValidatePage(page, earlier, jump);
         int length = Math.Min(page.History.Length, LatestIndex - page.HistoryStart);
         if (jump)
             Rows.Clear();
@@ -130,6 +131,16 @@ public sealed class ConversationWindow
             while (Rows.Count > Capacity)
                 Rows.RemoveAt(0);
         }
+    }
+
+    private void ValidatePage(CodeHistoryPage page, bool earlier, bool jump)
+    {
+        if (page.HistoryStart < 0 || page.HistoryTotal < Total ||
+            page.History is not { Length: > 0 and <= PageSize } || page.HistoryStart > LatestIndex ||
+            page.History.Any(turn => turn == null) ||
+            page.History.Length > page.HistoryTotal - page.HistoryStart ||
+            (!jump && (earlier ? page.HistoryStart + page.History.Length != Start : page.HistoryStart != End)))
+            throw new InvalidDataException("Conversation position changed. Reload and try again.");
     }
 
     public bool Contains(string sessionId, ConversationTurn turn)

@@ -1,3 +1,4 @@
+using Gaia.Sdk.Code;
 using GaiaCode.Models;
 using System.Net;
 using System.Text.Json;
@@ -54,6 +55,8 @@ public sealed partial class Workbench
         finally { settingPaths = false; }
     }
 
+    private bool CanBrowseFiles => Interactive && !busy && CanSwitchFile && !requiresRefresh;
+
     private void UpdateFileControls(bool available)
     {
         FileQuery.IsEnabled = RetryFiles.IsEnabled = available;
@@ -82,11 +85,7 @@ public sealed partial class Workbench
         var guarded = busy;
         var query = FileQuery.Text;
         var prior = page;
-        var reveal = Paths.ItemsSource == null;
-        if (reveal) FilePanel.IsPaneOpen = true;
-        listFailed = false;
-        FilePageLabel.Text = query.Length == 0 ? "Loading files…" : "Searching…";
-        UpdateFileControls(!busy && CanSwitchFile && !requiresRefresh);
+        BeginFileSearch(query);
         bool Current() => !closed && pending.IsCurrent && connection == peer && session.Id == detail?.Id;
         try
         {
@@ -96,70 +95,101 @@ public sealed partial class Workbench
             var result = await prior.LoadAsync(query, move, (term, cursor, ct) =>
                 peer.TreePageAsync(session.Id, term, cursor, FilePage.Size, ct), pending.Token);
             if (!Current()) return;
-            if (!Interactive || detail?.Version != session.Version)
-            {
-                listFailed = true;
-                FilePageLabel.Text = "Workspace changed. Reload files.";
-                return;
-            }
-            page = result;
-            settingPaths = true;
-            try
-            {
-                Paths.ItemsSource = result.Files;
-                Paths.SelectedItem = opened != null && result.Files.Contains(opened.Path) ? opened.Path : null;
-                FileTree.RootNodes.Clear();
-                FileTree.Visibility = Show(query.Length == 0);
-                FileMatches.Visibility = Show(query.Length != 0);
-                FileMatches.ItemsSource = result.Matches;
-                foreach (var item in result.Roots) FileTree.RootNodes.Add(Node(item));
-                FilePageLabel.Text = result.Summary;
-            }
-            finally { settingPaths = false; }
+            DisplayFilePage(result, query, session);
         }
         catch (OperationCanceledException) when (pending.Token.IsCancellationRequested)
         {
             // The next search owns the file list and its status.
         }
-        catch (GaiaApiException ex) when (ex.StatusCode == HttpStatusCode.Conflict && move != 0)
+        catch (Exception ex) when (FileReadFailure(ex))
         {
             if (!Current()) return;
-            if (busy)
-            {
-                listFailed = true;
-                FilePageLabel.Text = "Files changed. Reload files.";
-                return;
-            }
-            await LoadFilesAsync();
-            if (!closed && detail?.Id == session.Id && !listFailed && FileQuery.Text == query)
-                FilePageLabel.Text = $"Files changed · {page.Summary}";
-        }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException or
-            GaiaApiException or InvalidDataException or ArgumentException or ObjectDisposedException)
-        {
-            if (!Current()) return;
-            if (ex is GaiaApiException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound })
-            {
-                if (guarded) throw;
-                if (busy)
-                {
-                    // A different action owns the session now. Do not throw into the
-                    // search event or disconnect while that action is awaiting a reply.
-                    requiresRefresh = listFailed = true;
-                    FilePageLabel.Text = "Check access. Refresh the workspace.";
-                    return;
-                }
-                await GuardedAsync(() => Task.FromException(ex));
-                return;
-            }
-            listFailed = true;
-            FilePageLabel.Text = "Couldn’t load files.";
+            if (guarded && FileAccessDenied(ex)) throw;
+            await HandleFileReadErrorAsync(ex, move, session.Id, query);
         }
         finally
         {
             if (pending.Finish() && !closed)
-                UpdateFileControls(Interactive && !busy && CanSwitchFile && !requiresRefresh);
+                UpdateFileControls(CanBrowseFiles);
         }
+    }
+
+    private void BeginFileSearch(string query)
+    {
+        if (Paths.ItemsSource == null) FilePanel.IsPaneOpen = true;
+        listFailed = false;
+        FilePageLabel.Text = query.Length == 0 ? "Loading files…" : "Searching…";
+        UpdateFileControls(CanBrowseFiles);
+    }
+
+    private static bool FileReadFailure(Exception error) =>
+        error is HttpRequestException or JsonException or OperationCanceledException or
+            GaiaApiException or InvalidDataException or ArgumentException or ObjectDisposedException;
+
+    private static bool FileAccessDenied(Exception error) =>
+        error is GaiaApiException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound };
+
+    private async Task HandleFileReadErrorAsync(Exception error, int move, string session, string query)
+    {
+        if (error is GaiaApiException { StatusCode: HttpStatusCode.Conflict } && move != 0)
+            await ReloadChangedFilesAsync(session, query);
+        else if (FileAccessDenied(error))
+            await HandleFileAccessErrorAsync(error);
+        else
+        {
+            listFailed = true;
+            FilePageLabel.Text = "Couldn’t load files.";
+        }
+    }
+
+    private void DisplayFilePage(FilePage result, string query, CodeSession session)
+    {
+        if (!Interactive || detail?.Version != session.Version)
+        {
+            listFailed = true;
+            FilePageLabel.Text = "Workspace changed. Reload files.";
+            return;
+        }
+        page = result;
+        settingPaths = true;
+        try
+        {
+            Paths.ItemsSource = result.Files;
+            Paths.SelectedItem = opened != null && result.Files.Contains(opened.Path) ? opened.Path : null;
+            FileTree.RootNodes.Clear();
+            FileTree.Visibility = Show(query.Length == 0);
+            FileMatches.Visibility = Show(query.Length != 0);
+            FileMatches.ItemsSource = result.Matches;
+            foreach (var item in result.Roots) FileTree.RootNodes.Add(Node(item));
+            FilePageLabel.Text = result.Summary;
+        }
+        finally { settingPaths = false; }
+    }
+
+    private async Task ReloadChangedFilesAsync(string session, string query)
+    {
+        if (busy)
+        {
+            listFailed = true;
+            FilePageLabel.Text = "Files changed. Reload files.";
+            return;
+        }
+        await LoadFilesAsync();
+        if (!closed && detail?.Id == session && !listFailed && FileQuery.Text == query)
+            FilePageLabel.Text = $"Files changed · {page.Summary}";
+    }
+
+    private async Task HandleFileAccessErrorAsync(Exception ex)
+    {
+        if (busy)
+        {
+            // A different action owns the session now. Do not throw into the
+            // search event or disconnect while that action is awaiting a reply.
+            requiresRefresh = listFailed = true;
+            FilePageLabel.Text = "Check access. Refresh the workspace.";
+            return;
+        }
+        await GuardedAsync(() => Task.FromException(ex));
     }
 
     private void PathInvoked(object sender, ItemClickEventArgs args)

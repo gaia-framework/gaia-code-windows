@@ -5,7 +5,7 @@ param()
 
 $ErrorActionPreference = 'Stop'
 $account = az account show --only-show-errors --output json | ConvertFrom-Json
-if ($LASTEXITCODE -or !$env:AZURE_CLIENT_ID -or $account.user.type -ne 'servicePrincipal' -or
+if ($LASTEXITCODE -or -not $env:AZURE_CLIENT_ID -or $account.user.type -ne 'servicePrincipal' -or
     $account.user.name -ne $env:AZURE_CLIENT_ID -or $account.id -ne $env:AZURE_SUBSCRIPTION_ID -or
     $account.tenantId -ne $env:AZURE_TENANT_ID) {
     throw 'Expected the dedicated release identity in the approved tenant and subscription.'
@@ -24,21 +24,21 @@ $resource = "https://management.azure.com/subscriptions/$($account.id)/resourceG
     "$env:AZURE_SIGNING_ACCOUNT/certificateProfiles/$env:AZURE_SIGNING_PROFILE"
 function Get-ReleaseMetadata([string] $Path) {
     $response = az rest --method get --url "$resource$Path" --only-show-errors --output json | ConvertFrom-Json
-    if ($LASTEXITCODE -or !$response) { throw 'Unable to inspect the certificate profile.' }
+    if ($LASTEXITCODE -or -not $response) { throw 'Unable to inspect the certificate profile.' }
     return $response
 }
 
 $profileInfo = (Get-ReleaseMetadata '?api-version=2025-10-13').properties
 if ($profileInfo.status -ne 'Active' -or $profileInfo.provisioningState -ne 'Succeeded' -or
-    $profileInfo.profileType -ne 'PublicTrust' -or !$false.Equals($profileInfo.includeStreetAddress) -or
-    !$false.Equals($profileInfo.includePostalCode)) {
+    $profileInfo.profileType -ne 'PublicTrust' -or -not $false.Equals($profileInfo.includeStreetAddress) -or
+    -not $false.Equals($profileInfo.includePostalCode)) {
     throw 'Require an active Public Trust profile with street and postal code excluded.'
 }
 
 $access = Get-ReleaseMetadata '/providers/Microsoft.Authorization/permissions?api-version=2022-04-01'
 $signer = $access.value | Where-Object {
     $_.dataActions -contains 'Microsoft.CodeSigning/certificateProfiles/Sign/action' -and
-        !$_.notDataActions -and !$_.condition -and !$_.conditionVersion
+        -not $_.notDataActions -and -not $_.condition -and -not $_.conditionVersion
 }
-if (!$signer -or $access.nextLink) { throw 'Missing or indeterminate profile signer grant.' }
+if (-not $signer -or $access.nextLink) { throw 'Missing or indeterminate profile signer grant.' }
 Write-Output 'Verified release identity, signing action and certificate profile privacy.'

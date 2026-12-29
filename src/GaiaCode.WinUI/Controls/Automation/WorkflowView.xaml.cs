@@ -122,7 +122,7 @@ public sealed partial class WorkflowView : UserControl
     private void AddStep(object sender, RoutedEventArgs args)
     {
         if (Routine.SelectedItem is not CodeRoutine row) return;
-        var after = Requirements.Children.OfType<CheckBox>().Where(box => box.IsChecked == true)
+        var after = Requirements.Children.OfType<CheckBox>().Where(box => box.IsChecked is true)
             .Select(box => (string)box.Tag).ToArray();
         plan.Add(row.Id, after);
         Edit();

@@ -49,7 +49,7 @@ public sealed class SharedBrowserViewModel(IBrowserLink link) : IDisposable
         (target.Kind != "workspace" || WorkspaceReady) && target.AllowsAddress(address);
 
     public bool CanSend(string operation) => !disposed && !Busy && !NeedsRefresh &&
-        (!Paused || operation is "close" or "takeover") && Session?.Allows(operation) == true &&
+        (!Paused || operation is "close" or "takeover") && Session?.Allows(operation) is true &&
         (Session.Kind != "chrome" || operation is not ("closeTab" or "newTab"));
 
     public CodeBrowserTarget? CurrentTarget => Targets.FirstOrDefault(item => item.Id == Session?.TargetId);
@@ -90,18 +90,7 @@ public sealed class SharedBrowserViewModel(IBrowserLink link) : IDisposable
         {
             if (command.Op == "close")
             {
-                await link.StopAsync(source, token);
-                if (token.IsCancellationRequested) return;
-                Session = null;
-                Paused = false;
-                if (source.Kind == "chrome")
-                {
-                    // Stop consumes the desktop's offer. The same desktop ID may
-                    // reappear only after a new share is explicitly discovered.
-                    Targets = Targets.Where(item => item.Id != source.TargetId).ToArray();
-                    Notice = "Sharing ended. To reconnect, share tabs in Chrome and refresh destinations.";
-                }
-
+                await CloseAsync(source, token);
                 return;
             }
 
@@ -109,6 +98,21 @@ public sealed class SharedBrowserViewModel(IBrowserLink link) : IDisposable
             if (!token.IsCancellationRequested)
                 Session = Paused ? next with { Jpeg = null } : next;
         }, source, command.Op);
+    }
+
+    private async Task CloseAsync(CodeBrowserSession source, CancellationToken token)
+    {
+        await link.StopAsync(source, token);
+        if (token.IsCancellationRequested) return;
+        Session = null;
+        Paused = false;
+        if (source.Kind == "chrome")
+        {
+            // Stop consumes the desktop's offer. The same desktop ID may
+            // reappear only after a new share is explicitly discovered.
+            Targets = Targets.Where(item => item.Id != source.TargetId).ToArray();
+            Notice = "Sharing ended. To reconnect, share tabs in Chrome and refresh destinations.";
+        }
     }
 
     public void Pause()
@@ -213,21 +217,7 @@ public sealed class SharedBrowserViewModel(IBrowserLink link) : IDisposable
         {
             try
             {
-                // Resolve stale ownership and removed sessions without replaying a click or keystroke.
-                var catalog = await link.DiscoverAsync(token);
-                if (token.IsCancellationRequested) return;
-                Targets = catalog.Targets;
-                Session = catalog.Session;
-                if (Session != null && Paused) Session = Session with { Jpeg = null };
-                if (Session == null) Paused = false;
-                NeedsRefresh = false;
-                Notice = Session switch
-                {
-                    not null => "Browser changed. Check who has control before trying again.",
-                    null when opening && status == HttpStatusCode.Conflict =>
-                        "Couldn’t open a browser. Wait for the current turn to finish or close another connection.",
-                    _ => "Browser closed. Check the last action before reopening."
-                };
+                await RediscoverAsync(status.Value, opening, token);
                 return;
             }
             catch (Exception failure) when (failure is not OutOfMemoryException)
@@ -257,6 +247,25 @@ public sealed class SharedBrowserViewModel(IBrowserLink link) : IDisposable
         }
         else if (Session != null)
             Session = Session with { Jpeg = null };
+    }
+
+    private async Task RediscoverAsync(HttpStatusCode status, bool opening, CancellationToken token)
+    {
+        // Resolve stale ownership and removed sessions without replaying a click or keystroke.
+        var catalog = await link.DiscoverAsync(token);
+        if (token.IsCancellationRequested) return;
+        Targets = catalog.Targets;
+        Session = catalog.Session;
+        if (Session != null && Paused) Session = Session with { Jpeg = null };
+        if (Session == null) Paused = false;
+        NeedsRefresh = false;
+        Notice = Session switch
+        {
+            not null => "Browser changed. Check who has control before trying again.",
+            null when opening && status == HttpStatusCode.Conflict =>
+                "Couldn’t open a browser. Wait for the current turn to finish or close another connection.",
+            _ => "Browser closed. Check the last action before reopening."
+        };
     }
 
     private static HttpStatusCode? Status(Exception exception) => exception switch

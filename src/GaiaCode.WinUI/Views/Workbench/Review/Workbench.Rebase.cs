@@ -12,69 +12,80 @@ public sealed partial class Workbench
     private async void RebaseClick(object sender, RoutedEventArgs args)
     {
         if (dirty || stale || requiresRefresh || sending || connection == null ||
-            detail is not { } session || access?.CanRebase(session) != true)
+            detail is not { } session || access?.CanRebase(session) is not true)
             return;
 
-        await GuardedAsync(async () =>
+        await GuardedAsync(() => ReviewRebaseAsync(connection, access, session));
+    }
+
+    private async Task ReviewRebaseAsync(CodeConnection peer, CodeCapabilities capabilities, CodeSession session)
+    {
+        try
         {
-            var peer = connection;
-            var capabilities = access;
-            try
+            var first = await peer.Sessions.PreviewRebaseAsync(capabilities, session);
+            if (first.Base == first.Target)
             {
-                var first = await peer.Sessions.PreviewRebaseAsync(capabilities, session);
-                if (first.Base == first.Target)
-                {
-                    await ReadDialog("Already up to date", Label("The task already starts from the latest source tip.")).ShowAsync();
-                    return;
-                }
-
-                var model = new RebaseViewModel(first);
-
-                while (!closed && peer == connection && detail == session)
-                {
-                    var dialog = RebaseDialog(session, model);
-                    var decision = await dialog.ShowAsync();
-                    if (decision != ContentDialogResult.Primary || closed || !model.Complete ||
-                        peer != connection || detail != session)
-                        return;
-
-                    if (peer.ExpiresAt <= DateTimeOffset.UtcNow)
-                    {
-                        await ExpireAsync();
-                        return;
-                    }
-
-                    var choices = model.CollectChoices();
-                    if (model.Preview.Ready)
-                    {
-                        var result = await peer.Sessions.ApplyRebaseAsync(
-                            capabilities, session, Guid.NewGuid(), model.Preview, choices);
-                        if (closed)
-                            return;
-
-                        await ReleaseShellAsync();
-                        ResetFiles();
-                        Accept(result);
-                        View.SelectedItem = View.Items[0];
-                        DisplayPanel();
-                        return;
-                    }
-
-                    var next = await peer.Sessions.ResolveRebaseAsync(
-                        capabilities, session, Guid.NewGuid(), model.Preview, choices);
-                    model.Advance(next);
-                }
+                await ReadDialog("Already up to date", Label("The task already starts from the latest source tip.")).ShowAsync();
+                return;
             }
-            catch (GaiaApiException error) when (error.StatusCode == HttpStatusCode.Conflict)
+
+            var model = new RebaseViewModel(first);
+            await ResolveRebaseAsync(peer, capabilities, session, model);
+        }
+        catch (GaiaApiException error) when (error.StatusCode == HttpStatusCode.Conflict)
+        {
+            requiresRefresh = true;
+            Warn("The rebase could not be confirmed. Refresh and review the branch and source before trying again.");
+        }
+        catch (GaiaApiException error) when (error.StatusCode == HttpStatusCode.UnprocessableEntity)
+        {
+            Warn("This history or conflict needs a local Git checkout. No rebase was confirmed.");
+        }
+    }
+
+    private async Task ResolveRebaseAsync(CodeConnection peer, CodeCapabilities capabilities, CodeSession session,
+        RebaseViewModel model)
+    {
+        while (!closed && peer == connection && detail == session)
+        {
+            var dialog = RebaseDialog(session, model);
+            var decision = await dialog.ShowAsync();
+            if (decision != ContentDialogResult.Primary || closed || !model.Complete ||
+                peer != connection || detail != session)
+                return;
+
+            if (peer.ExpiresAt <= DateTimeOffset.UtcNow)
             {
-                requiresRefresh = true;
-                Warn("The rebase could not be confirmed. Refresh and review the branch and source before trying again.");
+                await ExpireAsync();
+                return;
             }
-            catch (GaiaApiException error) when (error.StatusCode == HttpStatusCode.UnprocessableEntity)
+
+            var choices = model.CollectChoices();
+            if (model.Preview.Ready)
             {
-                Warn("This history or conflict needs a local Git checkout. No rebase was confirmed.");
+                await ApplyRebaseAsync(peer, capabilities, session, model, choices);
+                return;
             }
-        });
+
+            var next = await peer.Sessions.ResolveRebaseAsync(
+                capabilities, session, Guid.NewGuid(), model.Preview, choices);
+            model.Advance(next);
+        }
+    }
+
+    private async Task ApplyRebaseAsync(CodeConnection peer, CodeCapabilities capabilities, CodeSession session,
+        RebaseViewModel model, CodeRebaseChoice[] choices)
+    {
+        var result = await peer.Sessions.ApplyRebaseAsync(
+            capabilities, session, Guid.NewGuid(), model.Preview, choices);
+        if (closed)
+            return;
+
+        await ReleaseShellAsync();
+        ResetFiles();
+        Accept(result);
+        View.SelectedItem = View.Items[0];
+        DisplayPanel();
     }
 
     private ContentDialog RebaseDialog(CodeSession session, RebaseViewModel model)

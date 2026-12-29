@@ -20,8 +20,8 @@ public sealed partial class RunActivityView : UserControl
 
     internal bool HasResponseActions
     {
-        get => RunMenu.Visibility != Visibility.Visible;
-        set => RunMenu.Visibility = Show(!value);
+        get => this.RunMenu.Visibility != Visibility.Visible;
+        set => this.RunMenu.Visibility = Show(!value);
     }
 
     internal Action<Button>? BindFile { get; set; }

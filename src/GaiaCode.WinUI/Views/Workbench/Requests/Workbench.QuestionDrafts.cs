@@ -90,7 +90,7 @@ public sealed partial class Workbench
         try
         {
             var saved = await drafts.ReadAsync(file, DateTimeOffset.UtcNow);
-            if (saved == null || closed || !ReferenceEquals(task, detail) || current != group || current?.HasUserInput == true)
+            if (saved == null || closed || !ReferenceEquals(task, detail) || current != group || current?.HasUserInput is true)
                 return;
 
             if (current != null && current.Restore(saved))

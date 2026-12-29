@@ -209,78 +209,91 @@ public sealed class DocumentViewer : Grid
         };
         return view;
 
-        void Requested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
-        {
-            if (view == browser && page is { } active &&
-                e.ResourceContext == CoreWebView2WebResourceContext.Document &&
-                e.Request.Method == "GET" && Matches(e.Request.Uri, active))
-            {
-                var content = active.Stream.CloneStream();
-                e.Response = environment.CreateWebResourceResponse(content, 200, "OK", Headers);
-            }
-            else e.Response = environment.CreateWebResourceResponse(null, 403, "Offline preview", "");
-        }
+        void Requested(object? sender, CoreWebView2WebResourceRequestedEventArgs e) =>
+            ServeDocument(view, environment, e);
 
-        void Starting(object? sender, CoreWebView2NavigationStartingEventArgs e)
-        {
-            if (e.Uri == "about:blank") return;
-            e.Cancel = view != browser || page == null || e.IsUserInitiated ||
-                !e.Uri.StartsWith("data:text/html;", StringComparison.OrdinalIgnoreCase);
-            if (!e.Cancel) wrapperId = e.NavigationId;
-        }
+        void Starting(object? sender, CoreWebView2NavigationStartingEventArgs e) =>
+            StartWrapper(view, e);
 
         void Completed(object? sender, CoreWebView2NavigationCompletedEventArgs e)
         {
             // A failed navigation from the preceding tab can arrive after the next tab has opened.
-            if (e.NavigationId == wrapperId) CheckNavigation(e);
+            if (e.NavigationId == wrapperId) CheckNavigation(view, e);
         }
 
-        void FrameStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
-        {
-            if (e.Uri == "about:blank") return;
-            var active = page;
-            if (view == browser && active != null && Matches(e.Uri, active))
-            {
-                frameId = e.NavigationId;
-                return;
-            }
-            e.Cancel = true;
-            if (view == browser && active != null && e.IsUserInitiated && active.Links.TryGetValue(e.Uri, out var link))
-                DispatcherQueue.TryEnqueue(() =>
-                {
-                    if (view == browser && ReferenceEquals(page, active)) OpenRequested?.Invoke(link);
-                });
-        }
+        void FrameStarting(object? sender, CoreWebView2NavigationStartingEventArgs e) =>
+            StartFrame(view, e);
 
         void FrameCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
         {
             if (view != browser || e.NavigationId != frameId) return;
-            CheckNavigation(e);
+            CheckNavigation(view, e);
 #if GAIA_SMOKE
             if (e.IsSuccess) frameReady?.TrySetResult();
 #endif
         }
 
-        void Failed(object? sender, CoreWebView2ProcessFailedEventArgs e)
-        {
-            if (e.ProcessFailedKind is CoreWebView2ProcessFailedKind.BrowserProcessExited or
-                CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.FrameRenderProcessExited)
-                DispatcherQueue.TryEnqueue(() =>
-                {
-                    if (browser == view) Unavailable();
-                });
-        }
+        void Failed(object? sender, CoreWebView2ProcessFailedEventArgs e) =>
+            HandleProcessFailure(view, e.ProcessFailedKind);
+    }
 
-        void CheckNavigation(CoreWebView2NavigationCompletedEventArgs e)
+    private void ServeDocument(WebView2 view, CoreWebView2Environment environment,
+        CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        if (view == browser && page is { } active &&
+            e.ResourceContext == CoreWebView2WebResourceContext.Document &&
+            e.Request.Method == "GET" && Matches(e.Request.Uri, active))
         {
-            if (view != browser || page == null || e.IsSuccess ||
-                e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
-            var failed = page;
+            var content = active.Stream.CloneStream();
+            e.Response = environment.CreateWebResourceResponse(content, 200, "OK", Headers);
+        }
+        else e.Response = environment.CreateWebResourceResponse(null, 403, "Offline preview", "");
+    }
+
+    private void StartWrapper(WebView2 view, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (e.Uri == "about:blank") return;
+        e.Cancel = view != browser || page == null || e.IsUserInitiated ||
+            !e.Uri.StartsWith("data:text/html;", StringComparison.OrdinalIgnoreCase);
+        if (!e.Cancel) wrapperId = e.NavigationId;
+    }
+
+    private void StartFrame(WebView2 view, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (e.Uri == "about:blank") return;
+        var active = page;
+        if (view == browser && active != null && Matches(e.Uri, active))
+        {
+            frameId = e.NavigationId;
+            return;
+        }
+        e.Cancel = true;
+        if (view == browser && active != null && e.IsUserInitiated && active.Links.TryGetValue(e.Uri, out var link))
             DispatcherQueue.TryEnqueue(() =>
             {
-                if (browser == view && ReferenceEquals(page, failed)) Unavailable();
+                if (view == browser && ReferenceEquals(page, active)) OpenRequested?.Invoke(link);
             });
-        }
+    }
+
+    private void HandleProcessFailure(WebView2 view, CoreWebView2ProcessFailedKind kind)
+    {
+        if (kind is CoreWebView2ProcessFailedKind.BrowserProcessExited or
+            CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.FrameRenderProcessExited)
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (browser == view) Unavailable();
+            });
+    }
+
+    private void CheckNavigation(WebView2 view, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        if (view != browser || page == null || e.IsSuccess ||
+            e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
+        var failed = page;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (browser == view && ReferenceEquals(page, failed)) Unavailable();
+        });
     }
 
     private static bool Matches(string uri, Page document) =>

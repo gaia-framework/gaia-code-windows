@@ -14,15 +14,24 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private const string FixtureScript = "src/main.js";
+    private const string FixtureToken = "fixture";
+    private const string RangeScope = "range";
+
     // Test-only peer. Listen on an ephemeral loopback port and never execute commands or write a checkout.
     private sealed partial class ToolsFixture : IDisposable
     {
+        private const string ReviewModel = "Review";
+        private const string ServiceUnavailable = "503 Service Unavailable";
+        private const string VoiceExchangeRoute = "/api/v1/code/voice/exchange";
+        private const string VoiceHistoryRoute = "/api/v1/code/voice/history?";
+
         private readonly TcpListener listener = new(IPAddress.Loopback, 0);
         private readonly CancellationTokenSource stop = new(TimeSpan.FromSeconds(55));
         private readonly CodeSession task = new("demo", "Improve the calendar layout", "Calendar", "gaia/demo",
-            "Managed", "Review", "review", 3, DateTimeOffset.UtcNow, "Updated the narrow layout and its tests.",
+            "Managed", ReviewModel, "review", 3, DateTimeOffset.UtcNow, "Updated the narrow layout and its tests.",
             new("e85d7204e1a3", "diff --git a/src/main.js b/src/main.js\n--- a/src/main.js\n+++ b/src/main.js\n@@ -1 +1 @@\n-const gap = 4;\n+const gap = 8;",
-                false, [new("Layout", "passed", "12 passed")], [new("src/main.js", "M")], "cffa0206a628"), "managed")
+                false, [new("Layout", "passed", "12 passed")], [new(FixtureScript, "M")], "cffa0206a628"), "managed")
         {
             CommitRevision = "e85d7204e1a3",
             CommitSha = "e85d7204e1a3",
@@ -52,141 +61,7 @@ public sealed partial class Workbench
                 {
                     using var client = await listener.AcceptTcpClientAsync(token);
                     using var stream = client.GetStream();
-                    using var reader = new StreamReader(stream, Encoding.ASCII);
-                    if (await reader.ReadLineAsync(token) is not string firstLine)
-                        continue;
-                    var request = firstLine.Split(' ');
-                    var route = request[1];
-                    bool authenticated = false;
-                    int length = 0;
-                    var chunked = false;
-                    while (await reader.ReadLineAsync(token) is { Length: > 0 } header)
-                    {
-                        if (header.Equals("Authorization: Bearer fixture", StringComparison.OrdinalIgnoreCase)) authenticated = true;
-                        if (header.Equals("Transfer-Encoding: chunked", StringComparison.OrdinalIgnoreCase)) chunked = true;
-                        if (header.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
-                            length = int.Parse(header.Split(':')[1]);
-                    }
-                    var content = new StringBuilder();
-                    // Allow one PCM frame or a single attachment chunk, including JSON escaping.
-                    int maximum = route switch
-                    {
-                        "/api/v1/code/attachments" when WithMedia => 512 * 1024,
-                        "/api/v1/code/voice/exchange" when Endurance != null => 96 * 1024,
-                        _ => 8192
-                    };
-                    do
-                    {
-                        if (chunked) length = Convert.ToInt32(await reader.ReadLineAsync(token), 16);
-                        if (length == 0) break;
-                        if (length > maximum - content.Length) throw new InvalidDataException();
-                        var block = new char[length];
-                        await reader.ReadBlockAsync(block, token);
-                        content.Append(block);
-                        if (chunked) await reader.ReadLineAsync(token);
-                    } while (chunked);
-                    using var payload = JsonDocument.Parse(content.Length > 0 ? content.ToString() : "{}");
-                    if (WithTools && route.EndsWith("/renew", StringComparison.Ordinal)) Ensure(request[0] == "POST" && authenticated);
-                    if (WithTools && route.Contains("/activity/", StringComparison.Ordinal)) Ensure(request[0] == "GET" && authenticated);
-                    object reply;
-                    var status = "200 OK";
-                    if (WithMedia && route.Contains("/attachments", StringComparison.Ordinal))
-                    {
-                        Ensure(authenticated);
-                        if (request[0] == "GET" && Preparing > 0)
-                        {
-                            Preparing--;
-                            status = "409 Conflict";
-                            reply = new { message = "Attachment is still being prepared" };
-                        }
-                        else reply = MediaReply(route, payload.RootElement);
-                    }
-                    else if (Endurance != null && route == "/api/v1/code/voice/exchange")
-                    {
-                        Ensure(authenticated && request[0] == "POST");
-                        (reply, status) = await Endurance.ExchangeAsync(payload.RootElement, token);
-                    }
-                    else if (FailPageOnce && route.StartsWith("/api/v1/code/sessions/demo/history?", StringComparison.Ordinal))
-                    {
-                        Ensure(authenticated && request[0] == "GET");
-                        FailPageOnce = false;
-                        status = "503 Service Unavailable";
-                        reply = new { message = "History interrupted." };
-                    }
-                    else if (FailOlderMessagesOnce && route.StartsWith("/api/v1/code/voice/history?", StringComparison.Ordinal) &&
-                        route.Contains("&before=prior", StringComparison.Ordinal))
-                    {
-                        Ensure(authenticated && request[0] == "GET");
-                        FailOlderMessagesOnce = false;
-                        status = "503 Service Unavailable";
-                        reply = new { message = "Call history interrupted." };
-                    }
-                    else if (DisabledSpeech && route.StartsWith("/api/v1/code/voice/history?", StringComparison.Ordinal))
-                    {
-                        status = "404 Not Found";
-                        reply = new { message = "Code speech is disabled on this server." };
-                    }
-                    else if (StopCase != null && route == "/api/v1/code/sessions/demo/stop")
-                    {
-                        Ensure(authenticated && request[0] == "POST");
-                        (reply, status) = StopResponse(payload.RootElement);
-                    }
-                    else if (RejectFirstBrowser && route == "/api/v1/code/sessions/demo/browser" &&
-                        payload.RootElement.GetProperty("op").GetString() == "open")
-                    {
-                        Ensure(authenticated && request[0] == "POST");
-                        RejectFirstBrowser = false;
-                        reply = new { message = "Workspace launch unavailable." };
-                        status = "503 Service Unavailable";
-                    }
-                    else if (FailStatusRead && route == "/api/v1/code/sessions/demo")
-                    {
-                        Ensure(authenticated && request[0] == "GET");
-                        FailStatusRead = false;
-                        reply = new { message = "Reconnect to read status." };
-                        status = "503 Service Unavailable";
-                    }
-                    else reply = Respond(route, payload.RootElement);
-                    if (route.EndsWith("/approval", StringComparison.Ordinal))
-                    {
-                        Ensure(authenticated && request[0] == "POST");
-                        if (Conflict)
-                        {
-                            Conflict = false;
-                            status = "409 Conflict";
-                            reply = new { message = "A newer request is pending." };
-                        }
-                    }
-                    if (WithQuestions && route.EndsWith("/answer", StringComparison.Ordinal) && LoseAnswerReceipt)
-                    {
-                        LoseAnswerReceipt = false;
-                        status = "503 Service Unavailable";
-                        reply = new { message = "The answer was saved but the receipt was lost." };
-                    }
-                    if (WithSteering && route.EndsWith("/steer", StringComparison.Ordinal) && HoldSteeringReceipt is { } held)
-                    {
-                        HoldSteeringReceipt = null;
-                        await held.Task.WaitAsync(token);
-                        continue;
-                    }
-                    if (WithSteering && route.EndsWith("/steer", StringComparison.Ordinal) && LoseSteeringReceipt)
-                    {
-                        LoseSteeringReceipt = false;
-                        status = "503 Service Unavailable";
-                        reply = new { message = "The guidance was saved but the receipt was lost." };
-                    }
-                    if (route.EndsWith("/shell", StringComparison.Ordinal) && RejectAfter != null &&
-                        payload.RootElement.TryGetProperty("action", out var action) && action.GetString() == RejectAfter)
-                    {
-                        // The debugger advanced its sequence, then the acknowledgement failed.
-                        RejectAfter = null;
-                        status = "503 Service Unavailable";
-                        reply = new { message = "No response from the guest." };
-                    }
-                    byte[] body = JsonSerializer.SerializeToUtf8Bytes(reply, JsonSerializerOptions.Web);
-                    await stream.WriteAsync(Encoding.ASCII.GetBytes(
-                        $"HTTP/1.1 {status}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\n\r\n"), token);
-                    await stream.WriteAsync(body, token);
+                    await HandleClientAsync(stream, token);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
                 catch (IOException error) when (error.InnerException is SocketException)
@@ -194,6 +69,177 @@ public sealed partial class Workbench
                     // Switching tasks cancels in-flight reads. Keep serving the next request.
                 }
             }
+        }
+
+        private async Task HandleClientAsync(NetworkStream stream, CancellationToken token)
+        {
+            using var reader = new StreamReader(stream, Encoding.ASCII);
+            if (await reader.ReadLineAsync(token) is not string firstLine) return;
+            var request = firstLine.Split(' ');
+            var route = request[1];
+            var (authenticated, length, chunked) = await ReadHeadersAsync(reader, token);
+            using var payload = await ReadPayloadAsync(reader, route, length, chunked, token);
+            var response = await RespondAsync(request[0], route, authenticated, payload.RootElement, token);
+            var receipt = await ApplyReceiptAsync(request[0], route, authenticated, payload.RootElement, response, token);
+            if (receipt is { } confirmed)
+                await WriteReplyAsync(stream, confirmed.Body, confirmed.Status, token);
+        }
+
+        private static async Task<(bool Authenticated, int Length, bool Chunked)> ReadHeadersAsync(
+            StreamReader reader, CancellationToken token)
+        {
+            bool authenticated = false;
+            int length = 0;
+            var chunked = false;
+            while (await reader.ReadLineAsync(token) is { Length: > 0 } header)
+            {
+                if (header.Equals("Authorization: Bearer " + FixtureToken, StringComparison.OrdinalIgnoreCase)) authenticated = true;
+                if (header.Equals("Transfer-Encoding: chunked", StringComparison.OrdinalIgnoreCase)) chunked = true;
+                if (header.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                    length = int.Parse(header.Split(':')[1]);
+            }
+            return (authenticated, length, chunked);
+        }
+
+        private async Task<JsonDocument> ReadPayloadAsync(StreamReader reader, string route, int length, bool chunked,
+            CancellationToken token)
+        {
+            var content = new StringBuilder();
+            // Allow one PCM frame or a single attachment chunk, including JSON escaping.
+            int maximum = route switch
+            {
+                "/api/v1/code/attachments" when WithMedia => 512 * 1024,
+                VoiceExchangeRoute when Endurance != null => 96 * 1024,
+                _ => 8192
+            };
+            do
+            {
+                if (chunked) length = Convert.ToInt32(await reader.ReadLineAsync(token), 16);
+                if (length == 0) break;
+                if (length > maximum - content.Length) throw new InvalidDataException();
+                var block = new char[length];
+                await reader.ReadBlockAsync(block, token);
+                content.Append(block);
+                if (chunked) await reader.ReadLineAsync(token);
+            } while (chunked);
+            return JsonDocument.Parse(content.Length > 0 ? content.ToString() : "{}");
+        }
+
+        private async Task<(object Body, string Status)> RespondAsync(string method, string route, bool authenticated,
+            JsonElement payload, CancellationToken token)
+        {
+            if (WithTools && route.EndsWith("/renew", StringComparison.Ordinal)) Ensure(method == "POST" && authenticated);
+            if (WithTools && route.Contains("/activity/", StringComparison.Ordinal)) Ensure(method == "GET" && authenticated);
+            if (WithMedia && route.Contains("/attachments", StringComparison.Ordinal))
+            {
+                Ensure(authenticated);
+                if (method == "GET" && Preparing > 0)
+                {
+                    Preparing--;
+                    return (new { message = "Attachment is still being prepared" }, "409 Conflict");
+                }
+                return (MediaReply(route, payload), "200 OK");
+            }
+            if (Endurance != null && route == VoiceExchangeRoute)
+            {
+                Ensure(authenticated && method == "POST");
+                return await Endurance.ExchangeAsync(payload, token);
+            }
+            return SessionResponse(method, route, authenticated, payload);
+        }
+
+        private (object Body, string Status) SessionResponse(string method, string route, bool authenticated, JsonElement payload)
+        {
+            if (HistoryFailure(method, route, authenticated) is { } failure) return failure;
+            if (StopCase != null && route == "/api/v1/code/sessions/demo/stop")
+            {
+                Ensure(authenticated && method == "POST");
+                return StopResponse(payload);
+            }
+            if (RejectFirstBrowser && route == "/api/v1/code/sessions/demo/browser" &&
+                payload.GetProperty("op").GetString() == "open")
+            {
+                Ensure(authenticated && method == "POST");
+                RejectFirstBrowser = false;
+                return (new { message = "Workspace launch unavailable." }, ServiceUnavailable);
+            }
+            if (FailStatusRead && route == "/api/v1/code/sessions/demo")
+            {
+                Ensure(authenticated && method == "GET");
+                FailStatusRead = false;
+                return (new { message = "Reconnect to read status." }, ServiceUnavailable);
+            }
+            return (Respond(route, payload), "200 OK");
+        }
+
+        private (object Body, string Status)? HistoryFailure(string method, string route, bool authenticated)
+        {
+            if (FailPageOnce && route.StartsWith("/api/v1/code/sessions/demo/history?", StringComparison.Ordinal))
+            {
+                Ensure(authenticated && method == "GET");
+                FailPageOnce = false;
+                return (new { message = "History interrupted." }, ServiceUnavailable);
+            }
+            if (FailOlderMessagesOnce && route.StartsWith(VoiceHistoryRoute, StringComparison.Ordinal) &&
+                route.Contains("&before=prior", StringComparison.Ordinal))
+            {
+                Ensure(authenticated && method == "GET");
+                FailOlderMessagesOnce = false;
+                return (new { message = "Call history interrupted." }, ServiceUnavailable);
+            }
+            if (DisabledSpeech && route.StartsWith(VoiceHistoryRoute, StringComparison.Ordinal))
+                return (new { message = "Code speech is disabled on this server." }, "404 Not Found");
+            return null;
+        }
+
+        // Apply lost acknowledgements after the simulated server has processed the operation.
+        private async Task<(object Body, string Status)?> ApplyReceiptAsync(string method, string route, bool authenticated,
+            JsonElement payload, (object Body, string Status) response, CancellationToken token)
+        {
+            if (route.EndsWith("/approval", StringComparison.Ordinal))
+            {
+                Ensure(authenticated && method == "POST");
+                if (Conflict)
+                {
+                    Conflict = false;
+                    return (new { message = "A newer request is pending." }, "409 Conflict");
+                }
+            }
+            if (WithQuestions && route.EndsWith("/answer", StringComparison.Ordinal) && LoseAnswerReceipt)
+            {
+                LoseAnswerReceipt = false;
+                return (new { message = "The answer was saved but the receipt was lost." }, ServiceUnavailable);
+            }
+            if (WithSteering && route.EndsWith("/steer", StringComparison.Ordinal))
+            {
+                if (HoldSteeringReceipt is { } held)
+                {
+                    HoldSteeringReceipt = null;
+                    await held.Task.WaitAsync(token);
+                    return null;
+                }
+                if (LoseSteeringReceipt)
+                {
+                    LoseSteeringReceipt = false;
+                    return (new { message = "The guidance was saved but the receipt was lost." }, ServiceUnavailable);
+                }
+            }
+            if (route.EndsWith("/shell", StringComparison.Ordinal) && RejectAfter != null &&
+                payload.TryGetProperty("action", out var action) && action.GetString() == RejectAfter)
+            {
+                // The debugger advanced its sequence, then the acknowledgement failed.
+                RejectAfter = null;
+                return (new { message = "No response from the guest." }, ServiceUnavailable);
+            }
+            return response;
+        }
+
+        private static async Task WriteReplyAsync(NetworkStream stream, object reply, string status, CancellationToken token)
+        {
+            byte[] body = JsonSerializer.SerializeToUtf8Bytes(reply, JsonSerializerOptions.Web);
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(
+                $"HTTP/1.1 {status}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\n\r\n"), token);
+            await stream.WriteAsync(body, token);
         }
 
         private object Respond(string route, JsonElement payload)
@@ -211,9 +257,9 @@ public sealed partial class Workbench
                 case "speech": return new CodeSpeechCatalog([], []);
                 case "history": return new { messages = Array.Empty<CodeVoiceMessage>() };
                 case "calendar" or "layout" when WithAgents: return AgentResponse(endpoint, route);
-                case "exchange" when WithTools: return new { token = "fixture", expiresAt = DateTimeOffset.UtcNow.AddSeconds(4), renewable = true };
-                case "exchange" when WithEffort: return new { token = "fixture", expiresAt = DateTimeOffset.UtcNow.AddHours(1), renewable = true };
-                case "exchange": return new { token = "fixture", expiresAt = DateTimeOffset.UtcNow.AddMinutes(10) };
+                case "exchange" when WithTools: return new { token = FixtureToken, expiresAt = DateTimeOffset.UtcNow.AddSeconds(4), renewable = true };
+                case "exchange" when WithEffort: return new { token = FixtureToken, expiresAt = DateTimeOffset.UtcNow.AddHours(1), renewable = true };
+                case "exchange": return new { token = FixtureToken, expiresAt = DateTimeOffset.UtcNow.AddMinutes(10) };
                 case "renew" when WithTools || WithEffort:
                     Ensure(!payload.EnumerateObject().Any());
                     Renewals++;
@@ -223,50 +269,62 @@ public sealed partial class Workbench
                     DetailReads++;
                     return endpoint == EditId ? new CodeRunDetail(false, Patch: CapturedPatch) :
                         new CodeRunDetail(true, Output: CapturedOutput);
-                case "capabilities":
-                    return new CodeCapabilities(true, 1, true, true,
-                    [new("managed", "Calendar", "main", "Managed", Shell: true, Interactive: true)
-                    {
-                        AgentDebug = true,
-                        AutoApproveTools = WithEffort ? ["code_workspace", "workspace_debug_start"] : null
-                    }],
-                    Interactive: true, ReviewScopes: true, Projects: WithQuestions)
-                    {
-                        BrowserSessions = WithBrowser,
-                        DelegationModes = WithAgents ? ["standard", "team"] : null,
-                        AgentEdits = WithAgents,
-                        MediaInputs = WithMedia ? new()
-                        {
-                            ["Review"] = ["image", "audio", "video"],
-                            ["Compact"] = ["image"]
-                        } : null,
-                        Model = WithQuestions ? "Calendar QA" : "Review",
-                        Models = WithQuestions switch
-                        {
-                            true => ["Calendar QA"],
-                            _ when WithTools || WithEffort || WithVoice => ["Review", "Compact", "Basic"],
-                            _ => null
-                        },
-                        TurnModels = WithTools || WithQuestions || WithEffort,
-                        DraftScope = WithEffort || WithQuestions ? new string('b', 64) : null,
-                        ReasoningEfforts = WithTools || WithQuestions || WithEffort ? new()
-                        {
-                            ["Calendar QA"] = ["medium", "high", "xhigh"],
-                            ["Review"] = ["low", "medium", "high", "xhigh"],
-                            ["Compact"] = ["none", "low"]
-                        } : null,
-                        Questions = WithQuestions || WithVoice,
-                        GroupedQuestions = WithQuestions || WithVoice,
-                        Steering = WithSteering,
-                        ToolApprovals = WithApprovals,
-                        SessionPermissions = WithEffort,
-                        RenameSessions = WithQuestions,
-                        Archive = WithQuestions,
-                        Ranges = true,
-                        MergePreview = true,
-                        Rebase = true,
-                        Extensions = [extension]
-                    };
+                case "capabilities": return CapabilitiesReply();
+                default: return TaskReply(endpoint, route, payload);
+            }
+        }
+
+        private CodeCapabilities CapabilitiesReply()
+        {
+            return new CodeCapabilities(true, 1, true, true,
+            [new("managed", "Calendar", "main", "Managed", Shell: true, Interactive: true)
+            {
+                AgentDebug = true,
+                AutoApproveTools = WithEffort ? ["code_workspace", "workspace_debug_start"] : null
+            }],
+            Interactive: true, ReviewScopes: true, Projects: WithQuestions)
+            {
+                BrowserSessions = WithBrowser,
+                DelegationModes = WithAgents ? ["standard", "team"] : null,
+                AgentEdits = WithAgents,
+                MediaInputs = WithMedia ? new()
+                {
+                    [ReviewModel] = ["image", "audio", "video"],
+                    ["Compact"] = ["image"]
+                } : null,
+                Model = WithQuestions ? "Calendar QA" : ReviewModel,
+                Models = WithQuestions switch
+                {
+                    true => ["Calendar QA"],
+                    _ when WithTools || WithEffort || WithVoice => [ReviewModel, "Compact", "Basic"],
+                    _ => null
+                },
+                TurnModels = WithTools || WithQuestions || WithEffort,
+                DraftScope = WithEffort || WithQuestions ? new string('b', 64) : null,
+                ReasoningEfforts = WithTools || WithQuestions || WithEffort ? new()
+                {
+                    ["Calendar QA"] = ["medium", "high", "xhigh"],
+                    [ReviewModel] = ["low", "medium", "high", "xhigh"],
+                    ["Compact"] = ["none", "low"]
+                } : null,
+                Questions = WithQuestions || WithVoice,
+                GroupedQuestions = WithQuestions || WithVoice,
+                Steering = WithSteering,
+                ToolApprovals = WithApprovals,
+                SessionPermissions = WithEffort,
+                RenameSessions = WithQuestions,
+                Archive = WithQuestions,
+                Ranges = true,
+                MergePreview = true,
+                Rebase = true,
+                Extensions = [extension]
+            };
+        }
+
+        private object TaskReply(string endpoint, string route, JsonElement payload)
+        {
+            switch (endpoint)
+            {
                 case "sessions" or "turns" or "queue" when WithMedia && payload.TryGetProperty("prompt", out _):
                     return MediaTurn(endpoint, payload);
                 case "sessions" or "turns" when WithEffort && payload.TryGetProperty("prompt", out _):
@@ -281,19 +339,9 @@ public sealed partial class Workbench
                 case "answer" when WithQuestions || WithVoice: return AnswerReply(payload);
                 case "queue" when WithQuestions: return QueueReply(payload);
                 case "stop" when WithQuestions: return StopReply(payload);
-                case "tree": return new CodeTree(["src/main.js"]);
+                case "tree": return new CodeTree([FixtureScript]);
                 case "diff": return task.Review!;
-                case "file" when route.Contains("&merge=target"):
-                    return new CodeMergePreview("src/main.js", "blob", "const gap = 4;", "const gap = 8;",
-                        "const gap = 12;", "<<<<<<< Current\nconst gap = 8;\n=======\nconst gap = 12;\n>>>>>>> Incoming", 1, "source-tip");
-                case "file" when payload.TryGetProperty("mergeRevision", out var tip):
-                    if (tip.GetString() == "source-tip" && payload.GetProperty("content").GetString() == "const gap = 10;") Saves++;
-                    return task with { Version = 4 };
-                case "file":
-                    var query = route.Split("?path=", 2);
-                    var path = query.Length == 2 ? Uri.UnescapeDataString(query[1]) : "src/main.js";
-                    return new CodeFile(path, Saves == 0 ? "const gap = 8;" : "const gap = 10;", "blob");
-
+                case "file": return FileReply(route, payload);
                 case "terminal":
                     if (payload.GetProperty("extensionRevision").GetString() == extension.Revision) Extensions++;
                     return new CodeCommandResult("""
@@ -307,6 +355,21 @@ public sealed partial class Workbench
 
                 default: return new { };
             }
+        }
+
+        private object FileReply(string route, JsonElement payload)
+        {
+            if (route.Contains("&merge=target"))
+                return new CodeMergePreview(FixtureScript, "blob", "const gap = 4;", "const gap = 8;",
+                    "const gap = 12;", "<<<<<<< Current\nconst gap = 8;\n=======\nconst gap = 12;\n>>>>>>> Incoming", 1, "source-tip");
+            if (payload.TryGetProperty("mergeRevision", out var tip))
+            {
+                if (tip.GetString() == "source-tip" && payload.GetProperty("content").GetString() == "const gap = 10;") Saves++;
+                return task with { Version = 4 };
+            }
+            var query = route.Split("?path=", 2);
+            var path = query.Length == 2 ? Uri.UnescapeDataString(query[1]) : FixtureScript;
+            return new CodeFile(path, Saves == 0 ? "const gap = 8;" : "const gap = 10;", "blob");
         }
     }
 
@@ -327,9 +390,9 @@ public sealed partial class Workbench
             await GuardedAsync(async () =>
             {
                 Scope.SelectedIndex = ReviewViewModel.Scopes.Length;
-                await ReadScopeAsync("range");
+                await ReadScopeAsync(RangeScope);
             });
-            Ensure(review.Scope == "range" && review.Revision == detail!.Review!.Revision);
+            Ensure(review.Scope == RangeScope && review.Revision == detail!.Review!.Revision);
             var current = await connection!.ReadAsync(id, path);
             var preview = await connection.Sessions.PreviewMergeAsync(access!, detail!, current);
             Ensure(preview.Conflicts > 0 && MergeResolution.HasMarkers(preview.Merged) && !dirty && mergeDraft == null);
@@ -395,7 +458,7 @@ public sealed partial class Workbench
         using var fixture = new ToolsFixture();
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1380, 920));
         AppWindow.Show(false);
-        await GuardedAsync(() => ConnectAsync(fixture.Start(), "fixture"));
+        await GuardedAsync(() => ConnectAsync(fixture.Start(), FixtureToken));
         timer.Stop();
         Ensure(OffersRange && detail != null && access != null);
         var initial = detail!;
@@ -410,14 +473,14 @@ public sealed partial class Workbench
         Ensure(Push.Visibility == Visibility.Collapsed);
         access = original;
         Accept(initial);
-        Ensure(AgentDebug.Visibility == Visibility.Visible && AgentDebug.IsChecked == false);
+        Ensure(AgentDebug.Visibility == Visibility.Visible && AgentDebug.IsChecked is false);
         AgentDebug.IsChecked = true;
         await GuardedAsync(async () =>
         {
             Scope.SelectedIndex = ReviewViewModel.Scopes.Length;
-            await ReadScopeAsync("range");
+            await ReadScopeAsync(RangeScope);
         });
-        Ensure(review.Scope == "range" && review.Revision == detail!.Review!.Revision);
+        Ensure(review.Scope == RangeScope && review.Revision == detail!.Review!.Revision);
         await CaptureAsync("workspace-range", ElementTheme.Light);
         Ensure(Grid.GetRow(Changes) == 0 && Grid.GetRow(CompareRange) == 0);
         var rangeSize = AppWindow.ClientSize;
@@ -434,7 +497,7 @@ public sealed partial class Workbench
         {
             View.SelectedItem = FilesTab;
             DisplayPanel();
-            await ReadFileAsync("src/main.js");
+            await ReadFileAsync(FixtureScript);
         });
         var preview = await connection!.Sessions.PreviewMergeAsync(access, detail!, opened!);
         var choice = "";
@@ -450,7 +513,7 @@ public sealed partial class Workbench
         MeasureEdit();
         Ensure(Save.IsEnabled && fixture.Saves == 0);
         await GuardedAsync(SaveFileAsync);
-        Ensure(!dirty && fixture.Saves == 1 && AgentDebug.IsChecked == false);
+        Ensure(!dirty && fixture.Saves == 1 && AgentDebug.IsChecked is false);
         View.SelectedItem = TerminalTab;
         DisplayPanel();
         var extension = access.AvailableExtensions(detail).Single();

@@ -12,6 +12,8 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private const string InterruptOperation = "interrupt";
+
     private readonly DispatcherTimer shellTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private string? shellSession;
     private CodeShell? shell;
@@ -21,25 +23,38 @@ public sealed partial class Workbench
     private bool waitingForFrame;
     private bool unconfirmedInput;
 
-    private bool LocalDebugger => access?.CanUseLocalDebugger(detail) == true;
+    private bool LocalDebugger => access?.CanUseLocalDebugger(detail) is true;
 
     private bool SupportsShell => LocalDebugger || CanUseTerminal && detail?.TargetId is { } targetId &&
-        access?.Targets?.Any(target => target.Id == targetId && target.Shell) == true;
+        access?.Targets?.Any(target => target.Id == targetId && target.Shell) is true;
 
     private void UpdateTerminal()
     {
         var enabled = SupportsShell;
         var active = enabled && shell != null && shellSession == detail?.Id;
         var input = active && !uncertain && !busy && !sending && !requiresRefresh;
+        var debugOnly = LocalDebugger || shell?.DebugOnly is true;
+
+        UpdateDebuggerControls(active, input, debugOnly);
+        UpdateShellControls(enabled, active, input, debugOnly);
+        UpdateApp();
+        UpdateShellTimer(active);
+    }
+
+    private void UpdateDebuggerControls(bool active, bool input, bool debugOnly)
+    {
         var dap = active && shell?.AvailableAdapters.Length > 0;
-        var debugOnly = LocalDebugger || shell?.DebugOnly == true;
-        var debuggerOpen = dap && (debugOnly || DebuggerToggle.IsChecked == true);
+        var debuggerOpen = dap && (debugOnly || DebuggerToggle.IsChecked is true);
         DebuggerToggle.Visibility = Show(dap && !debugOnly);
         Interrupt.Visibility = Show(!debugOnly && active);
         DebugPanel.Visibility = Show(debuggerOpen);
         DebugPanel.SetPreviewVisible(debuggerOpen && !uncertain && paneOpen && View.SelectedItem == TerminalTab);
         ShellTranscript.Visibility = ShellInput.Visibility = Show(!debuggerOpen && !debugOnly);
         DebugPanel.IsEnabled = input;
+    }
+
+    private void UpdateShellControls(bool enabled, bool active, bool input, bool debugOnly)
+    {
         WorkspaceExtensions.Visibility = Show(access?.AvailableExtensions(detail).Length > 0);
         WorkspaceExtensions.IsEnabled = !dirty && !busy && !sending && !requiresRefresh;
         RebaseBranch.IsEnabled = !dirty && !busy && !sending && !requiresRefresh && !stale;
@@ -56,6 +71,16 @@ public sealed partial class Workbench
         ShellSessionActions.Visibility = Show(active);
         EndShell.IsEnabled = active && !sending && !busy;
         OpenShell.IsEnabled = !sending && !busy && !requiresRefresh;
+        UpdateShellLabels(enabled, debugOnly, active);
+        if (enabled)
+        {
+            Execute.IsEnabled = input;
+            Command.IsEnabled = active && !busy && !uncertain;
+        }
+    }
+
+    private void UpdateShellLabels(bool enabled, bool debugOnly, bool active)
+    {
         if (uncertain && sending)
             OpenShell.Content = "Connecting…";
         else if (active || uncertain)
@@ -65,13 +90,9 @@ public sealed partial class Workbench
         EndShell.Content = debugOnly ? "End debugger" : "End shell";
         Execute.Content = enabled ? "Send" : "Run…";
         Command.PlaceholderText = enabled ? "Type a line and press Enter" : "Enter a command";
-        if (enabled)
-        {
-            Execute.IsEnabled = input;
-            Command.IsEnabled = active && !busy && !uncertain;
-        }
-
-        UpdateApp();
+    }
+    private void UpdateShellTimer(bool active)
+    {
         bool renewableApp = View.SelectedItem == AppTab && Browser.Open && shell?.IdleTimeoutSeconds > 0;
         if (active && paneOpen && (View.SelectedItem == TerminalTab || LiveRefresh || StartingApp || renewableApp) &&
             !uncertain && !closed)
@@ -94,7 +115,7 @@ public sealed partial class Workbench
         => await ConsoleOperationAsync("close");
 
     private async void BreakConsole(object sender, RoutedEventArgs args)
-        => await ConsoleOperationAsync("interrupt");
+        => await ConsoleOperationAsync(InterruptOperation);
 
     private async void OnCommandKey(object sender, KeyRoutedEventArgs args)
     {
@@ -108,7 +129,7 @@ public sealed partial class Workbench
             InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down))
         {
             args.Handled = true;
-            await ConsoleOperationAsync("interrupt");
+            await ConsoleOperationAsync(InterruptOperation);
         }
     }
 
@@ -130,23 +151,7 @@ public sealed partial class Workbench
     {
         if (shell == null || reading || sending || busy || connection == null || !SupportsShell || uncertain ||
             !PanelVisible) return;
-        if (View.SelectedItem == AppTab)
-        {
-            if (pendingFrame != null || requiresRefresh) return;
-            QueueAppResize();
-            if (LiveRefresh && !viewportTimer.IsEnabled)
-            {
-                pendingFrame = ConsoleOperationAsync("debug", debug: new("capture"), automatic: true);
-                try { await pendingFrame; }
-                finally { pendingFrame = null; }
-                return;
-            }
-
-            // A visible, paused preview should not need to download a new frame to stay usable.
-            if (!StartingApp && (shell.IdleTimeoutSeconds is not > 0 ||
-                Environment.TickCount64 - lastShellRead < Math.Clamp(shell.IdleTimeoutSeconds.Value / 2, 1, 60) * 1000L))
-                return;
-        }
+        if (View.SelectedItem == AppTab && !await ShouldReadPreviewAsync(shell)) return;
 
         var expected = shell;
         reading = true;
@@ -167,53 +172,84 @@ public sealed partial class Workbench
         }
     }
 
+    private async Task<bool> ShouldReadPreviewAsync(CodeShell currentShell)
+    {
+        if (pendingFrame != null || requiresRefresh) return false;
+        QueueAppResize();
+        if (LiveRefresh && !viewportTimer.IsEnabled)
+        {
+            pendingFrame = ConsoleOperationAsync(DebugOperation, debug: new("capture"), automatic: true);
+            try { await pendingFrame; }
+            finally { pendingFrame = null; }
+            return false;
+        }
+
+        // A paused preview only needs a keepalive near the shell's idle deadline.
+        if (StartingApp) return true;
+        if (currentShell.IdleTimeoutSeconds is not > 0) return false;
+
+        var interval = Math.Clamp(currentShell.IdleTimeoutSeconds.Value / 2, 1, 60) * 1000L;
+        return Environment.TickCount64 - lastShellRead >= interval;
+    }
+
     private void ToggleDebugger(object sender, RoutedEventArgs args)
     {
         UpdateTerminal();
     }
 
     private void DebugRequested(CodeDebugRequest request) =>
-        Observe(ConsoleOperationAsync("debug", debug: request), "Couldn’t confirm the debugger action.");
+        Observe(ConsoleOperationAsync(DebugOperation, debug: request), "Couldn’t confirm the debugger action.");
+
+    // Capturing a frame advances the same sequence as input. Queue only one
+    // gesture and never send it to a different frame, shell or task.
+    private async Task<bool> CanSendAfterFrameAsync(Task pending, CodeDebugRequest? debug)
+    {
+        if (waitingForFrame) return false;
+        var expected = shell?.Id;
+        var session = detail?.Id;
+        var tab = View.SelectedItem;
+        var frame = shell?.Debug?.Screenshot;
+        waitingForFrame = true;
+        try { await pending; }
+        finally { waitingForFrame = false; }
+
+        if (closed || expected != shell?.Id || session != detail?.Id || tab != View.SelectedItem || !paneOpen)
+            return false;
+        if (!uncertain && debug?.Action is ("click" or "browserInput") && frame != shell?.Debug?.Screenshot)
+        {
+            Warn("The page changed before your input was sent. Check the new view and try again.");
+            return false;
+        }
+        return true;
+    }
+
+    private bool CanSubmitToShell(string op, string id, CodeDebugRequest? debug)
+    {
+        if (op != "open" && (shell == null || shellSession != id)) return false;
+        if (op is "line" or InterruptOperation or DebugOperation && (uncertain || requiresRefresh)) return false;
+        if (op is "line" or InterruptOperation && (LocalDebugger || shell?.DebugOnly is true)) return false;
+        return op != DebugOperation || (debug != null && shell?.Dap is true);
+    }
 
     private async Task ConsoleOperationAsync(string op, string? line = null, CodeDebugRequest? debug = null,
         bool automatic = false)
     {
-        // A capture advances the same sequence as input. Keep at most one gesture waiting,
-        // and never apply coordinates or text to a different frame or a different task.
-        if (!automatic && pendingFrame is { } pending)
-        {
-            if (waitingForFrame) return;
-            var expected = shell?.Id;
-            var session = detail?.Id;
-            var tab = View.SelectedItem;
-            var frame = shell?.Debug?.Screenshot;
-            waitingForFrame = true;
-            try { await pending; }
-            finally { waitingForFrame = false; }
+        if (!automatic && pendingFrame is { } pending && !await CanSendAfterFrameAsync(pending, debug)) return;
+        if (closed || busy || sending || connection == null || detail == null || !SupportsShell) return;
+        if (!CanSubmitToShell(op, detail.Id, debug)) return;
 
-            if (closed || expected != shell?.Id || session != detail?.Id || tab != View.SelectedItem || !paneOpen)
-                return;
-            if (!uncertain && debug?.Action is ("click" or "browserInput") && frame != shell?.Debug?.Screenshot)
-            {
-                Warn("The page changed before your input was sent. Check the new view and try again.");
-                return;
-            }
-        }
+        var command = new ShellCommand(op, line, debug, automatic);
+        await RunShellCommandAsync(connection, detail, shell, command);
+    }
 
-        if (closed || busy || sending || connection == null || detail == null || !SupportsShell)
-            return;
-        if (op != "open" && (shell == null || shellSession != detail.Id))
-            return;
-        if (op is "line" or "interrupt" or "debug" && (uncertain || requiresRefresh))
-            return;
-        if (op is "line" or "interrupt" && (LocalDebugger || shell?.DebugOnly == true))
-            return;
-        if (op == "debug" && (debug == null || shell?.Dap != true))
-            return;
+    private sealed record ShellCommand(string Operation, string? Line, CodeDebugRequest? Debug, bool Automatic);
 
-        var current = connection;
-        var id = detail.Id;
-        var active = shell;
+    private async Task RunShellCommandAsync(CodeConnection current, CodeSession task, CodeShell? active,
+        ShellCommand command)
+    {
+        var (op, _, debug, automatic) = command;
+        var id = task.Id;
+
         bool Current() => current == connection && id == detail?.Id && !closed && ReferenceEquals(active, shell);
         if (!automatic)
         {
@@ -223,52 +259,7 @@ public sealed partial class Workbench
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(debug?.Action == "start" ? 120 : 20));
-            if (op == "close")
-            {
-                await current.CloseShellAsync(id, active!, timeout.Token);
-                if (!Current()) return;
-                ClearShell();
-                ShellState.Text = "Shell ended. The isolated copy was discarded.";
-                return;
-            }
-
-            if (op == "line")
-                Command.Text = "";
-
-            CodeShell result = op switch
-            {
-                "debug" => await current.DebugAsync(id, active!, debug!, timeout.Token),
-                "open" when View.SelectedItem == AppTab => await current.OpenDebugShellAsync(id, detail.Version, timeout.Token),
-                "open" => await current.OpenShellAsync(id, detail.Version, timeout.Token),
-                "line" => await current.SendLineAsync(id, active!, line!, timeout.Token),
-                "interrupt" => await current.InterruptShellAsync(id, active!, timeout.Token),
-                _ => throw new ArgumentException("Unknown shell operation.", nameof(op))
-            };
-
-            if (!Current()) return;
-            if (op == "open" && uncertain)
-            {
-                // The guest may have applied the gesture before losing the response. The
-                // last JPEG in its snapshot can predate that gesture. Capture, never replay.
-                if (result.Id == active?.Id && result.Sequence < active.Sequence)
-                    throw new JsonException("The reconnect returned an older shell snapshot.");
-                if (result.Debug is { Runtime: "browser", State: "running" } &&
-                    result.AvailableAdapters.Any(adapter => adapter.Id == "browser" && adapter.Offers("browser")))
-                {
-                    result = await current.DebugAsync(id, result, new("capture"), timeout.Token);
-                    if (!Current()) return;
-                    if (result.Debug is { State: "running", Screenshot: null or "" })
-                        throw new JsonException("The browser did not return a fresh image.");
-                }
-            }
-            uncertain = false;
-            unconfirmedInput = false;
-            if (debug is { Operation: "text" } && debug.Text == AppText.Text)
-                AppText.Text = "";
-            shellSession = id;
-            ShowShell(result);
-            if (!automatic && View.SelectedItem == TerminalTab && DebugPanel.Visibility != Visibility.Visible)
-                Command.Focus(FocusState.Programmatic);
+            await DispatchShellCommandAsync(current, task, active, command, Current, timeout.Token);
         }
         catch (Exception error) when (IsTransportError(error))
         {
@@ -279,6 +270,72 @@ public sealed partial class Workbench
             if (!automatic) sending = false;
             if (!closed) UpdateTerminal();
         }
+    }
+
+    private async Task DispatchShellCommandAsync(CodeConnection current, CodeSession task, CodeShell? active,
+        ShellCommand command, Func<bool> isCurrent, CancellationToken token)
+    {
+        var (op, line, debug, automatic) = command;
+        var id = task.Id;
+        if (op == "close")
+        {
+            await current.CloseShellAsync(id, active!, token);
+            if (!isCurrent()) return;
+            ClearShell();
+            ShellState.Text = "Shell ended. The isolated copy was discarded.";
+            return;
+        }
+
+        if (op == "line")
+            Command.Text = "";
+
+        CodeShell result = op switch
+        {
+            DebugOperation => await current.DebugAsync(id, active!, debug!, token),
+            "open" when View.SelectedItem == AppTab => await current.OpenDebugShellAsync(id, task.Version, token),
+            "open" => await current.OpenShellAsync(id, task.Version, token),
+            "line" => await current.SendLineAsync(id, active!, line!, token),
+            InterruptOperation => await current.InterruptShellAsync(id, active!, token),
+            _ => throw new ArgumentException("Unknown shell operation.", nameof(command))
+        };
+
+        if (!isCurrent()) return;
+        if (op == "open" && uncertain)
+        {
+            result = await RefreshReconnectedShellAsync(current, id, active, result, token);
+            if (!isCurrent()) return;
+        }
+
+        AcceptShellResult(result, id, debug, automatic);
+    }
+
+    private static async Task<CodeShell> RefreshReconnectedShellAsync(CodeConnection current, string id,
+        CodeShell? active, CodeShell result, CancellationToken token)
+    {
+        // The guest may have applied the gesture before losing the response. The
+        // last JPEG in its snapshot can predate that gesture. Capture, never replay.
+        if (result.Id == active?.Id && result.Sequence < active.Sequence)
+            throw new JsonException("The reconnect returned an older shell snapshot.");
+        if (result.Debug is { Runtime: "browser", State: "running" } &&
+            result.AvailableAdapters.Any(adapter => adapter.Id == "browser" && adapter.Offers("browser")))
+        {
+            result = await current.DebugAsync(id, result, new("capture"), token);
+            if (result.Debug is { State: "running", Screenshot: null or "" })
+                throw new JsonException("The browser did not return a fresh image.");
+        }
+        return result;
+    }
+
+    private void AcceptShellResult(CodeShell result, string id, CodeDebugRequest? debug, bool automatic)
+    {
+        uncertain = false;
+        unconfirmedInput = false;
+        if (debug is { Operation: "text" } && debug.Text == AppText.Text)
+            AppText.Text = "";
+        shellSession = id;
+        ShowShell(result);
+        if (!automatic && View.SelectedItem == TerminalTab && DebugPanel.Visibility != Visibility.Visible)
+            Command.Focus(FocusState.Programmatic);
     }
 
     private void ShowShell(CodeShell next)
@@ -320,21 +377,13 @@ public sealed partial class Workbench
 
         if (!uncertain && error is GaiaApiException { StatusCode: HttpStatusCode.UnprocessableEntity })
         {
-            ShellState.Text = "The debugger rejected that setting. Check the path, lines and selected adapter.";
-            if (View.SelectedItem == AppTab)
-            {
-                AppAuto.IsChecked = false;
-                Warn("The app request was rejected. Check the HTML path, browser support and snapshot.");
-            }
-            if (shell != null && shell.Dap)
-                DebugPanel.ShowSnapshot(shell, $"{pairedEndpoint}\n{shellSession}");
-
+            ShowRejectedSetting();
             return;
         }
 
         uncertain = true;
-        unconfirmedInput |= op is "line" or "interrupt" ||
-            op == "debug" && debug is not ({ Action: "capture" } or { Operation: "resize" });
+        unconfirmedInput |= op is "line" or InterruptOperation ||
+            op == DebugOperation && debug is not ({ Action: "capture" } or { Operation: "resize" });
         if (debug is { Operation: "text" } && debug.Text == AppText.Text)
             AppText.Text = "";
         ShellState.Text = error switch
@@ -345,6 +394,18 @@ public sealed partial class Workbench
             _ => "Connection interrupted. Reconnect to check the workspace."
         };
         UpdateTerminal();
+    }
+
+    private void ShowRejectedSetting()
+    {
+        ShellState.Text = "The debugger rejected that setting. Check the path, lines and selected adapter.";
+        if (View.SelectedItem == AppTab)
+        {
+            AppAuto.IsChecked = false;
+            Warn("The app request was rejected. Check the HTML path, browser support and snapshot.");
+        }
+        if (shell != null && shell.Dap)
+            DebugPanel.ShowSnapshot(shell, $"{pairedEndpoint}\n{shellSession}");
     }
 
     private void ClearShell()

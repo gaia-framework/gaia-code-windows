@@ -13,7 +13,7 @@ public sealed partial class Workbench
 
     private async void StopTask(object sender, RoutedEventArgs args)
     {
-        if (!Stop.IsEnabled || pendingStop != null || access?.CanCreate != true ||
+        if (!Stop.IsEnabled || pendingStop != null || access?.CanCreate is not true ||
             connection is not { } peer || detail is not { CanStop: true } session)
             return;
 
@@ -66,18 +66,23 @@ public sealed partial class Workbench
         }
 
         if (!Current()) return;
+        await ReadStopReceiptAsync(peer, session, Current);
+    }
+
+    private async Task ReadStopReceiptAsync(CodeConnection peer, CodeSession session, Func<bool> currentRequest)
+    {
         StopNoticeText.Text = "Checking stop status…";
         try
         {
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(6));
             var current = await peer.Sessions.GetAsync(session.Id, limit.Token);
-            if (Current() && current.Version >= session.Version)
+            if (currentRequest() && current.Version >= session.Version)
                 Accept(current);
         }
         catch (Exception error) when (CanCheckMutation(error))
         {
             // Normal status polling continues after an outage. Keep decisions disabled until then.
-            if (Current()) Warn(Offline);
+            if (currentRequest()) Warn(Offline);
         }
         catch
         {

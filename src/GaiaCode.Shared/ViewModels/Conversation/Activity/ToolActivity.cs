@@ -17,7 +17,7 @@ public sealed partial class ToolActivity(CodeRunEntry entry) : ObservableObject
     public bool Completed => entry.State == "completed";
     public bool ShowState => !Completed && !Failed;
     public bool HasCommand => !string.IsNullOrWhiteSpace(entry.Command);
-    public bool CanExpand => entry.HasDetail == true && Guid.TryParseExact(entry.Id, "D", out _);
+    public bool CanExpand => entry.HasDetail is true && Guid.TryParseExact(entry.Id, "D", out _);
     public bool HasPath => !string.IsNullOrWhiteSpace(entry.Path) && entry.Operation is "read" or "edit" or "create"
         && entry.Path.IndexOfAny(['\\', ':']) < 0 && !entry.Path.Any(char.IsControl)
         && entry.Path.Split('/').All(part => part is not ("" or "." or ".."));
@@ -61,6 +61,25 @@ public sealed partial class ToolActivity(CodeRunEntry entry) : ObservableObject
         Capture = null;
     }
 
+    private ToolCapture CreateCapture(CodeRunDetail detail)
+    {
+        // jsdiff's unified patch starts with a separator before the ---/+++ headers.
+        // Leave all hunk contents untouched, including separator text inside the file.
+        var patch = detail.Patch;
+        if (patch?.StartsWith("===================================================================\n--- ", StringComparison.Ordinal) == true ||
+            patch?.StartsWith("===================================================================\r\n--- ", StringComparison.Ordinal) == true)
+            patch = patch[(patch.IndexOf('\n') + 1)..];
+        var change = entry.Operation == "create" ? "A" : "M";
+        CodeDiffFile[] files = [];
+        if (!string.IsNullOrWhiteSpace(patch))
+            files = CodeDiff.Parse(new("", patch, detail.Truncated, null,
+                HasPath ? [new(entry.Path!, change)] : null));
+        var notice = detail.Truncated ? "Only part of this capture is available." : "";
+        if (!detail.Truncated && files.Length == 0 && string.IsNullOrEmpty(detail.Output))
+            notice = "No output captured.";
+        return new(files, detail.Output, notice, detail.Truncated ? null : patch);
+    }
+
     public async Task ToggleAsync(Func<CodeRunEntry, CancellationToken, Task<CodeRunDetail>> fetch)
     {
         if (!CanExpand || Capture != null)
@@ -76,21 +95,7 @@ public sealed partial class ToolActivity(CodeRunEntry entry) : ObservableObject
         {
             var detail = await fetch(entry, request.Token);
             if (pending != request) return;
-            // jsdiff's unified patch starts with a separator before the ---/+++ headers.
-            // Leave all hunk contents untouched, including separator text inside the file.
-            var patch = detail.Patch;
-            if (patch?.StartsWith("===================================================================\n--- ", StringComparison.Ordinal) == true ||
-                patch?.StartsWith("===================================================================\r\n--- ", StringComparison.Ordinal) == true)
-                patch = patch[(patch.IndexOf('\n') + 1)..];
-            var change = entry.Operation == "create" ? "A" : "M";
-            CodeDiffFile[] files = [];
-            if (!string.IsNullOrWhiteSpace(patch))
-                files = CodeDiff.Parse(new("", patch, detail.Truncated, null,
-                    HasPath ? [new(entry.Path!, change)] : null));
-            var notice = detail.Truncated ? "Only part of this capture is available." : "";
-            if (!detail.Truncated && files.Length == 0 && string.IsNullOrEmpty(detail.Output))
-                notice = "No output captured.";
-            Capture = new(files, detail.Output, notice, detail.Truncated ? null : patch);
+            Capture = CreateCapture(detail);
         }
         catch (Exception error) when (error is HttpRequestException or GaiaApiException or OperationCanceledException
             or ObjectDisposedException or JsonException or InvalidDataException or ArgumentException)

@@ -47,17 +47,8 @@ public sealed partial class Workbench
         if (Attach == null || MediaHint == null || SelectedMedia == null) return true;
 
         var media = ViewModel.Attachments;
-        var canCompose = access?.CanCreate == true && (detail == null || detail.CanContinue || detail.CanQueue);
-        if (!ReferenceEquals(mediaCapabilities, access) || mediaModel != ActiveModel)
-        {
-            mediaCapabilities = access;
-            mediaModel = ActiveModel;
-            kinds = access?.MediaFor(mediaModel) ?? [];
-            string hint = kinds.Length == 0 ? "Choose a model with media support." : $"Attach {string.Join(", ", kinds)}";
-            if (kinds.Contains("image")) hint += " or paste an image (Ctrl+V)";
-            ToolTipService.SetToolTip(Attach, hint);
-            AutomationProperties.SetName(Attach, hint);
-        }
+        var canCompose = access?.CanCreate is true && (detail == null || detail.CanContinue || detail.CanQueue);
+        UpdateMediaFormats();
 
         var offered = canCompose && access?.MediaInputs?.Count > 0;
         Attach.Visibility = Show(offered);
@@ -75,7 +66,24 @@ public sealed partial class Workbench
             (true, _) => "Your attachments are saved here until you can send a follow-up.",
             _ => ""
         };
-        var steer = CanSteer && !media.HasItems;
+        UpdatePromptHint(CanSteer && !media.HasItems);
+        return reason == null && !choosingMedia;
+    }
+
+    private void UpdateMediaFormats()
+    {
+        if (ReferenceEquals(mediaCapabilities, access) && mediaModel == ActiveModel) return;
+        mediaCapabilities = access;
+        mediaModel = ActiveModel;
+        kinds = access?.MediaFor(mediaModel) ?? [];
+        string hint = kinds.Length == 0 ? "Choose a model with media support." : $"Attach {string.Join(", ", kinds)}";
+        if (kinds.Contains("image")) hint += " or paste an image (Ctrl+V)";
+        ToolTipService.SetToolTip(Attach, hint);
+        AutomationProperties.SetName(Attach, hint);
+    }
+
+    private void UpdatePromptHint(bool steer)
+    {
         Steer.Visibility = Show(steer);
         var (placeholder, accessibleName) = (detail?.CanQueue, steer) switch
         {
@@ -90,7 +98,6 @@ public sealed partial class Workbench
             Prompt.PlaceholderText = placeholder;
             AutomationProperties.SetName(Prompt, accessibleName);
         }
-        return reason == null && !choosingMedia;
     }
 
     private void RemoveAttachment(Guid id)
@@ -191,15 +198,7 @@ public sealed partial class Workbench
             if (error is GaiaApiException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden })
                 throw;
             if (closed || peer != connection) return false;
-            Warn(error switch
-            {
-                OperationCanceledException when source.Token.IsCancellationRequested => "Upload cancelled. Your message and attachments are still here.",
-                InvalidDataException => error.Message,
-                GaiaApiException { StatusCode: HttpStatusCode.RequestEntityTooLarge } => "Choose a smaller file.",
-                GaiaApiException { StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.Conflict } =>
-                    "The file could not be accepted. Check its format, then remove and reattach it.",
-                _ => "Upload interrupted. Your draft is safe. Check the connection and send again."
-            });
+            Warn(UploadFailure(error, source.Token.IsCancellationRequested));
             return false;
         }
         finally
@@ -207,4 +206,14 @@ public sealed partial class Workbench
             if (source.Finish() && !closed) UploadPanel.Visibility = Visibility.Collapsed;
         }
     }
+
+    private static string UploadFailure(Exception error, bool cancelled) => error switch
+    {
+        OperationCanceledException when cancelled => "Upload cancelled. Your message and attachments are still here.",
+        InvalidDataException => error.Message,
+        GaiaApiException { StatusCode: HttpStatusCode.RequestEntityTooLarge } => "Choose a smaller file.",
+        GaiaApiException { StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.Conflict } =>
+            "The file could not be accepted. Check its format, then remove and reattach it.",
+        _ => "Upload interrupted. Your draft is safe. Check the connection and send again."
+    };
 }

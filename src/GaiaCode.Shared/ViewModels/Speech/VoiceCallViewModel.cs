@@ -73,9 +73,16 @@ public sealed partial class VoiceCallViewModel(
     [ObservableProperty]
     public partial bool Sending { get; private set; }
 
+    private bool CanLoadPage(int direction) => direction switch
+    {
+        < 0 => CanLoadEarlier,
+        > 0 => CanLoadLater,
+        _ => true
+    };
+
     public async Task LoadAsync(CancellationToken token, int direction = 0)
     {
-        if (SessionId == null || direction < 0 && !CanLoadEarlier || direction > 0 && !CanLoadLater)
+        if (SessionId == null || !CanLoadPage(direction))
             return;
 
         int version = ++historyVersion;
@@ -86,24 +93,7 @@ public sealed partial class VoiceCallViewModel(
             if (version != historyVersion || token.IsCancellationRequested || Active)
                 return;
 
-            if (page.Before != null && (page.Before == target || page.Messages.Length == 0))
-                throw new InvalidDataException("The call history did not advance.");
-
-            if (direction < 0)
-                newerPages.Push(cursor);
-            else if (direction > 0)
-                newerPages.Pop();
-            else
-                newerPages.Clear();
-
-            cursor = target;
-            before = page.Before;
-            RetryHistory = false;
-            HistoryUnavailable = false;
-            transcript.Clear();
-            foreach (var message in page.Messages)
-                transcript.Add(message);
-            History = transcript.SavedCalls();
+            ShowHistory(page, target, direction);
         }
         catch (Exception) when (token.IsCancellationRequested)
         {
@@ -124,6 +114,28 @@ public sealed partial class VoiceCallViewModel(
             if (version == historyVersion)
                 RetryHistory = true;
         }
+    }
+
+    private void ShowHistory(CodeVoicePage page, string? target, int direction)
+    {
+        if (page.Before != null && (page.Before == target || page.Messages.Length == 0))
+            throw new InvalidDataException("The call history did not advance.");
+
+        if (direction < 0)
+            newerPages.Push(cursor);
+        else if (direction > 0)
+            newerPages.Pop();
+        else
+            newerPages.Clear();
+
+        cursor = target;
+        before = page.Before;
+        RetryHistory = false;
+        HistoryUnavailable = false;
+        transcript.Clear();
+        foreach (var message in page.Messages)
+            transcript.Add(message);
+        History = transcript.SavedCalls();
     }
 
     public void Stop()
@@ -257,133 +269,19 @@ public sealed partial class VoiceCallViewModel(
         Active = true;
         Status = "Connecting…";
         Notice = "";
-        string? id = null;
-        bool closed = false;
+        ServerCall? connection = null;
         try
         {
             // Obtain the server ID before activating the microphone. Keep teardown possible if the panel
             // closes while the start request is in flight.
             using var startLimit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            id = SessionId is { } existing
+            var id = SessionId is { } existing
                 ? await api.StartTaskCallAsync(existing, selected!, startLimit.Token)
                 : await api.StartTaskCallAsync(task!, selected!, startLimit.Token);
+            connection = new ServerCall(id);
             token.ThrowIfCancellationRequested();
             audio = openAudio();
-            int sequence = 0;
-            long hintUntil = 0;
-            while (!token.IsCancellationRequested)
-            {
-                long began = Environment.TickCount64;
-                if (audio?.RouteChanged == true)
-                    PauseAudio();
-
-                string? text = Ready ? pendingText : null;
-                byte[]? pcm = text == null && Ready && !Muted ? audio?.TakeFrame() : null;
-                if (pcm != null && audio?.InputDropped == true)
-                {
-                    CaptureHint = "Some microphone audio was lost. Check the transcript before repeating a request.";
-                    hintUntil = began + 12_000;
-                }
-                else if (hintUntil != 0 && began >= hintUntil)
-                {
-                    CaptureHint = "";
-                    hintUntil = 0;
-                }
-
-                var reply = await TryExchangeAsync(id, sequence, pcm, text, token);
-                token.ThrowIfCancellationRequested();
-                if (reply == null)
-                {
-                    Notice = "The microphone changed before the server confirmed receipt. Check the transcript before restarting the call.";
-                    break;
-                }
-                sequence++;
-
-                if (audio?.RouteChanged == true)
-                    PauseAudio();
-
-                if (reply.SessionId is { } assigned)
-                {
-                    if (SessionId != null && SessionId != assigned)
-                    {
-                        Notice = "The task changed unexpectedly. Reopen the call from its original session.";
-                        return;
-                    }
-
-                    if (SessionId == null)
-                    {
-                        SessionId = assigned;
-                        SessionStarted?.Invoke();
-                    }
-                }
-
-                if (text != null)
-                {
-                    pendingText = null;
-                    Sending = false;
-                }
-
-                closed = reply.Closed;
-                bool providerFailed = false;
-                foreach (var item in reply.Events)
-                {
-                    switch (item.Type)
-                    {
-                        case "audio" when item.Pcm is { Length: > 0 } samples:
-                            PlayAudio(samples);
-                            break;
-                        case "interrupted":
-                            audio?.Clear();
-                            break;
-                        case "transcript" when item is { Id.Length: > 0, Text: not null, Speaker: "user" or "assistant" }:
-                            transcript.Add(new(item.Id, item.Speaker, item.Text, item.At ?? DateTimeOffset.Now,
-                                item.Clip, item.CallId, item.Kind));
-                            break;
-                        case "error":
-                            providerFailed = true;
-                            Notice = ProviderNotice(item.Message);
-                            break;
-                    }
-                }
-
-                // A final reply can share a batch with a provider failure. Stop capture
-                // immediately, but allow already received speech to finish playing.
-                if (closed || providerFailed)
-                {
-                    Ready = false;
-                    Muted = true;
-                    if (audio != null)
-                    {
-                        audio.SetMicrophone(false);
-                        Status = "Finishing playback…";
-                        await audio.FinishPlaybackAsync(token);
-                    }
-
-                    break;
-                }
-
-                if (Ready && !reply.Ready)
-                {
-                    Notice = "The voice connection was interrupted. Start a new call to reconnect.";
-                    break;
-                }
-                if (!Ready && reply.Ready)
-                {
-                    if (audio != null)
-                    {
-                        audio.SetMicrophone(true);
-                        Muted = false;
-                        Status = "Listening";
-                    }
-
-                    Ready = true;
-                }
-
-                int pace = !Ready || Muted ? 200 : 100;
-                int delay = (int)Math.Clamp(pace - (Environment.TickCount64 - began), 0, pace);
-                if (delay > 0)
-                    await Task.Delay(delay, token);
-            }
+            await ExchangeLoopAsync(connection, token);
         }
         catch (Exception) when (token.IsCancellationRequested)
         {
@@ -411,24 +309,186 @@ public sealed partial class VoiceCallViewModel(
             Sending = false;
             pendingText = null;
             ReleaseAudio();
-            if (id != null && !closed)
-            {
-                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-                try
-                {
-                    await api.StopAsync(id, limit.Token);
-                }
-                catch (Exception)
-                {
-                    if (Notice.Length == 0)
-                        Notice = "Microphone off. The server could not confirm that the call ended.";
-                }
-            }
+            if (connection is { Closed: false })
+                await StopServerCallAsync(connection.Id);
 
             call = null;
             Active = false;
             Status = "Call ended";
         }
+    }
+
+    // Record server closure before rendering events, even if audio playback later fails.
+    private sealed class ServerCall(string id)
+    {
+        public string Id { get; } = id;
+        public bool Closed { get; set; }
+    }
+
+    private async Task ExchangeLoopAsync(ServerCall connection, CancellationToken token)
+    {
+        int sequence = 0;
+        long hintUntil = 0;
+        while (!token.IsCancellationRequested)
+        {
+            long began = Environment.TickCount64;
+            if (audio?.RouteChanged == true)
+                PauseAudio();
+
+            string? text = Ready ? pendingText : null;
+            byte[]? pcm = CaptureAudio(text, began, ref hintUntil);
+            var reply = await TryExchangeAsync(connection.Id, sequence, pcm, text, token);
+            token.ThrowIfCancellationRequested();
+            if (reply == null)
+            {
+                Notice = "The microphone changed before the server confirmed receipt. Check the transcript before restarting the call.";
+                break;
+            }
+            sequence++;
+
+            if (!await ApplyReplyAsync(connection, reply, text, token)) break;
+
+            int pace = !Ready || Muted ? 200 : 100;
+            int delay = (int)Math.Clamp(pace - (Environment.TickCount64 - began), 0, pace);
+            if (delay > 0)
+                await Task.Delay(delay, token);
+        }
+    }
+
+    private async Task<bool> ApplyReplyAsync(ServerCall connection, CodeVoiceExchange reply, string? text,
+        CancellationToken token)
+    {
+        if (audio?.RouteChanged == true)
+            PauseAudio();
+
+        if (!AcceptSession(reply.SessionId)) return false;
+
+        if (text != null)
+        {
+            pendingText = null;
+            Sending = false;
+        }
+
+        connection.Closed = reply.Closed;
+        bool providerFailed = ProcessEvents(reply.Events);
+
+        // A final reply can share a batch with a provider failure. Stop capture
+        // immediately, but allow already received speech to finish playing.
+        if (connection.Closed || providerFailed)
+        {
+            await FinishPlaybackAsync(token);
+            return false;
+        }
+
+        return UpdateReadiness(reply.Ready);
+    }
+
+    private async Task StopServerCallAsync(string id)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        try
+        {
+            await api.StopAsync(id, limit.Token);
+        }
+        catch (Exception)
+        {
+            if (Notice.Length == 0)
+                Notice = "Microphone off. The server could not confirm that the call ended.";
+        }
+    }
+
+    private byte[]? CaptureAudio(string? text, long began, ref long hintUntil)
+    {
+        byte[]? pcm = text == null && Ready && !Muted ? audio?.TakeFrame() : null;
+        if (pcm != null && audio?.InputDropped == true)
+        {
+            CaptureHint = "Some microphone audio was lost. Check the transcript before repeating a request.";
+            hintUntil = began + 12_000;
+        }
+        else if (hintUntil != 0 && began >= hintUntil)
+        {
+            CaptureHint = "";
+            hintUntil = 0;
+        }
+
+        return pcm;
+    }
+
+    private bool AcceptSession(string? assigned)
+    {
+        if (assigned == null) return true;
+        if (SessionId != null && SessionId != assigned)
+        {
+            Notice = "The task changed unexpectedly. Reopen the call from its original session.";
+            return false;
+        }
+
+        if (SessionId == null)
+        {
+            SessionId = assigned;
+            SessionStarted?.Invoke();
+        }
+
+        return true;
+    }
+
+    private bool ProcessEvents(CodeVoiceEvent[] events)
+    {
+        bool providerFailed = false;
+        foreach (var item in events)
+        {
+            switch (item.Type)
+            {
+                case "audio" when item.Pcm is { Length: > 0 } samples:
+                    PlayAudio(samples);
+                    break;
+                case "interrupted":
+                    audio?.Clear();
+                    break;
+                case "transcript" when item is { Id.Length: > 0, Text: not null, Speaker: "user" or "assistant" }:
+                    transcript.Add(new(item.Id, item.Speaker, item.Text, item.At ?? DateTimeOffset.Now,
+                        item.Clip, item.CallId, item.Kind));
+                    break;
+                case "error":
+                    providerFailed = true;
+                    Notice = ProviderNotice(item.Message);
+                    break;
+            }
+        }
+
+        return providerFailed;
+    }
+
+    private async Task FinishPlaybackAsync(CancellationToken token)
+    {
+        Ready = false;
+        Muted = true;
+        if (audio == null) return;
+        audio.SetMicrophone(false);
+        Status = "Finishing playback…";
+        await audio.FinishPlaybackAsync(token);
+    }
+
+    private bool UpdateReadiness(bool ready)
+    {
+        if (Ready && !ready)
+        {
+            Notice = "The voice connection was interrupted. Start a new call to reconnect.";
+            return false;
+        }
+        if (!Ready && ready)
+        {
+            if (audio != null)
+            {
+                audio.SetMicrophone(true);
+                Muted = false;
+                Status = "Listening";
+            }
+
+            Ready = true;
+        }
+
+        return true;
     }
 
     public static string ProviderNotice(string? message)

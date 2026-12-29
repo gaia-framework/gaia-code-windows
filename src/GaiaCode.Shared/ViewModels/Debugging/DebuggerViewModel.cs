@@ -7,6 +7,7 @@ namespace GaiaCode.ViewModels;
 
 public sealed partial class DebuggerViewModel : ObservableObject
 {
+    private const string PausedState = "paused";
     [ObservableProperty]
     public partial CodeDebugSnapshot? Snapshot { get; private set; }
 
@@ -35,11 +36,11 @@ public sealed partial class DebuggerViewModel : ObservableObject
 
     public bool Advanced { get; private set; }
 
-    public bool Offers(string feature) => Adapter?.Offers(feature) == true;
+    public bool Offers(string feature) => Adapter?.Offers(feature) is true;
 
-    public bool Active => Snapshot?.Active == true;
+    public bool Active => Snapshot?.Active is true;
 
-    public bool Paused => Snapshot?.State == "paused";
+    public bool Paused => Snapshot?.State == PausedState;
 
     public bool Running => Snapshot?.State == "running";
 
@@ -47,7 +48,7 @@ public sealed partial class DebuggerViewModel : ObservableObject
     {
         "starting" => "Starting debugger…",
         "running" => "Running",
-        "paused" => "Paused",
+        PausedState => "Paused",
         "ended" => "Program ended",
         "error" => "Debugger error",
         _ => "Start a debug session"
@@ -83,8 +84,8 @@ public sealed partial class DebuggerViewModel : ObservableObject
 
     public string VariableSummary => Snapshot switch
     {
-        { State: "paused", Variables.Length: > 0 } => Variables,
-        { State: "paused", Runtime: "dotnet-release" } =>
+        { State: PausedState, Variables.Length: > 0 } => Variables,
+        { State: PausedState, Runtime: "dotnet-release" } =>
             "No locals available in this frame. Release builds may optimize variables away. Try .NET · Debug to inspect them.",
         _ => "No variables reported."
     };
@@ -124,7 +125,7 @@ public sealed partial class DebuggerViewModel : ObservableObject
 
         if (Adapter == null)
             Runtime = Adapters.FirstOrDefault()?.Id ?? "";
-        if (Adapter?.Modes.Contains(Mode) != true)
+        if (Adapter?.Modes.Contains(Mode) is not true)
             Mode = Adapter?.Modes.FirstOrDefault() ?? "run";
 
         if (!Offers("conditional"))
@@ -158,43 +159,52 @@ public sealed partial class DebuggerViewModel : ObservableObject
         if (latest == null)
             return;
 
-        bool launch = previous == null || latest.Runtime != previous.Runtime || latest.Path != previous.Path ||
-            !previous.Active && latest.Active;
-        if (launch)
+        if (previous == null || latest.Runtime != previous.Runtime || latest.Path != previous.Path ||
+            !previous.Active && latest.Active)
         {
-            Runtime = latest.Runtime;
-            Script = latest.Path;
-            string path = latest.Path;
-            var initial = InitialFile?.Trim();
-            if (!string.IsNullOrEmpty(initial))
-                path = initial;
-            else if (Advanced && latest.Points is { Length: > 0 })
-                path = latest.Points[0].Path;
-
-            LoadBreakpoints(path);
+            LoadLaunch(latest);
             return;
         }
 
         if (!latest.Active)
         {
             // Keep the path associated with the lines still visible when starting another run.
-            if (previous!.Active && Advanced)
+            if (previous.Active && Advanced)
                 InitialFile = BreakpointPath == latest.Path ? "" : BreakpointPath;
 
             return;
         }
 
+        RefreshBreakpoints(previous, latest);
+    }
+
+    private void RefreshBreakpoints(CodeDebugSnapshot previous, CodeDebugSnapshot latest)
+    {
         // A polling update for a different file must not replace the user's pending edits.
         if (latest.Points != null)
         {
-            var before = previous!.Points?.Where(p => p.Path == BreakpointPath) ?? [];
+            var before = previous.Points?.Where(p => p.Path == BreakpointPath) ?? [];
             if (!before.SequenceEqual(latest.Points.Where(p => p.Path == BreakpointPath)))
                 LoadBreakpoints(BreakpointPath);
         }
-        else if (BreakpointPath == latest.Path && !latest.Breakpoints.SequenceEqual(previous!.Breakpoints))
+        else if (BreakpointPath == latest.Path && !latest.Breakpoints.SequenceEqual(previous.Breakpoints))
         {
             LoadBreakpoints(BreakpointPath);
         }
+    }
+
+    private void LoadLaunch(CodeDebugSnapshot latest)
+    {
+        Runtime = latest.Runtime;
+        Script = latest.Path;
+        string path = latest.Path;
+        var initial = InitialFile?.Trim();
+        if (!string.IsNullOrEmpty(initial))
+            path = initial;
+        else if (Advanced && latest.Points is { Length: > 0 })
+            path = latest.Points[0].Path;
+
+        LoadBreakpoints(path);
     }
 
     public void Reset()
@@ -218,7 +228,7 @@ public sealed partial class DebuggerViewModel : ObservableObject
             : null;
     }
 
-    public CodeDebugRequest? Request(string action)
+    private CodeDebugRequest? BreakpointRequest(string action)
     {
         var lines = ParseLines(Lines);
         var conditions = string.IsNullOrWhiteSpace(Conditions) ? null : Conditions.Split(';', StringSplitOptions.TrimEntries);
@@ -229,12 +239,21 @@ public sealed partial class DebuggerViewModel : ObservableObject
 
         return action switch
         {
-            "start" when !Active && lines != null && validConditions && Adapter?.Supports(Script) == true &&
+            "start" when !Active && lines != null && validConditions && Adapter?.Supports(Script) is true &&
                 Adapter.Modes.Contains(Mode) && (first == null || CodeDebugRequest.ValidPath(first))
                 => new(action, Runtime, Script, lines) { Mode = Advanced ? Mode : null, Conditions = conditions, BreakpointPath = first },
             "breakpoints" when (Paused || Running) && lines != null && validConditions &&
                 (!Advanced || CodeDebugRequest.ValidPath(BreakpointPath))
                 => new(action, Path: Advanced ? BreakpointPath : null, Lines: lines) { Conditions = conditions },
+            _ => null
+        };
+    }
+
+    public CodeDebugRequest? Request(string action)
+    {
+        return action switch
+        {
+            "start" or "breakpoints" => BreakpointRequest(action),
             "restart" when Advanced && (Running || Paused) => new(action),
             "watch" when Paused && Offers("watches") && CodeDebugRequest.ValidWatch(Expression.Trim())
                 => new(action) { Expression = Expression.Trim() },

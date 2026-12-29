@@ -46,8 +46,8 @@ public sealed partial class Workbench
     private void AdjustLayout(object sender, SizeChangedEventArgs args) => LayoutPanes();
 
     private bool WaitingForReview => detail is { Review: null } && !Interactive && !SupportsShell;
-    private bool BrowserAvailable => access?.OffersBrowser(detail) == true;
-    private bool WorkspaceAvailable => detail != null && (!WaitingForReview || access?.SideChat == true || BrowserAvailable);
+    private bool BrowserAvailable => access?.OffersBrowser(detail) is true;
+    private bool WorkspaceAvailable => detail != null && (!WaitingForReview || access?.SideChat is true || BrowserAvailable);
 
     private void UpdateComposerLimit()
     {
@@ -79,11 +79,7 @@ public sealed partial class Workbench
         UpdateComposerLayout();
         UpdateComposerLimit();
 
-        // A stopped run may have no review at all. Never replace the thread with an empty pane.
-        bool visible = WorkspaceAvailable && paneOpen && (WaitingForReview
-            ? View.SelectedItem == SideTab || View.SelectedItem == BrowserTab
-            : requestedPane || expanded || CanvasGrid.ActualWidth >= 950 ||
-                View.SelectedItem != View.Items[0] || review.Scope != "branch");
+        bool visible = ShouldShowWorkspace();
         bool twoColumns = visible && !expanded && CanvasGrid.ActualWidth >= 950;
         OpenSessions.Visibility = Show(!Workspace.IsPaneOpen);
         PaneSessions.Visibility = Show(!Workspace.IsPaneOpen && !twoColumns);
@@ -99,6 +95,24 @@ public sealed partial class Workbench
             : threadWidth;
         CanvasGrid.ColumnDefinitions[1].Width = new GridLength(visible ? 1 : 0, GridUnitType.Star);
         Expand.Visibility = Show(CanvasGrid.ActualWidth >= 950);
+        LayoutWorkspaceTabs(visible);
+        SyncBrowser();
+    }
+
+    private bool ShouldShowWorkspace()
+    {
+        if (!WorkspaceAvailable || !paneOpen) return false;
+
+        // A stopped run may have no review at all. Keep the conversation in view.
+        if (WaitingForReview)
+            return View.SelectedItem == SideTab || View.SelectedItem == BrowserTab;
+
+        return requestedPane || expanded || CanvasGrid.ActualWidth >= 950 ||
+            View.SelectedItem != View.Items[0] || review.Scope != "branch";
+    }
+
+    private void LayoutWorkspaceTabs(bool visible)
+    {
         // Keep every tab reachable when the navigation and close buttons would crowd it out.
         bool compact = visible && Body.ActualWidth is > 0 and < 510;
         CompactPaneTitle.Visibility = Show(compact);
@@ -109,13 +123,13 @@ public sealed partial class Workbench
         ToolTipService.SetToolTip(Expand, expanded ? "Restore split view" : "Expand workspace panel");
         FilePanel.OpenPaneLength = Math.Clamp(Body.ActualWidth - 24, 180, 300);
         FilePanel.DisplayMode = Body.ActualWidth >= 820 ? SplitViewDisplayMode.Inline : SplitViewDisplayMode.Overlay;
-        SyncBrowser();
+
     }
 
     private void ReopenTools(object sender, RoutedEventArgs args)
     {
         if (WaitingForReview && View.SelectedItem != BrowserTab)
-            View.SelectedItem = access?.SideChat == true ? SideTab : BrowserTab;
+            View.SelectedItem = access?.SideChat is true ? SideTab : BrowserTab;
 
         requestedPane = true;
         paneOpen = true;
@@ -126,7 +140,7 @@ public sealed partial class Workbench
     private void OpenPane(object sender, RoutedEventArgs args)
     {
         if (dirty || busy) return;
-        var activeTab = access?.SideChat == true ? SideTab : BrowserTab;
+        var activeTab = access?.SideChat is true ? SideTab : BrowserTab;
         View.SelectedItem = WaitingForReview ? activeTab : View.Items[0];
         ReopenTools(sender, args);
     }
@@ -147,7 +161,7 @@ public sealed partial class Workbench
         if (CheckCard == null || RunFromChecks == null) return;
         var status = ViewModel.Conversation.Checks;
         bool ready = detail?.State == "review";
-        bool canRun = access?.Allows(detail, "rerun") == true;
+        bool canRun = access?.Allows(detail, "rerun") is true;
         bool missing = status.Outcome == CheckOutcome.Missing;
         CheckCard.Visibility = Show(ready);
         CheckFailure.Visibility = Show(status.Outcome == CheckOutcome.Failed);
@@ -227,10 +241,10 @@ public sealed partial class Workbench
         RangeFrom.ItemsSource = RangeTo.ItemsSource = null;
         rangeOffered = OffersRange;
         Scope.ItemsSource = rangeOffered ? ReviewViewModel.Scopes.Append(new ReviewScope("range", "Revision range")).ToArray() : ReviewViewModel.Scopes;
-        Scope.Visibility = Show(access?.ReviewScopes == true && live is { State: "review" });
+        Scope.Visibility = Show(access?.ReviewScopes is true && live is { State: "review" });
         Scope.SelectedIndex = 0;
         ApplyReview(live?.Review, "branch");
-        var browserOnly = BrowserAvailable && access?.SideChat != true;
+        var browserOnly = BrowserAvailable && access?.SideChat is not true;
         (ReviewIcon.Glyph, ReviewLabel.Text) = (WaitingForReview, browserOnly) switch
         {
             (true, true) => ("\uE774", "Open browser"),
@@ -242,8 +256,8 @@ public sealed partial class Workbench
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ShowReview, ReviewLabel.Text);
     }
 
-    private bool CanStage => !stale && Interactive && access?.ReviewScopes == true &&
-        access.Targets?.Any(target => target.Id == detail?.TargetId && target.Interactive) == true;
+    private bool CanStage => !stale && Interactive && access?.ReviewScopes is true &&
+        access.Targets?.Any(target => target.Id == detail?.TargetId && target.Interactive) is true;
 
     private void ApplyReview(CodeReview? value, string key, string? reason = null)
     {
@@ -254,7 +268,7 @@ public sealed partial class Workbench
             "unstaged" => "Stage",
             _ => null
         };
-        Patch.LoadFiles(review.Files, action, reason, access?.CanStageHunks(detail) == true, CanCommentOnFile);
+        Patch.LoadFiles(review.Files, action, reason, access?.CanStageHunks(detail) is true, CanCommentOnFile);
         PathFilter.Text = "";
         PathFilter.Visibility = Show(review.Files.Length > 1);
         JumpList.ItemsSource = review.Files;
@@ -321,7 +335,7 @@ public sealed partial class Workbench
     }
 
     private bool CanCommentOnFile(CodeDiffFile file) =>
-        !stale && !requiresRefresh && access?.Allows(detail, "comment") == true &&
+        !stale && !requiresRefresh && access?.Allows(detail, "comment") is true &&
         review.CanAnnotate(detail?.Review, file);
 
     private sealed record CommentTarget(int? Line, string Caption);
@@ -334,16 +348,7 @@ public sealed partial class Workbench
         if (busy || dirty || connection == null || detail == null || !CanCommentOnFile(file)) return;
         var session = detail;
         var peer = connection;
-        var options = new List<CommentTarget> { new(null, "Entire file") };
-        foreach (var row in file.Lines)
-        {
-            if (int.TryParse(row.After, out var line) && line > 0)
-            {
-                var excerpt = row.Text.Trim();
-                if (excerpt.Length > 80) excerpt = excerpt[..80] + "…";
-                options.Add(new(line, $"Line {line}   {excerpt}"));
-            }
-        }
+        var options = CommentLocations(file);
 
         var location = new ComboBox
         {
@@ -389,6 +394,21 @@ public sealed partial class Workbench
         });
     }
 
+    private static List<CommentTarget> CommentLocations(CodeDiffFile file)
+    {
+        var options = new List<CommentTarget> { new(null, "Entire file") };
+        foreach (var row in file.Lines)
+        {
+            if (int.TryParse(row.After, out var line) && line > 0)
+            {
+                var excerpt = row.Text.Trim();
+                if (excerpt.Length > 80) excerpt = excerpt[..80] + "…";
+                options.Add(new(line, $"Line {line}   {excerpt}"));
+            }
+        }
+        return options;
+    }
+
     private async void ScopeChanged(object sender, SelectionChangedEventArgs args)
     {
         if (busy || rendering || detail == null || Scope.SelectedItem is not ReviewScope item) return;
@@ -397,7 +417,7 @@ public sealed partial class Workbench
 
     private async Task ReadScopeAsync(string key)
     {
-        if (connection == null || detail?.State != "review" || access?.ReviewScopes != true) return;
+        if (connection == null || detail?.State != "review" || access?.ReviewScopes is not true) return;
         RangeBar.Visibility = Show(key == "range" && OffersRange);
         if (key == "range")
         {
@@ -428,7 +448,7 @@ public sealed partial class Workbench
     {
         if (!Interactive || dirty || requiresRefresh || detail?.Review == null || connection == null ||
             review.Evidence is not { } comparison || !review.Files.Any(item => ReferenceEquals(item, file))) return;
-        if (range != null && access?.CanStageHunks(detail) != true) return;
+        if (range != null && access?.CanStageHunks(detail) is not true) return;
         var action = label == "Stage" ? "stage" : "unstage";
         if (!CanStage ||
             (action == "stage" ? review.Scope != "unstaged" : review.Scope != "staged")) return;
@@ -447,7 +467,7 @@ public sealed partial class Workbench
 
     private async Task LoadSideAsync()
     {
-        if (connection == null || detail == null || access?.SideChat != true || sidePending) return;
+        if (connection == null || detail == null || access?.SideChat is not true || sidePending) return;
         RenderQuestions(await connection.SideDiscussionAsync(detail.Id));
     }
 
@@ -459,7 +479,7 @@ public sealed partial class Workbench
 
     private async void AskQuestion(object sender, RoutedEventArgs args)
     {
-        if (sidePending || connection == null || detail == null || access?.SideChat != true ||
+        if (sidePending || connection == null || detail == null || access?.SideChat is not true ||
             string.IsNullOrWhiteSpace(Question.Text)) return;
 
         var session = detail.Id;

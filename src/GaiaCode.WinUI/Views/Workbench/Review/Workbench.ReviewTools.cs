@@ -29,10 +29,10 @@ public sealed partial class Workbench
 
     private async Task ReadRangeAsync()
     {
-        if (!OffersRange || connection == null || detail == null || RangeFrom.SelectedItem is not SavedRevision from ||
+        if (!OffersRange || access == null || connection == null || detail == null || RangeFrom.SelectedItem is not SavedRevision from ||
             RangeTo.SelectedItem is not SavedRevision to || from.Value == to.Value) return;
         ApplyReview(null, "range", "Comparing revisions…");
-        var diff = await connection.Sessions.RangeAsync(access!, detail, from.Value, to.Value);
+        var diff = await connection.Sessions.RangeAsync(access, detail, from.Value, to.Value);
         if (!closed) ApplyReview(diff, "range");
     }
 
@@ -84,7 +84,7 @@ public sealed partial class Workbench
             var selected = content[Math.Max(index, 0)];
             code.Text = index switch
             {
-                < 0 => highlights!,
+                < 0 when highlights != null => highlights,
                 _ when selected.Length == 0 => "(Empty file)",
                 _ => selected
             };
@@ -99,7 +99,7 @@ public sealed partial class Workbench
     private async void PreviewMerge(object sender, RoutedEventArgs args) => await GuardedAsync(async () =>
     {
         if (!CanUseTerminal || dirty || stale || connection == null || opened == null || detail?.Review == null ||
-            access?.MergePreview != true || requiresRefresh)
+            access?.MergePreview is not true || requiresRefresh)
             return;
 
         var preview = await connection.Sessions.PreviewMergeAsync(access, detail, opened);

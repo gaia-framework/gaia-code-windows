@@ -10,7 +10,7 @@ public sealed partial class Workbench
 {
     private readonly HashSet<Button> promptActions = [];
 
-    private bool OffersFollowUp => access?.CanCreate == true &&
+    private bool OffersFollowUp => access?.CanCreate is true &&
         (detail is { CanContinue: true } or { CanQueue: true } || CanSteer);
 
     private bool CanInsertFollowUp => !closed && connection != null && OffersFollowUp &&
@@ -36,7 +36,7 @@ public sealed partial class Workbench
 
     private void UpdateQuoteAction(ReplyActions bar)
     {
-        bool final = (bar != TurnActions && bar != SummaryActions) || detail?.InProgress == false;
+        bool final = (bar != TurnActions && bar != SummaryActions) || detail?.InProgress is false;
         bool available = OffersFollowUp && final && !string.IsNullOrWhiteSpace(bar.Answer);
         bar.SetQuoteAction(available ? QuoteReply : null, CanInsertFollowUp);
     }

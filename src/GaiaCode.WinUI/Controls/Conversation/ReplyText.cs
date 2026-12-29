@@ -75,36 +75,15 @@ public sealed partial class ReplyText : UserControl
     private static UIElement RenderBlock(string source, Markdig.Syntax.Block block)
     {
         if (block is FencedCodeBlock fence)
-        {
-            var snippet = ReplySnippet.Extract(source, fence);
-            if (snippet == null)
-            {
-                // The reply may still be arriving. Keep the unfinished fence intact.
-                var start = source.AsSpan(0, fence.Span.Start).LastIndexOfAny('\r', '\n') + 1;
-                return Body(source[start..]);
-            }
-
-            return RenderCode(snippet, fence.Info, canCopy: true);
-        }
+            return RenderFence(source, fence);
 
         if (block is CodeBlock code)
             return RenderCode(code.Lines.ToString(), null, canCopy: false);
 
         // Single-paragraph bullets often contain filenames or strong labels.
         // Use one selectable block and retain the original source for nested or mixed lists.
-        if (block is ListBlock { IsOrdered: false } bullets && bullets.All(child =>
-                child is ListItemBlock { Count: 1 } item && item[0] is ParagraphBlock { Inline: not null }))
-        {
-            var body = Body();
-            for (var i = 0; i < bullets.Count; i++)
-            {
-                var item = (ListItemBlock)bullets[i];
-                if (i > 0) body.Inlines.Add(new LineBreak());
-                body.Inlines.Add(new Run { Text = "•  " });
-                Append(body.Inlines, source, ((ParagraphBlock)item[0]).Inline!);
-            }
-            return body;
-        }
+        if (block is ListBlock { IsOrdered: false } bullets && RenderBullets(source, bullets) is { } list)
+            return list;
 
         if (block is ParagraphBlock or HeadingBlock && block is LeafBlock { Inline: { } fragments })
         {
@@ -118,6 +97,35 @@ public sealed partial class ReplyText : UserControl
         // Markdig can include the paragraph separator in a list block's span.
         // The host panel already supplies spacing between adjacent blocks.
         return Body(source[block.Span.Start..(block.Span.End + 1)].TrimEnd('\r', '\n'));
+    }
+
+    private static TextBlock? RenderBullets(string source, ListBlock bullets)
+    {
+        var body = Body();
+        for (var i = 0; i < bullets.Count; i++)
+        {
+            if (bullets[i] is not ListItemBlock { Count: 1 } item ||
+                item[0] is not ParagraphBlock { Inline: { } fragments })
+                return null;
+
+            if (i > 0) body.Inlines.Add(new LineBreak());
+            body.Inlines.Add(new Run { Text = "•  " });
+            Append(body.Inlines, source, fragments);
+        }
+        return body;
+    }
+
+    private static UIElement RenderFence(string source, FencedCodeBlock fence)
+    {
+        var snippet = ReplySnippet.Extract(source, fence);
+        if (snippet == null)
+        {
+            // The reply may still be arriving. Keep the unfinished fence intact.
+            var start = source.AsSpan(0, fence.Span.Start).LastIndexOfAny('\r', '\n') + 1;
+            return Body(source[start..]);
+        }
+
+        return RenderCode(snippet, fence.Info, canCopy: true);
     }
 
     private static Border RenderCode(string snippet, string? language, bool canCopy)

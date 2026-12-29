@@ -8,6 +8,9 @@ public sealed record DocumentLink(string Path, string? Fragment);
 
 public sealed record DocumentPreview(string Html, IReadOnlyDictionary<string, DocumentLink> Links)
 {
+    private const string Style = "style";
+    private const string AriaLabel = "aria-label";
+
     public const string Policy = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; " +
         "form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; " +
         "connect-src 'none'; worker-src 'none'";
@@ -28,6 +31,11 @@ public sealed record DocumentPreview(string Html, IReadOnlyDictionary<string, Do
             link.Any(char.IsControl))
             return null;
 
+        return ResolveRelativePath(path, link);
+    }
+
+    private static string? ResolveRelativePath(string path, string link)
+    {
         var parts = path.Split('/').SkipLast(1).ToList();
         foreach (var part in link.Split('/'))
         {
@@ -76,17 +84,23 @@ public sealed record DocumentPreview(string Html, IReadOnlyDictionary<string, Do
             node.Remove();
 
         if (markdown)
-            foreach (var style in page.QuerySelectorAll("style")) style.Remove();
+            foreach (var style in page.QuerySelectorAll(Style)) style.Remove();
 
         if (hasScripts && page.Body is { } body && string.IsNullOrWhiteSpace(body.TextContent) &&
             body.QuerySelector("img,button,input,hr") == null)
         {
             var note = page.CreateElement("p");
             note.TextContent = "This page needs JavaScript. Choose Run app if your workspace supports it.";
-            note.SetAttribute("style", "font: 15px/1.5 system-ui; padding: 24px; text-align: center");
+            note.SetAttribute(Style, "font: 15px/1.5 system-ui; padding: 24px; text-align: center");
             body.AppendChild(note);
         }
 
+        return new Source(page, CollectStyleSheets(page, path, markdown, token));
+    }
+
+    private static Dictionary<string, IElement> CollectStyleSheets(IDocument page, string path, bool markdown,
+        CancellationToken token)
+    {
         var sheets = new Dictionary<string, IElement>(StringComparer.Ordinal);
         foreach (var node in page.QuerySelectorAll("link"))
         {
@@ -108,7 +122,7 @@ public sealed record DocumentPreview(string Html, IReadOnlyDictionary<string, Do
             }
             else node.Remove();
         }
-        return new Source(page, sheets);
+        return sheets;
     }
 
     public static async Task<DocumentPreview> RenderAsync(string path, string text, bool dark,
@@ -145,36 +159,13 @@ public sealed record DocumentPreview(string Html, IReadOnlyDictionary<string, Do
         var markdown = !IsHtml(path);
         var links = new Dictionary<string, DocumentLink>();
         var linkBase = $"https://workspace.invalid/open/{Guid.NewGuid():N}/";
-        foreach (var (sheet, link) in source.Sheets)
-        {
-            if (styles.TryGetValue(sheet, out var css))
-            {
-                var style = page.CreateElement("style");
-                style.TextContent = css.Replace("<", "\\3c ", StringComparison.Ordinal);
-                link.Before(style);
-            }
-            link.Remove();
-        }
+        ApplyStyles(source, styles);
 
         foreach (var element in page.QuerySelectorAll("*"))
         {
             token.ThrowIfCancellationRequested();
             var target = element.LocalName == "a" ? ResolveLink(path, element.GetAttribute("href")) : null;
-            foreach (var name in element.Attributes.Select(attribute => attribute.Name).ToArray())
-            {
-                // No document-defined URLs, handlers, form bindings, focus or navigation targets.
-                if (name is "class" or "id" or "title" or "alt" or "lang" or "dir" or "role" or
-                    "width" or "height" or "align" or "colspan" or "rowspan" or "start" or
-                    "checked" or "type" or "open" or "disabled" or "datetime" or "aria-label")
-                    continue;
-                if (name == "style" && (!markdown || element.LocalName is "td" or "th")) continue;
-                element.RemoveAttribute(name);
-            }
-            if (element.LocalName == "input" && element.GetAttribute("type") != "checkbox")
-                element.Remove();
-            if (element.LocalName is "button" or "input") element.SetAttribute("disabled", "");
-            if (markdown && element.LocalName == "input")
-                element.SetAttribute("aria-label", element.HasAttribute("checked") ? "Completed task" : "Pending task");
+            SanitizeElement(element, markdown);
 
             if (target is not null && target.Path == path && target.Fragment != null)
             {
@@ -190,24 +181,7 @@ public sealed record DocumentPreview(string Html, IReadOnlyDictionary<string, Do
             }
         }
 
-        if (markdown)
-        {
-            foreach (var table in page.QuerySelectorAll("table"))
-            {
-                var scroll = page.CreateElement("div");
-                scroll.ClassName = "table-scroll";
-                scroll.SetAttribute("tabindex", "0");
-                scroll.SetAttribute("role", "group");
-                scroll.SetAttribute("aria-label", "Markdown table");
-                table.Before(scroll);
-                scroll.AppendChild(table);
-            }
-            foreach (var code in page.QuerySelectorAll("pre"))
-            {
-                code.SetAttribute("tabindex", "0");
-                code.SetAttribute("aria-label", "Code block");
-            }
-        }
+        if (markdown) FormatMarkdown(page);
 
         token.ThrowIfCancellationRequested();
         var color = dark ? "dark" : "light";
@@ -217,6 +191,58 @@ public sealed record DocumentPreview(string Html, IReadOnlyDictionary<string, Do
             "<meta name=\"referrer\" content=\"no-referrer\">" + defaults + (page.Head?.InnerHtml ?? "") + "</head>" +
             (page.Body?.OuterHtml ?? "<body></body>") + "</html>";
         return new DocumentPreview(html, links);
+    }
+
+    private static void ApplyStyles(Source source, Dictionary<string, string> styles)
+    {
+        foreach (var (sheet, link) in source.Sheets)
+        {
+            if (styles.TryGetValue(sheet, out var css))
+            {
+                var style = source.Page.CreateElement(Style);
+                style.TextContent = css.Replace("<", "\\3c ", StringComparison.Ordinal);
+                link.Before(style);
+            }
+            link.Remove();
+        }
+    }
+
+    private static void SanitizeElement(IElement element, bool markdown)
+    {
+        var removed = element.Attributes.Select(attribute => attribute.Name)
+            .Where(name => !AllowedAttribute(name, element.LocalName, markdown)).ToArray();
+        foreach (var name in removed) element.RemoveAttribute(name);
+        if (element.LocalName == "input" && element.GetAttribute("type") != "checkbox")
+            element.Remove();
+        if (element.LocalName is "button" or "input") element.SetAttribute("disabled", "");
+        if (markdown && element.LocalName == "input")
+            element.SetAttribute(AriaLabel, element.HasAttribute("checked") ? "Completed task" : "Pending task");
+    }
+
+    // No document-defined URLs, handlers, form bindings, focus or navigation targets.
+    private static bool AllowedAttribute(string name, string element, bool markdown) =>
+        name is "class" or "id" or "title" or "alt" or "lang" or "dir" or "role" or
+            "width" or "height" or "align" or "colspan" or "rowspan" or "start" or
+            "checked" or "type" or "open" or "disabled" or "datetime" or AriaLabel ||
+        name == Style && (!markdown || element is "td" or "th");
+
+    private static void FormatMarkdown(IDocument page)
+    {
+        foreach (var table in page.QuerySelectorAll("table"))
+        {
+            var scroll = page.CreateElement("div");
+            scroll.ClassName = "table-scroll";
+            scroll.SetAttribute("tabindex", "0");
+            scroll.SetAttribute("role", "group");
+            scroll.SetAttribute(AriaLabel, "Markdown table");
+            table.Before(scroll);
+            scroll.AppendChild(table);
+        }
+        foreach (var code in page.QuerySelectorAll("pre"))
+        {
+            code.SetAttribute("tabindex", "0");
+            code.SetAttribute(AriaLabel, "Code block");
+        }
     }
 
     private const string MarkdownStyle = """

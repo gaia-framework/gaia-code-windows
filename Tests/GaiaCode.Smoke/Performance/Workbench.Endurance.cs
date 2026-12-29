@@ -68,6 +68,63 @@ public sealed partial class Workbench
         public int Rejections { get; private set; }
         public bool? FailedWithFinalAudio { get; init; }
 
+        private bool VerifyVoiceInput(JsonElement body, int sequence)
+        {
+            bool typed = body.TryGetProperty("text", out var text);
+            if (typed)
+            {
+                Ensure(text.GetString() == "Check progress" && !body.TryGetProperty("pcm", out _));
+                Texts++;
+            }
+            else if (sequence > 0 && body.TryGetProperty("pcm", out var input))
+            {
+                var pcm = input.GetBytesFromBase64();
+                Ensure(pcm.Length is > 0 and <= 24_000 && pcm.Length % Silence.Length == 0);
+                for (int offset = 0; offset < pcm.Length; offset += Silence.Length)
+                    Ensure(!pcm.AsSpan(offset, Silence.Length).ContainsAnyExcept(ContinuousCapture.Marker(Packets++)));
+
+                Captured++;
+            }
+            return typed;
+        }
+
+        private void QueueVoiceOutput(int sequence, bool typed)
+        {
+            var done = elapsed.Elapsed.TotalSeconds >= seconds;
+            var events = new List<CodeVoiceEvent>();
+            if (sequence > 0)
+            {
+                Outputs++;
+                events.Add(new("audio", Silence));
+            }
+
+            if (sequence % 30 == 3 || typed)
+            {
+                Captions++;
+                events.Add(new("transcript", Id: $"fixture-{sequence}", Speaker: "assistant", Text: "Checking."));
+            }
+
+            previous = new(!done, done, events.ToArray());
+            var transientFailure = typed || sequence % 701 == 700;
+            failures = sequence switch
+            {
+                3 => 2,
+                _ when transientFailure => 1,
+                _ => 0
+            };
+        }
+
+        private (object, string) RejectExchange(string reason)
+        {
+            Rejections++;
+            return reason switch
+            {
+                "nonretryable" => (new { retryable = false }, "503 Service Unavailable"),
+                "uncertain" => (new { uncertain = true }, "503 Service Unavailable"),
+                _ => (new { message = "Rejected." }, reason)
+            };
+        }
+
         public async Task<(object, string)> ExchangeAsync(JsonElement body, CancellationToken token)
         {
             elapsed.Start();
@@ -79,16 +136,8 @@ public sealed partial class Workbench
                 return (new CodeVoiceExchange(false, closed, final), "200 OK");
             }
 
-            if (sequence == 1 && Reject != null)
-            {
-                Rejections++;
-                if (Reject == "nonretryable")
-                    return (new { retryable = false }, "503 Service Unavailable");
-                if (Reject == "uncertain")
-                    return (new { uncertain = true }, "503 Service Unavailable");
-
-                return (new { message = "Rejected." }, Reject);
-            }
+            if (sequence == 1 && Reject is { } reason)
+                return RejectExchange(reason);
 
             if (sequence == Exchanges - 1)
             {
@@ -99,44 +148,8 @@ public sealed partial class Workbench
             {
                 Ensure(sequence == Exchanges++);
                 frame = body.GetRawText();
-                bool typed = body.TryGetProperty("text", out var text);
-                if (typed)
-                {
-                    Ensure(text.GetString() == "Check progress" && !body.TryGetProperty("pcm", out _));
-                    Texts++;
-                }
-                else if (sequence > 0 && body.TryGetProperty("pcm", out var input))
-                {
-                    var pcm = input.GetBytesFromBase64();
-                    Ensure(pcm.Length is > 0 and <= 24_000 && pcm.Length % Silence.Length == 0);
-                    for (int offset = 0; offset < pcm.Length; offset += Silence.Length)
-                        Ensure(!pcm.AsSpan(offset, Silence.Length).ContainsAnyExcept(ContinuousCapture.Marker(Packets++)));
-
-                    Captured++;
-                }
-
-                var done = elapsed.Elapsed.TotalSeconds >= seconds;
-                var events = new List<CodeVoiceEvent>();
-                if (sequence > 0)
-                {
-                    Outputs++;
-                    events.Add(new("audio", Silence));
-                }
-
-                if (sequence % 30 == 3 || typed)
-                {
-                    Captions++;
-                    events.Add(new("transcript", Id: $"fixture-{sequence}", Speaker: "assistant", Text: "Checking."));
-                }
-
-                previous = new(!done, done, events.ToArray());
-                var transientFailure = typed || sequence % 701 == 700;
-                failures = sequence switch
-                {
-                    3 => 2,
-                    _ when transientFailure => 1,
-                    _ => 0
-                };
+                var typed = VerifyVoiceInput(body, sequence);
+                QueueVoiceOutput(sequence, typed);
                 if (sequence == 100 && seconds >= 60)
                     await Task.Delay(6300, token);
                 else if (sequence % 41 == 7)

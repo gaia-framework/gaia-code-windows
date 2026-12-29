@@ -34,7 +34,7 @@ public sealed class ReviewChecks
         if (incomplete > 0) counts.Add($"{incomplete} incomplete");
         if (passed > 0) counts.Add($"{passed} passed");
         Detail = string.Join(" · ", counts.Prepend(Revision));
-        PartialReview = review?.Truncated == true;
+        PartialReview = review?.Truncated is true;
         HasOutput = checks.Any(item => !string.IsNullOrWhiteSpace(item?.Output));
         Output = string.Join("\n\n", checks.OfType<CodeCheck>()
             .OrderBy(item => item.Status switch { "failed" => 0, "passed" => 2, _ => 1 })

@@ -6,6 +6,8 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private const string StoppedStatus = "stopped";
+
     private sealed partial class ToolsFixture
     {
         public bool DisabledSpeech { get; init; }
@@ -31,7 +33,7 @@ public sealed partial class Workbench
             Update = before with
             {
                 Version = before.Version + 1,
-                State = StopCase == "pending" ? "stopping" : "stopped",
+                State = StopCase == "pending" ? "stopping" : StoppedStatus,
                 Approval = null,
                 Message = StopCase == "pending" ? null : "Task stopped."
             };
@@ -64,52 +66,52 @@ public sealed partial class Workbench
             await VerifyStopLayoutAsync();
             Ensure(callPanel?.HistoryUnavailable == true && VoiceHistory.Visibility == Visibility.Collapsed);
             Prompt.Text = draft;
-            await TryStop("pending");
+            await TryStopAsync(fixture, "pending");
             Ensure(detail?.State == "stopping" && StopSpinner.IsActive && !Stop.IsEnabled);
             await CaptureAsync("stop-confirmed-stopping", ElementTheme.Dark);
-            fixture.Update = detail! with { Version = detail.Version + 1, State = "stopped", Message = "Task stopped." };
+            fixture.Update = detail! with { Version = detail.Version + 1, State = StoppedStatus, Message = "Task stopped." };
             await ReadStatusAsync(connection!, detail);
-            Ensure(detail?.State == "stopped" && !StopSpinner.IsActive && Send.IsEnabled);
+            Ensure(detail?.State == StoppedStatus && !StopSpinner.IsActive && Send.IsEnabled);
             await CaptureAsync("stop-confirmed-stopped", ElementTheme.Light);
 
-            await TryStop("lost");
-            Ensure(detail?.State == "stopped" && !Feedback.IsOpen && !StopSpinner.IsActive);
-            await TryStop("replacement");
+            await TryStopAsync(fixture, "lost");
+            Ensure(detail?.State == StoppedStatus && !Feedback.IsOpen && !StopSpinner.IsActive);
+            await TryStopAsync(fixture, "replacement");
             Ensure(detail?.Attempt == "new-job" && Feedback.IsOpen && Feedback.Message.Contains("Another run"));
             await CaptureAsync("stop-new-attempt", ElementTheme.Dark);
 
             AppWindow.ResizeClient(new(425, 560));
             await Task.Delay(300);
-            await TryStop("conflict");
+            await TryStopAsync(fixture, "conflict");
             Ensure(detail?.State == "running" && Feedback.IsOpen && Feedback.Message.Contains("still active"));
             Ensure(Stop.IsEnabled && Stop.Visibility == Visibility.Visible);
             await CaptureAsync("stop-retry", ElementTheme.Light);
 
-            await TryStop("offline");
+            await TryStopAsync(fixture, "offline");
             Ensure(pendingStop != null && StopSpinner.IsActive && !Stop.IsEnabled && !ApproveTools.IsEnabled && !Send.IsEnabled);
             await CaptureAsync("stop-offline", ElementTheme.Dark);
             await ReadStatusAsync(connection!, detail!);
             Ensure(pendingStop == null && !Feedback.IsOpen && !StopSpinner.IsActive);
-            Ensure(detail?.State == "stopped" && !requiresRefresh && fixture.StopWrites == 5);
+            Ensure(detail?.State == StoppedStatus && !requiresRefresh && fixture.StopWrites == 5);
             Ensure(Prompt.Text == draft && Send.IsEnabled && fixture.Decisions.Count == 0);
             await CaptureAsync("stop-recovered", ElementTheme.Light);
             Ensure(Thread.Visibility == Visibility.Visible && Body.Visibility == Visibility.Collapsed);
         }
         finally { await DisconnectAsync(); }
+    }
 
-        async Task TryStop(string mode)
-        {
-            fixture.StopCase = mode;
-            var writes = fixture.StopWrites;
-            Accept(fixture.AskPermission(mode));
-            UpdateControls();
-            await Task.Delay(100);
-            Ensure(Stop.IsEnabled && Stop.Visibility == Visibility.Visible);
-            InvokeButton(Stop);
-            for (var attempt = 0; attempt < 100 && (busy || fixture.StopWrites == writes); attempt++)
-                await Task.Delay(60);
-            Ensure(!busy && !requiresRefresh && fixture.StopWrites == writes + 1);
-        }
+    private async Task TryStopAsync(ToolsFixture fixture, string mode)
+    {
+        fixture.StopCase = mode;
+        var writes = fixture.StopWrites;
+        Accept(fixture.AskPermission(mode));
+        UpdateControls();
+        await Task.Delay(100);
+        Ensure(Stop.IsEnabled && Stop.Visibility == Visibility.Visible);
+        InvokeButton(Stop);
+        for (var attempt = 0; attempt < 100 && (busy || fixture.StopWrites == writes); attempt++)
+            await Task.Delay(60);
+        Ensure(!busy && !requiresRefresh && fixture.StopWrites == writes + 1);
     }
 
     private async Task VerifyStopLayoutAsync()
@@ -173,14 +175,14 @@ public sealed partial class Workbench
             var expected = detail!.Attempt;
             Ensure(Stop.IsEnabled && Stop.Visibility == Visibility.Visible && detail.Id == id);
             InvokeButton(Stop);
-            for (int index = 0; index < 200 && (busy || detail?.State != "stopped"); index++)
+            for (int index = 0; index < 200 && (busy || detail?.State != StoppedStatus); index++)
                 await Task.Delay(100);
             Ensure(!busy && pendingStop == null && !requiresRefresh && !Feedback.IsOpen);
-            Ensure(detail?.Id == id && detail!.Attempt == expected && detail.State == "stopped");
+            Ensure(detail?.Id == id && detail!.Attempt == expected && detail.State == StoppedStatus);
             Ensure(Stop.Visibility == Visibility.Collapsed && !StopSpinner.IsActive);
             await CaptureAsync("live-stop-complete", ElementTheme.Light);
             var fresh = await connection!.Sessions.GetAsync(id!);
-            Ensure(fresh.State == "stopped" && fresh.Attempt == expected);
+            Ensure(fresh.State == StoppedStatus && fresh.Attempt == expected);
         }
         finally { await DisconnectAsync(); }
     }

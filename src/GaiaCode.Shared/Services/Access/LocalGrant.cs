@@ -26,6 +26,15 @@ public sealed partial record LocalGrant(
             return "Choose a private config JSON file in an existing local folder.";
         if (!HandlePattern().IsMatch(Handle)) return "Enter a short repository handle using up to 63 letters, numbers, underscores or hyphens.";
         if (Revoke) return null;
+        if (ValidateFolders() is { } error) return error;
+        if (!ValidBranch()) return "Enter a branch name such as develop.";
+        if ((Check.Length != 0 || Image.Length != 0) && (!Argument(Check) || Check.Length > 4096 || !PinnedImage().IsMatch(Image)))
+            return "A check needs both a command and a Docker image pinned by its sha256 digest.";
+        return null;
+    }
+
+    private string? ValidateFolders()
+    {
         if (!LocalPath(Repository) || !Directory.Exists(Repository)) return "Choose an existing Git repository on this PC.";
         if (!LocalPath(Worktrees) || !Directory.Exists(Worktrees)) return "Choose an existing private worktree folder on this PC.";
         if (Nested(Repository, Worktrees) || Nested(Worktrees, Repository))
@@ -34,15 +43,14 @@ public sealed partial record LocalGrant(
             return "Keep the private config outside the repository and worktrees.";
         if (Nested(Repository, Executable) || Nested(Worktrees, Executable))
             return "Keep the trusted Local Agent separate from the repository and worktrees.";
-        if (!Argument(Branch) || !(char.IsAsciiLetterOrDigit(Branch[0]) || Branch[0] == '_') ||
-            Branch.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '.' or '/' or '-' or '_')) ||
-            Branch.Contains("..", StringComparison.Ordinal) || Branch.Split('/').Any(v =>
-                v.Length == 0 || v.StartsWith('.') || v.EndsWith('.') || v.EndsWith(".lock", StringComparison.Ordinal)))
-            return "Enter a branch name such as develop.";
-        if ((Check.Length != 0 || Image.Length != 0) && (!Argument(Check) || Check.Length > 4096 || !PinnedImage().IsMatch(Image)))
-            return "A check needs both a command and a Docker image pinned by its sha256 digest.";
         return null;
     }
+
+    private bool ValidBranch() => Argument(Branch) &&
+        (char.IsAsciiLetterOrDigit(Branch[0]) || Branch[0] == '_') &&
+        Branch.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '/' or '-' or '_') &&
+        !Branch.Contains("..", StringComparison.Ordinal) && Branch.Split('/').All(v =>
+            v.Length > 0 && !v.StartsWith('.') && !v.EndsWith('.') && !v.EndsWith(".lock", StringComparison.Ordinal));
 
     private static bool Argument(string value) => !string.IsNullOrWhiteSpace(value)
         && !value.StartsWith("--", StringComparison.Ordinal) && !value.Any(char.IsControl);

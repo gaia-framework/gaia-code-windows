@@ -15,10 +15,10 @@ public sealed partial class LinkedTasksViewModel
 
     public bool GroupSaved => OffersGroups && organization.CheckBatch != null;
     public string GroupMessage { get; private set; } = "";
-    public bool AllowsChecks => access.Actions?.Contains("rerun") == true;
+    public bool AllowsChecks => access.Actions?.Contains("rerun") is true;
 
     public LinkedChoice[] GroupChoices(string? project) => Candidates(project).Where(item =>
-        item.Reviewable && item.TargetId != null && access.Targets?.Any(t => t.Id == item.TargetId) == true).ToArray();
+        item.Reviewable && item.TargetId != null && access.Targets?.Any(t => t.Id == item.TargetId) is true).ToArray();
 
     public CheckGroupRow[] GroupRows { get; private set; } = [];
 
@@ -38,14 +38,14 @@ public sealed partial class LinkedTasksViewModel
 
         var fresh = await api.RefreshAccessAsync(token);
         if (fresh is not { Available: true, Projects: true, CheckBatches: true, CanReview: true } ||
-            fresh.DraftScope != access.DraftScope || run && (!AllowsChecks || fresh.Actions?.Contains("rerun") != true))
+            fresh.DraftScope != access.DraftScope || run && (!AllowsChecks || fresh.Actions?.Contains("rerun") is not true))
             throw new InvalidOperationException("Access changed. Reopen Linked tasks before continuing.");
 
         if (ids != null)
             foreach (var id in ids)
             {
                 var choice = choices.FirstOrDefault(row => row.Id == id);
-                if (choice?.TargetId == null || fresh.Targets?.Any(t => t.Id == choice.TargetId) != true)
+                if (choice?.TargetId == null || fresh.Targets?.Any(t => t.Id == choice.TargetId) is not true)
                     throw new InvalidOperationException("A task is no longer available. Refresh access before continuing.");
             }
         return api;
@@ -64,7 +64,7 @@ public sealed partial class LinkedTasksViewModel
     private async Task ConfirmSavedAsync(CodeLinkedCheck[] shown, CancellationToken token)
     {
         var current = await client.ProjectsAsync(token);
-        if (current.Version < organization.Version || current.CheckBatch?.SequenceEqual(shown) != true)
+        if (current.Version < organization.Version || current.CheckBatch?.SequenceEqual(shown) is not true)
             throw new InvalidOperationException("Another client changed the group. Reopen Linked tasks to review it.");
         organization = current;
     }
@@ -150,6 +150,12 @@ public sealed partial class LinkedTasksViewModel
             checkStatus[entry.RequestId] = "Not sent";
         }
 
+        await SendGroupAsync(operations, ids, saved, token);
+    }
+
+    private async Task SendGroupAsync(List<LinkedOperation> operations, string[] ids, CodeLinkedCheck[] saved,
+        CancellationToken token)
+    {
         int accepted = 0;
         foreach (var pairToRun in operations.Chunk(2))
         {

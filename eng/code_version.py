@@ -22,15 +22,7 @@ def has_gitflow_base():
                for name in ("main", "master", "develop"))
 
 
-def version_for_checkout(branch, source=None, head=None, *, fork=False):
-    revision = git("rev-parse", "HEAD")
-    if git("branch", "--show-current") != branch or git("rev-parse", "--is-shallow-repository") != "false":
-        raise ValueError("GitVersion requires a named branch and complete history.")
-
-    if fork and (source or head):
-        raise ValueError("A fork cannot plan a source release.")
-
-    stable = branch == "main" and bool(source or head)
+def expected_version(branch, stable, source, head, revision):
     candidate = re.fullmatch(RELEASE_BRANCH, branch)
     if stable:
         release = re.fullmatch(RELEASE_BRANCH, source or "")
@@ -46,16 +38,14 @@ def version_for_checkout(branch, source=None, head=None, *, fork=False):
         expected = CORE + r"-alpha\.[0-9]+"
     elif branch.startswith("feature/"):
         expected = CORE + r"-[A-Za-z0-9.-]+\.[0-9]+"
-    elif re.fullmatch(r"pull/[0-9]+/merge", branch):
+    elif re.fullmatch(r"pull/\d+/merge", branch, flags=re.ASCII):
         expected = CORE + r"-PullRequest[0-9]+\.[0-9]+"
     else:
         raise ValueError("Expected a GitFlow branch or pull request merge.")
+    return expected
 
-    # Single-branch forks can lack every GitFlow base. Use the checked-out
-    # revision for a preview without inventing upstream refs or fetching them.
-    if fork and branch.startswith(("feature/", "pull/")) and not has_gitflow_base():
-        return {"version": f"0.1.0-fork.g{revision[:12]}", "product_version": "0.1.0", "tag": ""}
 
+def gitversion(branch, revision):
     # A detached Actions event or the runner's own ref can otherwise override this checkout.
     env = {key: value for key, value in os.environ.items() if not key.startswith("GITHUB_")}
     executable = os.getenv("GITVERSION_EXE", "dotnet-gitversion")
@@ -65,7 +55,26 @@ def version_for_checkout(branch, source=None, head=None, *, fork=False):
     ))
     if info["Sha"] != revision or info["BranchName"] != branch:
         raise ValueError("GitVersion resolved an unexpected checkout.")
+    return info
 
+
+def version_for_checkout(branch, source=None, head=None, *, fork=False):
+    revision = git("rev-parse", "HEAD")
+    if git("branch", "--show-current") != branch or git("rev-parse", "--is-shallow-repository") != "false":
+        raise ValueError("GitVersion requires a named branch and complete history.")
+
+    if fork and (source or head):
+        raise ValueError("A fork cannot plan a source release.")
+
+    stable = branch == "main" and bool(source or head)
+    expected = expected_version(branch, stable, source, head, revision)
+
+    # Single-branch forks can lack every GitFlow base. Use the checked-out
+    # revision for a preview without inventing upstream refs or fetching them.
+    if fork and branch.startswith(("feature/", "pull/")) and not has_gitflow_base():
+        return {"version": f"0.1.0-fork.g{revision[:12]}", "product_version": "0.1.0", "tag": ""}
+
+    info = gitversion(branch, revision)
     version = info["SemVer"]
     if not re.fullmatch(expected, version):
         raise ValueError(f"Unexpected version {version} on {branch}.")

@@ -6,18 +6,20 @@ namespace GaiaCode.ViewModels;
 /// <summary>A contiguous stretch of tools, or an individual message from the run.</summary>
 public sealed partial class RunUpdate(string kind, string text, DateTimeOffset at) : ObservableObject
 {
+    private const string RunningState = "running";
+    private const string ReasoningKind = "reasoning";
     public string Kind => kind;
     public string Text => text;
     public string Time => at.ToLocalTime().ToString("T");
     public string Label => Kind switch
     {
         "tool" => "Tool",
-        "reasoning" => "Reasoning summary",
+        ReasoningKind => "Reasoning summary",
         "compaction" => "Context compaction",
         _ => "Progress"
     };
     public int Sequence { get; init; }
-    public bool IsReasoning => Kind == "reasoning";
+    public bool IsReasoning => Kind == ReasoningKind;
     public int SummaryCount { get; init; }
     public bool HasIndividualDisclosure => SummaryCount > 1;
     public bool ShowSummary => IsReasoning && (HasIndividualDisclosure || ReasoningExpanded);
@@ -76,7 +78,7 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
     {
         var result = new List<RunUpdate>();
         var summaries = previous.Where(step => step.IsReasoning).ToArray();
-        int summaryCount = entries.Count(entry => entry.Kind == "reasoning");
+        int summaryCount = entries.Count(entry => entry.Kind == ReasoningKind);
         int sequence = 0;
         var old = previous.SelectMany(step => step.Tools).ToLookup(row => row.Entry);
         var open = previous.Where(step => step.VisibleTools != null)
@@ -88,19 +90,13 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
             var first = entries[i++];
             if (!Structured(first))
             {
-                if (first.Kind is "progress" or "tool" or "compaction")
-                    result.Add(new(first.Kind, first.Text, first.At));
-                if (first.Kind == "reasoning")
+                if (first.Kind == ReasoningKind)
                 {
                     var prior = summaries.ElementAtOrDefault(sequence++);
-                    result.Add(new(first.Kind, first.Text, first.At)
-                    {
-                        Sequence = sequence,
-                        SummaryCount = summaryCount,
-                        ReasoningExpanded = prior?.ReasoningExpanded == true && prior.Text == first.Text &&
-                            prior.Timestamp == first.At
-                    });
+                    result.Add(Summary(first, prior, sequence, summaryCount));
                 }
+                else if (first.Kind is "progress" or "tool" or "compaction")
+                    result.Add(new(first.Kind, first.Text, first.At));
                 continue;
             }
 
@@ -108,7 +104,7 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
             Add(first);
             while (i < entries.Length && Structured(entries[i])) Add(entries[i++]);
             var group = new RunUpdate("tool", Describe(tools), first.At) { Tools = [.. tools] };
-            if (!group.IsGroup || tools.Any(row => open.Contains(row) || row.Entry.Id is { } id && openIds.Contains(id)))
+            if (group.ShouldOpen(open, openIds))
                 group.Toggle();
             result.Add(group);
 
@@ -124,11 +120,22 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
         return [.. result];
     }
 
+    private bool ShouldOpen(HashSet<ToolActivity> open, HashSet<string> openIds) =>
+        !IsGroup || Tools.Any(row => open.Contains(row) || row.Entry.Id is { } id && openIds.Contains(id));
+
+    private static RunUpdate Summary(CodeRunEntry first, RunUpdate? prior, int sequence, int count) =>
+        new(first.Kind, first.Text, first.At)
+        {
+            Sequence = sequence,
+            SummaryCount = count,
+            ReasoningExpanded = prior?.ReasoningExpanded == true && prior.Text == first.Text && prior.Timestamp == first.At
+        };
+
     private static bool Structured(CodeRunEntry entry) => entry is
     {
         Kind: "tool",
         Operation: "read" or "list" or "edit" or "create" or "check" or "diff" or "debug" or "report" or "verify",
-        State: "running" or "completed" or "failed" or "stopped"
+        State: RunningState or "completed" or "failed" or "stopped"
     };
 
     private DateTimeOffset Timestamp => at;
@@ -136,32 +143,34 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
     private static string Describe(List<ToolActivity> tools)
     {
         var phrases = tools.GroupBy(row => (Operation: row.Entry.Operation == "create" ? "edit" : row.Entry.Operation,
-            row.Entry.State)).Select(group =>
-        {
-            var (verb, working, noun) = group.Key.Operation switch
-            {
-                "read" => ("read", "reading", "file"),
-                "list" => ("listed", "listing", "folder"),
-                "edit" => ("edited", "editing", "file"),
-                "check" => ("ran", "running", "command"),
-                "debug" => ("ran", "running", "debug step"),
-                "diff" => ("reviewed", "reviewing", "diff"),
-                "report" => ("prepared", "preparing", "report"),
-                _ => ("ran", "running", "verification")
-            };
-            var count = group.Key.Operation is "read" or "edit" or "list"
-                ? group.DistinctBy(row => row.Entry.Path ?? row.Entry.Id ?? row.Entry.Text).Count()
-                : group.Count();
-            var action = group.Key.State == "running" ? working : verb;
-            if (group.Key.State is "failed" or "stopped")
-            {
-                if (group.Key.Operation == "edit") noun = "edit";
-                if (group.Key.Operation == "read") noun = "read";
-                return $"{count} {noun}{(count == 1 ? "" : "s")} {group.Key.State}";
-            }
-            return count == 1 ? $"{action} a {noun}" : $"{action} {count} {noun}s";
-        });
+            row.Entry.State)).Select(DescribeGroup);
         var text = string.Join(", ", phrases);
         return char.ToUpperInvariant(text[0]) + text[1..];
+    }
+
+    private static string DescribeGroup(IGrouping<(string? Operation, string? State), ToolActivity> group)
+    {
+        var (verb, working, noun) = group.Key.Operation switch
+        {
+            "read" => ("read", "reading", "file"),
+            "list" => ("listed", "listing", "folder"),
+            "edit" => ("edited", "editing", "file"),
+            "check" => ("ran", RunningState, "command"),
+            "debug" => ("ran", RunningState, "debug step"),
+            "diff" => ("reviewed", "reviewing", "diff"),
+            "report" => ("prepared", "preparing", "report"),
+            _ => ("ran", RunningState, "verification")
+        };
+        var count = group.Key.Operation is "read" or "edit" or "list"
+            ? group.DistinctBy(row => row.Entry.Path ?? row.Entry.Id ?? row.Entry.Text).Count()
+            : group.Count();
+        var action = group.Key.State == RunningState ? working : verb;
+        if (group.Key.State is "failed" or "stopped")
+        {
+            if (group.Key.Operation == "edit") noun = "edit";
+            if (group.Key.Operation == "read") noun = "read";
+            return $"{count} {noun}{(count == 1 ? "" : "s")} {group.Key.State}";
+        }
+        return count == 1 ? $"{action} a {noun}" : $"{action} {count} {noun}s";
     }
 }

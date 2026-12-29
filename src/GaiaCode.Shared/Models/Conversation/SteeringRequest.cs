@@ -23,9 +23,9 @@ public sealed record SteeringRequest(string Session, string Attempt, string Prom
     public bool Confirmed(CodeSession snapshot)
     {
         bool Contains(CodeSteeringNote[]? notes) => notes?.Any(note =>
-            note != null && Guid.TryParse(note.Id, out var id) && id == Key && note.Prompt == Prompt) == true;
+            note != null && Guid.TryParse(note.Id, out var id) && id == Key && note.Prompt == Prompt) is true;
 
         return snapshot.Id == Session && (Contains(snapshot.Steering) ||
-            snapshot.History?.Any(turn => Contains(turn?.Steering)) == true);
+            snapshot.History?.Any(turn => Contains(turn?.Steering)) is true);
     }
 }

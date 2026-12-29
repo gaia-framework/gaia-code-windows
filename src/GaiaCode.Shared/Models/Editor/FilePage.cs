@@ -52,39 +52,48 @@ public sealed class FilePage
         var result = source != null ? new CodeTree(source) :
             await fetch(query, after, token).ConfigureAwait(false);
 
-        return await Task.Run(() =>
-        {
-            if (result.Next != null && (result.Next == after || stack.Contains(result.Next) ||
-                result.Files.Length > Size || result.Files.Length == 0))
-                throw new InvalidDataException("Invalid repository cursor.");
-            var snapshot = legacy;
-            // Never cache a filtered result as the entire repository.
-            if (query.Length == 0 && after == null && result.Next == null && result.Files.Length > Size)
-                snapshot = result.Files;
-            var all = snapshot ?? result.Files;
-            var matches = prefiltered ?? all;
-            if (prefiltered == null && result.Next == null && after == null && query.Length != 0)
-                matches = all.Where(file =>
-                {
-                    token.ThrowIfCancellationRequested();
-                    return file.Contains(query, StringComparison.OrdinalIgnoreCase);
-                }).ToArray();
-            var localPage = snapshot != null || prefiltered != null || matches.Length > Size;
-            var offset = localPage ? stack.Length * Size : 0;
-            var files = matches.Skip(offset).Take(Size).Distinct(StringComparer.Ordinal).ToArray();
-            token.ThrowIfCancellationRequested();
-            return new FilePage
+        return await Task.Run(() => CreatePage(result, query, after, stack, prefiltered, token), token)
+            .ConfigureAwait(false);
+    }
+
+    private FilePage CreatePage(CodeTree result, string query, string? after, string?[] stack, string[]? prefiltered,
+        CancellationToken token)
+    {
+        ValidateCursor(result, after, stack);
+        var snapshot = legacy;
+        // Never cache a filtered result as the entire repository.
+        if (query.Length == 0 && after == null && result.Next == null && result.Files.Length > Size)
+            snapshot = result.Files;
+        var all = snapshot ?? result.Files;
+        var matches = prefiltered ?? all;
+        if (prefiltered == null && result.Next == null && after == null && query.Length != 0)
+            matches = all.Where(file =>
             {
-                Query = query,
-                cursor = after,
-                next = result.Next,
-                previous = stack,
-                legacy = snapshot,
-                legacyMatches = localPage ? matches : null,
-                Files = files,
-                Roots = query.Length == 0 ? FolderItem.Build(files) : [],
-                Matches = query.Length == 0 ? [] : files.Select(path => new FileMatch(path)).ToArray()
-            };
-        }, token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                return file.Contains(query, StringComparison.OrdinalIgnoreCase);
+            }).ToArray();
+        var localPage = snapshot != null || prefiltered != null || matches.Length > Size;
+        var offset = localPage ? stack.Length * Size : 0;
+        var files = matches.Skip(offset).Take(Size).Distinct(StringComparer.Ordinal).ToArray();
+        token.ThrowIfCancellationRequested();
+        return new FilePage
+        {
+            Query = query,
+            cursor = after,
+            next = result.Next,
+            previous = stack,
+            legacy = snapshot,
+            legacyMatches = localPage ? matches : null,
+            Files = files,
+            Roots = query.Length == 0 ? FolderItem.Build(files) : [],
+            Matches = query.Length == 0 ? [] : files.Select(path => new FileMatch(path)).ToArray()
+        };
+    }
+
+    private static void ValidateCursor(CodeTree result, string? after, string?[] stack)
+    {
+        if (result.Next != null && (result.Next == after || stack.Contains(result.Next) ||
+            result.Files.Length > Size || result.Files.Length == 0))
+            throw new InvalidDataException("Invalid repository cursor.");
     }
 }

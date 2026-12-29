@@ -12,11 +12,13 @@ namespace GaiaCode.Controls;
 
 public sealed partial class DebuggerView
 {
+    private static string SetupDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GAIA Code", "Launch");
+
     private static string SetupFile(string key)
     {
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "GAIA Code", "Launch", id + ".bin");
+        return Path.Combine(SetupDirectory, id + ".bin");
     }
 
     private static bool SetupUnavailable(Exception error) => error is JsonException or IOException or
@@ -71,7 +73,7 @@ public sealed partial class DebuggerView
             var plain = CryptographicBuffer.CreateFromByteArray(JsonSerializer.SerializeToUtf8Bytes(launch));
             var data = await new DataProtectionProvider("LOCAL=user").ProtectAsync(plain);
             CryptographicBuffer.CopyToByteArray(data, out var bytes);
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            Directory.CreateDirectory(SetupDirectory);
             await File.WriteAllBytesAsync(temp, bytes);
             File.Move(temp, file, true);
             if (lease == leaseId)

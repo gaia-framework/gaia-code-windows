@@ -47,7 +47,7 @@ public sealed partial class ContextButton : UserControl
             (snapshot.Accuracy == "estimated" ? " The provider’s count may differ." : "");
     }
 
-    private void FitContext(object sender, object args)
+    private void FitContext(object _, object __)
     {
         ContextSheet.Width = Math.Clamp(XamlRoot.Size.Width - 48, 180, 320);
         ContextViewport.MaxHeight = Math.Clamp(XamlRoot.Size.Height - 90, 120, 360);

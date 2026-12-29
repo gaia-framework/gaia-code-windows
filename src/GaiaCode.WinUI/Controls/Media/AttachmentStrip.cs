@@ -86,7 +86,7 @@ public sealed class AttachmentStrip : UserControl
     private void Refresh()
     {
         var available = local ?? (peer != null && session != null && Files is { Length: > 0 }
-            ? Files.Take(CodeAttachment.CountLimit).Where(file => file?.Valid == true)
+            ? Files.Take(CodeAttachment.CountLimit).Where(file => file?.Valid is true)
                 .Select(file => AttachmentPreview.Archived(peer, session, file)).ToArray()
             : []);
         if (visible.Length == available.Length && visible.SequenceEqual(available.Select(item => item.File)))

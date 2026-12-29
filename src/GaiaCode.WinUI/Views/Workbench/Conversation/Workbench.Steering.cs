@@ -18,7 +18,7 @@ public sealed partial class Workbench
     private const string SteeringChanged = "The task changed before delivery was confirmed. Review your draft before sending it again.";
     private bool awaitingSteerReceipt;
 
-    private bool CanSteer => access?.CanSteer(detail) == true;
+    private bool CanSteer => access?.CanSteer(detail) is true;
 
     private async void SubmitSteer(object sender, RoutedEventArgs args)
     {
@@ -33,50 +33,57 @@ public sealed partial class Workbench
         }
 
         var request = SteeringRequest.Prepare(session, Prompt.Text, pendingSteer);
-        steeringSubmission = GuardedAsync(async () =>
-        {
-            if (connection != peer || detail?.Id != request.Session || detail.Attempt != request.Attempt || !CanSteer)
-                return;
-
-            pendingSteer = request;
-            CodeSession updated;
-            try
-            {
-                using var limit = steeringPost.Start(TimeSpan.FromSeconds(6));
-                Stop.IsEnabled = session.CanStop && pendingStop == null;
-                updated = await peer.Sessions.SteerAsync(capabilities, session, request.Key, request.Prompt, limit.Token);
-            }
-            catch (Exception error) when (error is GaiaApiException { StatusCode: HttpStatusCode.Conflict }
-                or HttpRequestException { StatusCode: HttpStatusCode.Conflict })
-            {
-                Warn("The task changed. Your guidance is still in the draft. Refresh to review the latest turn.");
-                requiresRefresh = true;
-                return;
-            }
-            catch (Exception error) when (CanCheckMutation(error))
-            {
-                if (!closed && connection == peer && pendingSteer == request)
-                    AwaitSteeringReceipt();
-                return;
-            }
-
-            if (closed || connection != peer || detail?.Id != session.Id)
-                return;
-
-            if (updated.Version >= detail.Version)
-                Accept(updated);
-
-            if (!request.Confirmed(detail))
-            {
-                if (pendingSteer == request) AwaitSteeringReceipt();
-                else Warn(SteeringChanged);
-                return;
-            }
-
-            ReturnToLatest();
-        }, submitting: true);
+        steeringSubmission = GuardedAsync(() => PostSteerAsync(peer, capabilities, session, request), submitting: true);
         await steeringSubmission;
         steeringSubmission = null;
+    }
+
+    private async Task PostSteerAsync(CodeConnection peer, CodeCapabilities capabilities, CodeSession session,
+        SteeringRequest request)
+    {
+        if (connection != peer || detail?.Id != request.Session || detail.Attempt != request.Attempt || !CanSteer)
+            return;
+
+        pendingSteer = request;
+        CodeSession updated;
+        try
+        {
+            using var limit = steeringPost.Start(TimeSpan.FromSeconds(6));
+            Stop.IsEnabled = session.CanStop && pendingStop == null;
+            updated = await peer.Sessions.SteerAsync(capabilities, session, request.Key, request.Prompt, limit.Token);
+        }
+        catch (Exception error) when (error is GaiaApiException { StatusCode: HttpStatusCode.Conflict }
+            or HttpRequestException { StatusCode: HttpStatusCode.Conflict })
+        {
+            Warn("The task changed. Your guidance is still in the draft. Refresh to review the latest turn.");
+            requiresRefresh = true;
+            return;
+        }
+        catch (Exception error) when (CanCheckMutation(error))
+        {
+            if (!closed && connection == peer && pendingSteer == request)
+                AwaitSteeringReceipt();
+            return;
+        }
+
+        if (closed || connection != peer || detail?.Id != session.Id) return;
+        ConfirmSteer(updated, request);
+    }
+
+    private void ConfirmSteer(CodeSession updated, SteeringRequest request)
+    {
+        if (detail == null) return;
+        if (updated.Version >= detail.Version)
+            Accept(updated);
+
+        if (!request.Confirmed(detail))
+        {
+            if (pendingSteer == request) AwaitSteeringReceipt();
+            else Warn(SteeringChanged);
+            return;
+        }
+
+        ReturnToLatest();
     }
 
     // Block only the composer. Stop and status reads must still work if the POST was lost.

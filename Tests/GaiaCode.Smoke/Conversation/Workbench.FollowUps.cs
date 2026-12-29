@@ -125,6 +125,16 @@ public sealed partial class Workbench
         var current = active with { Steerable = true, History = historyTurns, Message = null };
         fixture.Update = current;
         Accept(current);
+        await VerifySteerLayoutAsync();
+        await VerifyQueuedSteerAsync(fixture, current);
+        await VerifyLostSteerAsync(fixture);
+        await VerifyStalledSteerAsync(fixture);
+        await VerifySteerReuseAsync(fixture, active);
+        await VerifyStopDuringSteerAsync(fixture, current);
+    }
+
+    private async Task VerifySteerLayoutAsync()
+    {
         Prompt.Text = "Focus on tablet widths.";
         await Task.Delay(100);
         Ensure(Steer.IsEnabled && Send.IsEnabled && QueueLabel.Visibility == Visibility.Visible);
@@ -138,7 +148,10 @@ public sealed partial class Workbench
         await CaptureAsync("steering-compact", ElementTheme.Dark);
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 850, 920));
         await Task.Delay(250);
+    }
 
+    private async Task VerifyQueuedSteerAsync(ToolsFixture fixture, CodeSession current)
+    {
         fixture.Update = current with { QueuedPrompt = "Check the dark theme afterwards." };
         Accept(fixture.Update);
         Ensure(Steer.IsEnabled && Prompt.Visibility == Visibility.Visible && Send.Visibility == Visibility.Collapsed);
@@ -151,7 +164,10 @@ public sealed partial class Workbench
         Ensure(detail?.QueuedPrompt == fixture.Update.QueuedPrompt && CurrentSteering.Items.Count == 1);
         Ensure(CurrentSteering.Visibility == Visibility.Visible);
         await CaptureAsync("steering-pending", ElementTheme.Dark);
+    }
 
+    private async Task VerifyLostSteerAsync(ToolsFixture fixture)
+    {
         const string second = "Keep the compact view.";
         fixture.LoseSteeringReceipt = true;
         Prompt.Text = second;
@@ -169,7 +185,10 @@ public sealed partial class Workbench
         await ReadStatusAsync(connection!, detail!);
         Ensure(!awaitingSteerReceipt && pendingSteer == null && !Feedback.IsOpen);
         Ensure(Prompt.IsEnabled && Prompt.Text == "" && fixture.SteeringCount == 2);
+    }
 
+    private async Task VerifyStalledSteerAsync(ToolsFixture fixture)
+    {
         // Never send the next receipt. The client must release its busy state on its own.
         const string third = "Preserve the existing labels.";
         var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -198,7 +217,10 @@ public sealed partial class Workbench
         Ensure(requiresRefresh && !Prompt.IsEnabled && Feedback.IsOpen && Feedback.Message == unrelated);
         await GuardedAsync(RefreshWorkspaceAsync);
         Ensure(!requiresRefresh && Prompt.IsEnabled && fixture.SteeringCount == 3);
+    }
 
+    private async Task VerifySteerReuseAsync(ToolsFixture fixture, CodeSession active)
+    {
         var applied = detail!.Steering![0];
         var note = detail.Steering[^1];
         fixture.Update = active with
@@ -216,10 +238,13 @@ public sealed partial class Workbench
         Ensure(Prompt.Text.ReplaceLineEndings("\n") == "Existing draft\n\n" + note.Prompt);
         Ensure(Steer.Visibility == Visibility.Collapsed && fixture.SteeringCount == 3);
         await CaptureAsync("steering-reuse", ElementTheme.Light);
+    }
 
+    private async Task VerifyStopDuringSteerAsync(ToolsFixture fixture, CodeSession current)
+    {
         // Stop remains usable even when the server does not return a steering receipt.
-        fixture.StopCase = "stopped";
-        fixture.Update = current with { Version = detail.Version + 1 };
+        fixture.StopCase = StoppedStatus;
+        fixture.Update = current with { Version = detail!.Version + 1 };
         var prior = fixture.Update;
         Accept(prior);
         var stalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -239,9 +264,9 @@ public sealed partial class Workbench
             stalled.TrySetResult();
         }
 
-        for (int index = 0; index < 60 && detail?.State != "stopped"; index++)
+        for (int index = 0; index < 60 && detail?.State != StoppedStatus; index++)
             await Task.Delay(50);
-        Ensure(fixture.StopWrites == 1 && detail?.State == "stopped" && !busy);
+        Ensure(fixture.StopWrites == 1 && detail?.State == StoppedStatus && !busy);
     }
 }
 #endif

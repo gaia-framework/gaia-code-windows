@@ -11,6 +11,17 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private static async Task ClickCheckGroupAsync(LinkedTasksView view, LinkedTasksViewModel model, string name)
+    {
+        var button = (Button)view.FindName(name);
+        Ensure(button.Visibility == Visibility.Visible && button.IsEnabled);
+        var peer = new ButtonAutomationPeer(button);
+        ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
+        await Task.Delay(200);
+        for (int i = 0; i < 300 && model.Busy; i++) await Task.Delay(100);
+        Ensure(!model.Busy && !model.Expired && !((InfoBar)view.FindName("Problem")).IsOpen);
+    }
+
     private async Task VerifyCheckGroupsAsync()
     {
         Ensure(pairedEndpoint == "http://127.0.0.1:24861/api/v1" && access?.CheckBatches == true);
@@ -29,25 +40,14 @@ public sealed partial class Workbench
         groupPanel.IsExpanded = true;
         await Task.Delay(450);
 
-        async Task Click(string name)
-        {
-            var button = (Button)view.FindName(name);
-            Ensure(button.Visibility == Visibility.Visible && button.IsEnabled);
-            var peer = new ButtonAutomationPeer(button);
-            ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
-            await Task.Delay(200);
-            for (int i = 0; i < 300 && model.Busy; i++) await Task.Delay(100);
-            Ensure(!model.Busy && !model.Expired && !((InfoBar)view.FindName("Problem")).IsOpen);
-        }
-
         try
         {
-            if (model.GroupSaved) await Click("ForgetGroup");
+            if (model.GroupSaved) await ClickCheckGroupAsync(view, model, "ForgetGroup");
             var picker = (ListView)view.FindName("GroupPicker");
             picker.SelectAll();
             Ensure(picker.SelectedItems.Count == 3);
             await CaptureAsync("check-group-select", ElementTheme.Light, view);
-            await Click("RunGroup");
+            await ClickCheckGroupAsync(view, model, "RunGroup");
             Ensure(model.GroupSaved && model.GroupRows.All(row => row.Status == "Request accepted"));
             var saved = (await api.ProjectsAsync()).CheckBatch!;
             Ensure(saved.Length == 3);
@@ -56,7 +56,7 @@ public sealed partial class Workbench
                 if ((await api.ListAsync()).All(row => !row.InProgress)) break;
                 await Task.Delay(500);
             }
-            await Click("RefreshGroup");
+            await ClickCheckGroupAsync(view, model, "RefreshGroup");
             Ensure(model.GroupRows.Length == 3);
             foreach (var result in model.GroupRows)
             {
@@ -69,11 +69,11 @@ public sealed partial class Workbench
             AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 495, 864));
             await CaptureAsync("check-group-narrow", ElementTheme.Light, view);
             var before = await api.ListAsync();
-            await Click("RunGroup");
+            await ClickCheckGroupAsync(view, model, "RunGroup");
             Ensure(model.GroupRows.All(row => row.Status.StartsWith("Skipped", StringComparison.Ordinal)));
             Ensure((await api.ProjectsAsync()).CheckBatch!.SequenceEqual(saved));
             Ensure((await api.ListAsync()).All(row => before.Single(s => s.Id == row.Id).Version == row.Version));
-            await Click("ForgetGroup");
+            await ClickCheckGroupAsync(view, model, "ForgetGroup");
             Ensure(!model.GroupSaved && (await api.ProjectsAsync()).CheckBatch == null);
         }
         finally

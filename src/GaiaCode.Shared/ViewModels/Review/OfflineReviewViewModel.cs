@@ -31,7 +31,7 @@ public sealed partial class OfflineReviewViewModel : ObservableObject
         var review = session.Review;
         var entries = new List<SectionEntry>
         {
-            new("Changes", (review?.Truncated == true ? "Partial diff · " : "") + (review?.Revision ?? "No revision"),
+            new("Changes", (review?.Truncated is true ? "Partial diff · " : "") + (review?.Revision ?? "No revision"),
                 CodeDiff.Format(review, "No changes included in this snapshot.")),
             new("Summary", session.State, session.Message ?? "No summary included.")
         };

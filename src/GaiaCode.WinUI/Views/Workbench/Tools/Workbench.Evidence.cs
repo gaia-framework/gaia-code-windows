@@ -23,6 +23,11 @@ public sealed partial class Workbench
         if (task?.DebugEvidence is not { Length: > 0 } captures)
             return;
 
+        await DisplayCapturesAsync(captures, generation);
+    }
+
+    private async Task DisplayCapturesAsync(CodeDebugEvidence[] captures, long generation)
+    {
         foreach (var item in captures.Take(8))
         {
             if (item == null || string.IsNullOrEmpty(item.Revision))

@@ -53,7 +53,7 @@ public sealed class ReviewViewModel
         displayed.Clear();
         displayed.UnionWith(Files);
         var count = Files.Length;
-        Totals = (review?.Truncated == true ? "Partial · " : "") +
+        Totals = (review?.Truncated is true ? "Partial · " : "") +
             $"{count} {(count == 1 ? "file" : "files")}   +{Files.Sum(file => file.Additions)}  −{Files.Sum(file => file.Deletions)}";
     }
 }

@@ -79,7 +79,7 @@ public sealed partial class Workbench
 
         // The viewport can move down while virtual rows above the call are
         // measured. Only an upward move away from the call suspends following.
-        if (callPanel?.Active == true && movement != 0 && !voiceAnchorPending)
+        if (callPanel?.Active is true && movement != 0 && !voiceAnchorPending)
         {
             var bottom = VoiceHost.TransformToVisual(Conversation).TransformPoint(default).Y + VoiceHost.ActualHeight;
             if (bottom <= Conversation.ViewportHeight + 12)
@@ -89,9 +89,9 @@ public sealed partial class Workbench
         }
 
         var margin = Conversation.ViewportHeight * 1.25;
-        if (movement < 0 && offset <= margin && turns.HasEarlier && failedDirection != true)
+        if (movement < 0 && offset <= margin && turns.HasEarlier && failedDirection is not true)
             await LoadPageAsync(true);
-        else if (movement > 0 && turns.HasLater && failedDirection != false && Conversation.ScrollableHeight - offset <= margin)
+        else if (movement > 0 && turns.HasLater && failedDirection is not false && Conversation.ScrollableHeight - offset <= margin)
             await LoadPageAsync(false);
     }
 
@@ -110,19 +110,9 @@ public sealed partial class Workbench
 
         try
         {
-            var history = ConversationWindow.LocalPage(session, position, earlier);
-            if (history == null)
-            {
-                if (peer == null)
-                    throw new InvalidDataException("Pair again to read earlier turns.");
-
-                await RenewIfDueAsync(peer, true);
-                if (!Current()) return;
-                history = await peer.Sessions.GetHistoryPageAsync(session.Id,
-                    before: earlier ? position : null, start: earlier ? null : position, cancellationToken: request.Token);
-            }
-
-            if (!Current()) return;
+            var history = ConversationWindow.LocalPage(session, position, earlier) ??
+                await FetchHistoryAsync(peer, session.Id, position, earlier, request.Token, Current);
+            if (history == null || !Current()) return;
 
             pausePaging = true;
             turns.Apply(history, earlier);
@@ -136,16 +126,30 @@ public sealed partial class Workbench
         }
         finally
         {
-            if (request.Finish() && !closed)
-            {
-                UpdateHistory();
-                DispatcherQueue.TryEnqueue(() =>
-                {
-                    if (closed || detail?.Id != session.Id || pageRequest.IsPending) return;
-                    previousOffset = Conversation.VerticalOffset;
-                    pausePaging = false;
-                });
-            }
+            if (request.Finish() && !closed) FinishPaging(session.Id);
         }
+    }
+
+    private async Task<CodeHistoryPage?> FetchHistoryAsync(CodeConnection? peer, string session, int position,
+        bool earlier, CancellationToken token, Func<bool> current)
+    {
+        if (peer == null)
+            throw new InvalidDataException("Pair again to read earlier turns.");
+
+        await RenewIfDueAsync(peer, true);
+        if (!current()) return null;
+        return await peer.Sessions.GetHistoryPageAsync(session,
+            before: earlier ? position : null, start: earlier ? null : position, cancellationToken: token);
+    }
+
+    private void FinishPaging(string session)
+    {
+        UpdateHistory();
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (closed || detail?.Id != session || pageRequest.IsPending) return;
+            previousOffset = Conversation.VerticalOffset;
+            pausePaging = false;
+        });
     }
 }

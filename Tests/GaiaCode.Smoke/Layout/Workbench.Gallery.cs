@@ -172,7 +172,7 @@ public sealed partial class Workbench
                         if (model.Snapshot?.Line == line || model.Snapshot?.Frames.FirstOrDefault()?.Line == line)
                             return;
                         if (model.Snapshot?.Reason == "entry")
-                            await ConsoleOperationAsync("debug", debug: model.Request("continue"));
+                            await ConsoleOperationAsync(DebugOperation, debug: model.Request("continue"));
                     }
                     await Task.Delay(250);
                     ShowShell(await connection!.ReadShellAsync(detail!.Id, shell!));
@@ -181,14 +181,14 @@ public sealed partial class Workbench
             }
 
             var start = model.Request("start") ?? throw new InvalidOperationException();
-            await ConsoleOperationAsync("debug", debug: start);
+            await ConsoleOperationAsync(DebugOperation, debug: start);
             await WaitForLineAsync(3);
             Ensure(model.Variables.Contains("subtotal = 30", StringComparison.Ordinal));
             await CaptureAsync("windows-dap", ElementTheme.Dark);
-            await ConsoleOperationAsync("debug", debug: model.Request("next"));
+            await ConsoleOperationAsync(DebugOperation, debug: model.Request("next"));
             await WaitForLineAsync(4);
             Ensure(model.Variables.Contains("total = 25", StringComparison.Ordinal));
-            await ConsoleOperationAsync("debug", debug: model.Request("stop"));
+            await ConsoleOperationAsync(DebugOperation, debug: model.Request("stop"));
             Ensure(!model.Active);
         }
         finally

@@ -41,7 +41,9 @@ public sealed partial class Workbench
             ? picker.SelectedItem as CodeExtension : null;
     }
 
-    private async void ChooseExtension(object sender, RoutedEventArgs args) => await GuardedAsync(async () =>
+    private async void ChooseExtension(object sender, RoutedEventArgs args) => await GuardedAsync(RunSelectedExtensionAsync);
+
+    private async Task RunSelectedExtensionAsync()
     {
         if (dirty || requiresRefresh || sending || connection == null || detail?.Review == null || access == null)
             return;
@@ -65,10 +67,16 @@ public sealed partial class Workbench
             return;
         }
 
+        await RunExtensionAsync(peer, detail, access, choice, revision);
+    }
+
+    private async Task RunExtensionAsync(CodeConnection peer, CodeSession source, CodeCapabilities capabilities,
+        CodeExtension choice, string revision)
+    {
         CodeCommandResult result;
         try
         {
-            result = await peer.Sessions.RunExtensionAsync(access, detail, Guid.NewGuid(), choice);
+            result = await peer.Sessions.RunExtensionAsync(capabilities, source, Guid.NewGuid(), choice);
         }
         catch (GaiaApiException error) when (error.StatusCode == HttpStatusCode.Forbidden)
         {
@@ -89,7 +97,7 @@ public sealed partial class Workbench
         var report = await ExtensionReportAsync(result, revision);
         if (!closed && connection == peer && detail?.Id == source.Id)
             await ReadDialog(choice.Name, report).ShowAsync();
-    });
+    }
 
     private static async Task<StackPanel> ExtensionReportAsync(CodeCommandResult result, string revision)
     {

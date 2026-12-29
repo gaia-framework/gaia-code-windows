@@ -42,34 +42,19 @@ internal static class MarkdownRenderer
         foreach (var block in Markdown.Parse(text, Blocks))
         {
             token.ThrowIfCancellationRequested();
-            if (block is not ParagraphBlock || block.Span.Length < 512) continue;
-            var span = text.AsSpan(block.Span.Start, block.Span.Length);
-            if (span.Count('|') < 512) continue;
-            var lines = span.ToString().ReplaceLineEndings("\n").Split('\n');
-            if (lines.Length < 4 || !lines[0].Contains('|') || !Separator(lines[1]) ||
-                lines.Skip(2).Any(line => !line.Contains('|'))) continue;
-
-            // Repeating a disproportionately long header could otherwise amplify a small document.
-            if (lines[0].Length + lines[1].Length > 4096) continue;
+            if (TableLines(block, text) is not { } lines) continue;
             split.Append(text, start, block.Span.Start - start);
             start = block.Span.End + 1;
-            var header = lines[0] + "\n" + lines[1];
-            split.Append(header);
-            int pipes = 0;
-            foreach (var row in lines.Skip(2))
-            {
-                if (pipes >= 512)
-                {
-                    split.Append("\n\n").Append(marker).Append("\n\n").Append(header);
-                    pipes = 0;
-                }
-                split.Append('\n').Append(row);
-                pipes += row.AsSpan().Count('|');
-            }
+            AppendTable(split, lines, marker);
         }
         if (start == 0) return Markdown.ToHtml(text, pipeline);
         split.Append(text, start, text.Length - start);
         var document = Markdown.Parse(split.ToString(), pipeline);
+        return RejoinTables(document, marker, token) ? document.ToHtml(pipeline) : Markdown.ToHtml(text, pipeline);
+    }
+
+    private static bool RejoinTables(MarkdownDocument document, string marker, CancellationToken token)
+    {
         for (int i = 1; i + 1 < document.Count;)
         {
             token.ThrowIfCancellationRequested();
@@ -80,7 +65,7 @@ internal static class MarkdownRenderer
                 continue;
             }
             if (document[i - 1] is not Table first || document[i + 1] is not Table more)
-                return Markdown.ToHtml(text, pipeline);
+                return false;
 
             var rows = more.Skip(1).ToArray();
             for (var j = more.Count - 1; j > 0; j--) more.RemoveAt(j);
@@ -88,7 +73,38 @@ internal static class MarkdownRenderer
             document.RemoveAt(i + 1);
             document.RemoveAt(i);
         }
-        return document.ToHtml(pipeline);
+        return true;
+    }
+
+    private static string[]? TableLines(Block block, string text)
+    {
+        if (block is not ParagraphBlock || block.Span.Length < 512) return null;
+        var span = text.AsSpan(block.Span.Start, block.Span.Length);
+        if (span.Count('|') < 512) return null;
+        var lines = span.ToString().ReplaceLineEndings("\n").Split('\n');
+        if (lines.Length < 4 || !lines[0].Contains('|') || !Separator(lines[1]) ||
+            lines.Skip(2).Any(line => !line.Contains('|'))) return null;
+
+        // Repeating a disproportionately long header could otherwise amplify a small document.
+        if (lines[0].Length + lines[1].Length > 4096) return null;
+        return lines;
+    }
+
+    private static void AppendTable(StringBuilder split, string[] lines, string marker)
+    {
+        var header = lines[0] + "\n" + lines[1];
+        split.Append(header);
+        int pipes = 0;
+        foreach (var row in lines.Skip(2))
+        {
+            if (pipes >= 512)
+            {
+                split.Append("\n\n").Append(marker).Append("\n\n").Append(header);
+                pipes = 0;
+            }
+            split.Append('\n').Append(row);
+            pipes += row.AsSpan().Count('|');
+        }
     }
 
     private static bool Separator(string row)

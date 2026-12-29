@@ -24,16 +24,17 @@ public sealed record BrowserEvidence(string Title, string Viewport, int Width, i
                 missing < 0 || Field("url") is not string url || !url.StartsWith("file:///work/", StringComparison.Ordinal) ||
                 !Uri.TryCreate(url, UriKind.Absolute, out var uri) || !uri.AbsolutePath.StartsWith("/work/", StringComparison.Ordinal))
                 return null;
-            byte[]? jpeg = null;
-            if (Field("jpeg") is { } encoded && encoded.StartsWith("/9j/", StringComparison.Ordinal))
-            {
-                var buffer = new byte[encoded.Length];
-                if (Convert.TryFromBase64String(encoded, buffer, out var length) && length > 4 &&
-                    buffer[length - 2] == 0xff && buffer[length - 1] == 0xd9)
-                    jpeg = buffer[..length];
-            }
-            return new BrowserEvidence(title, viewport, width, content, missing, jpeg);
+            return new BrowserEvidence(title, viewport, width, content, missing, DecodeJpeg(Field("jpeg")));
         }
         catch (JsonException) { return null; }
+    }
+
+    private static byte[]? DecodeJpeg(string? encoded)
+    {
+        if (encoded == null || !encoded.StartsWith("/9j/", StringComparison.Ordinal)) return null;
+        var buffer = new byte[encoded.Length];
+        if (!Convert.TryFromBase64String(encoded, buffer, out var length) || length <= 4 ||
+            buffer[length - 2] != 0xff || buffer[length - 1] != 0xd9) return null;
+        return buffer[..length];
     }
 }

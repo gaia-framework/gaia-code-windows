@@ -21,7 +21,7 @@ public sealed partial class WorkspaceTabs : UserControl
         Tool("Browser", "\uE774")
     ];
 
-    internal int OpenCount => Strip.TabItems.Count;
+    internal int OpenCount => this.Strip.TabItems.Count;
 
     internal event Action? Changed;
 
@@ -121,7 +121,7 @@ public sealed partial class WorkspaceTabs : UserControl
         Strip.TabItems.Remove(item);
     }
 
-    private void ShowMenu(TabView sender, object args)
+    private void ShowMenu(TabView _, object __)
     {
         var menu = new MenuFlyout();
         foreach (var item in Items.Where(item => item.Visibility == Visibility.Visible))

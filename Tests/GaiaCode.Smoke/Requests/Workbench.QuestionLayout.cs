@@ -38,43 +38,19 @@ public sealed partial class Workbench
             var question = new CodePendingQuestion("wide", prompt, [suggestion, path, "Hide the room number"]);
             var pending = fixture.Update = request with { Question = question };
 
-            await ResizeAsync(360, 480);
+            await ResizeQuestionAsync(scale, 360, 480);
             Accept(pending);
             UpdateControls();
             await AwaitVoiceAsync(() => ViewQuestion.IsLoaded && ViewQuestion.Visibility == Visibility.Visible, "Approval");
             InvokeButton(ViewQuestion);
             await AwaitVoiceAsync(() => JumpToReply.Visibility == Visibility.Visible, "Long question");
             await CaptureAsync("question-long-top", ElementTheme.Dark);
-            CheckText(prompt);
+            CheckQuestionText(log, prompt);
             Ensure(ComposerViewport.VerticalOffset < 1 && ComposerViewport.ScrollableHeight > 100);
             Ensure(VisibleInComposer(ViewApproval) && VisibleInComposer(JumpToReply));
             Ensure(ApprovalCard.Visibility == Visibility.Collapsed && !ApproveTools.IsEnabled);
 
-            var buttons = Descendants<Button>(AnswerOptions).ToArray();
-            Ensure(buttons.Length == 3);
-            foreach (var button in buttons)
-            {
-                var label = (TextBlock)button.Content;
-                Ensure(label.Text == (string)button.Tag && !label.IsTextTrimmed && label.ActualHeight > 0);
-                Ensure(button.ActualWidth <= AnswerOptions.ActualWidth + 1);
-                Ensure(label.ActualHeight <= button.ActualHeight);
-                Ensure(label.ActualWidth <= button.ActualWidth);
-            }
-            Ensure(((TextBlock)buttons[1].Content).ActualHeight > 60);
-            var optionsY = AnswerOptions.TransformToVisual(ComposerViewport).TransformPoint(default).Y;
-            Ensure(optionsY >= AgentQuestion.TransformToVisual(ComposerViewport).TransformPoint(default).Y + AgentQuestion.ActualHeight);
-            ComposerViewport.ChangeView(null, optionsY - 6, null, true);
-            await CaptureAsync("question-long-choices", ElementTheme.Dark);
-            Ensure(VisibleInComposer(buttons[0]));
-
-            InvokeButton(buttons[0]);
-            await CaptureAsync("question-long-reply", ElementTheme.Dark);
-            Ensure(AgentAnswer.Text == suggestion && SendAnswer.IsEnabled);
-            Ensure(VisibleInComposer(AgentAnswer) && VisibleInComposer(SkipQuestion) && VisibleInComposer(SendAnswer));
-            var offset = ComposerViewport.VerticalOffset;
-            Accept(pending);
-            await Task.Delay(150);
-            Ensure(Math.Abs(offset - ComposerViewport.VerticalOffset) <= 2 && AgentAnswer.Text == suggestion);
+            await VerifyLongQuestionChoicesAsync(pending, suggestion);
 
             ComposerViewport.ChangeView(null, 0, null, true);
             await Task.Delay(150);
@@ -91,144 +67,185 @@ public sealed partial class Workbench
             Ensure(ComposerViewport.VerticalOffset < 1 && AgentAnswer.Text == suggestion);
             Ensure(fixture.Replies == 0 && fixture.Decisions.Count == 0);
 
-            await ResizeAsync(420, 365);
+            await ResizeQuestionAsync(scale, 420, 365);
             await CaptureAsync("question-short-height", ElementTheme.Light);
-            CheckText(prompt);
+            CheckQuestionText(log, prompt);
             Ensure(ComposerViewport.ViewportHeight >= 210 && Conversation.ActualHeight > 45);
             InvokeButton(JumpToReply);
             await AwaitVoiceAsync(() => VisibleInComposer(SendAnswer), "Reply in a short window");
             await CaptureAsync("question-short-reply", ElementTheme.Light);
             Ensure(VisibleInComposer(SkipQuestion));
 
-            var replacement = new CodePendingQuestion("replacement", $"One last detail.\n{prompt}", ["Keep both"]);
-            for (var pass = 0; pass < 4; pass++)
-            {
-                var temporary = replacement with { Id = $"next-{pass}" };
-                fixture.Update = pending with { Question = temporary, Approval = null, Version = request.Version + pass + 1 };
-                Accept(fixture.Update);
-                UpdateControls();
-                await Task.Delay(220);
-                await File.AppendAllTextAsync(log, $"Switch {pass}: prompt {displayedQuestion?.Id}, answer {AgentAnswer.Text.Length} " +
-                    $"characters, focus {JumpToReply.FocusState}/{AgentAnswer.FocusState}, scroll {ComposerViewport.VerticalOffset:F0}\n");
-                Ensure(ComposerViewport.VerticalOffset < 1 && AgentAnswer.Text.Length == 0);
-
-                InvokeButton(JumpToReply);
-                AgentAnswer.Text = suggestion;
-                await AwaitVoiceAsync(() => VisibleInComposer(SendAnswer), "Focus before new question");
-            }
-
-            fixture.Update = pending with { Question = replacement, Approval = null, Version = request.Version + 5 };
-            Accept(fixture.Update);
-            UpdateControls();
-            await CaptureAsync("question-replaced", ElementTheme.Light);
-            CheckText(replacement.Text);
-            Ensure(ComposerViewport.VerticalOffset < 1 && AgentAnswer.Text.Length == 0);
-
-            await ResizeAsync(1280, 860);
-            await CaptureAsync("question-wide", ElementTheme.Light);
-            CheckText(replacement.Text);
-            Ensure(JumpToReply.Visibility == Visibility.Collapsed && VisibleInComposer(AgentAnswer));
-            Ensure(fixture.Replies == 0 && fixture.Decisions.Count == 0);
-
-            CodeQuestionItem[] choices =
-            [
-                new("location", prompt, [path, suggestion]),
-                new("zone", "Which time zone should I use?", ["Local", "UTC"]),
-                new("theme", "Which theme should I test?", ["Light", "Dark"]),
-                new("wrap", "Should long labels wrap to a new line?", ["Yes", "No"]),
-                new("summary", "How much detail belongs in the test report?", ["Brief", "Detailed"])
-            ];
-            var groupPrompt = new CodePendingQuestion("review-layout", "Calendar layout", []) { Items = choices };
-            var groupTask = fixture.Update = pending with { Question = groupPrompt, Approval = null, Version = request.Version + 6 };
-            await ResizeAsync(360, 480);
-            Accept(groupTask);
-            await CaptureAsync("group-long-top", ElementTheme.Dark);
-            CheckText(prompt);
-            InvokeButton(JumpToReply);
-            await AwaitVoiceAsync(() => VisibleInComposer(AgentAnswer), "Long group keyboard entry");
-            var draft = new string('m', 4000);
-            AgentAnswer.Text = draft;
-            await AwaitVoiceAsync(() => group?.Text == draft, "Maximum length draft");
-            Ensure(HandleGroupNavigation(VirtualKey.PageDown, control: true));
-            Ensure(AgentAnswer.Text == "" && QuestionPosition.Text == "2 of 5");
-            AgentAnswer.Text = "Use the viewer’s local time zone.";
-            await AwaitVoiceAsync(() => NextPending.IsEnabled, "Local preference");
-            var updated = choices.ToArray();
-            updated[1] = choices[1] with { Options = ["Local time", "UTC", "Pacific time"] };
-            fixture.Update = groupTask with { Question = groupPrompt with { Items = updated } };
-            await ReadStatusAsync(connection!, detail!);
-            await AwaitVoiceAsync(() => Descendants<Button>(AnswerOptions).Count() == 3, "Updated suggestions");
-            Ensure(AgentAnswer.Text == "Use the viewer’s local time zone.");
-
-            for (var pass = 0; pass < 4; pass++)
-            {
-                Ensure(HandleGroupNavigation(VirtualKey.PageUp, control: true));
-                await Task.Delay(250);
-                CheckText(prompt);
-                Ensure(AgentAnswer.Text == draft && ComposerViewport.VerticalOffset < 2);
-                Ensure(HandleGroupNavigation(VirtualKey.PageDown, control: true));
-                Ensure(AgentAnswer.Text == "Use the viewer’s local time zone.");
-            }
-
-            InvokeButton(NextPending);
-            Ensure(QuestionPosition.Text == "3 of 5");
-            InvokeButton(SkipItem);
-            Ensure(QuestionPosition.Text == "4 of 5");
-            AgentAnswer.Text = "Yes";
-            await AwaitVoiceAsync(() => NextPending.IsEnabled, "Fourth answer");
-            InvokeButton(NextPending);
-            AgentAnswer.Text = "Brief";
-            await AwaitVoiceAsync(() => ReviewAnswers.IsEnabled, "Fifth answer");
-            await ResizeAsync(420, 365);
-            InvokeButton(ReviewAnswers);
-            await CaptureAsync("group-long-review", ElementTheme.Light);
-            Ensure(ComposerViewport.VerticalOffset < 2 && ComposerViewport.ScrollableWidth < 1);
-            Ensure(GroupReview.Items.Count == 5 && JumpToReply.Visibility == Visibility.Visible);
-            InvokeButton(JumpToReply);
-            await AwaitVoiceAsync(() => VisibleInComposer(SubmitAnswers), "Jump to submit");
-            await CaptureAsync("group-long-submit", ElementTheme.Light);
-            Ensure(!HandleGroupNavigation(VirtualKey.PageDown, control: true));
-            Ensure(HandleGroupNavigation(VirtualKey.Escape, control: false));
-            Ensure(AgentAnswer.Text == "Brief" && AgentAnswer.SelectionStart == AgentAnswer.Text.Length);
-            Ensure(!ReviewingAnswers && fixture.GroupReplies == 0);
-            await ResizeAsync(1280, 860);
+            await VerifyQuestionReplacementAsync(fixture, pending, prompt, suggestion, scale, log);
+            await VerifyLongGroupLayoutAsync(fixture, pending, prompt, path, suggestion, scale, log);
+            await ResizeQuestionAsync(scale, 1280, 860);
 
             await VerifyQuestionGroupAsync(fixture, active: false);
-
-            async Task ResizeAsync(int width, int height)
-            {
-                AppWindow.ResizeClient(new((int)(width * scale), (int)(height * scale)));
-                await Task.Delay(250);
-                Workspace.IsPaneOpen = false;
-                paneOpen = false;
-                LayoutPanes();
-                await Task.Delay(150);
-            }
         }
         finally
         {
             await DisconnectAsync();
         }
 
-        void CheckText(string expected)
+    }
+
+    private async Task VerifyLongQuestionChoicesAsync(CodeSession pending, string suggestion)
+    {
+        var buttons = Descendants<Button>(AnswerOptions).ToArray();
+        Ensure(buttons.Length == 3);
+        foreach (var button in buttons)
         {
-            var measured = new TextBlock
-            {
-                Text = expected,
-                FontSize = AgentQuestion.FontSize,
-                FontFamily = AgentQuestion.FontFamily,
-                TextWrapping = TextWrapping.Wrap
-            };
-            measured.Measure(new Size(AgentQuestion.ActualWidth, double.PositiveInfinity));
-            File.AppendAllText(log,
-                $"{Frame.ActualWidth:F0}x{Frame.ActualHeight:F0}, {expected.Length} characters, " +
-                $"prompt {AgentQuestion.ActualHeight:F0}/{measured.DesiredSize.Height:F0} dp, " +
-                $"scroll {ComposerViewport.VerticalOffset:F0}/{ComposerViewport.ScrollableHeight:F0}, " +
-                $"horizontal overflow {ComposerViewport.ScrollableWidth:F0} dp\n");
-            Ensure(AgentQuestion.Text == expected && !AgentQuestion.IsTextTrimmed);
-            Ensure(AgentQuestion.ActualHeight + 1 >= measured.DesiredSize.Height);
-            Ensure(ComposerViewport.ScrollableWidth == 0 && QuestionCard.ActualWidth <= Thread.ActualWidth);
+            var label = (TextBlock)button.Content;
+            Ensure(label.Text == (string)button.Tag && !label.IsTextTrimmed && label.ActualHeight > 0);
+            Ensure(button.ActualWidth <= AnswerOptions.ActualWidth + 1);
+            Ensure(label.ActualHeight <= button.ActualHeight);
+            Ensure(label.ActualWidth <= button.ActualWidth);
         }
+        Ensure(((TextBlock)buttons[1].Content).ActualHeight > 60);
+        var optionsY = AnswerOptions.TransformToVisual(ComposerViewport).TransformPoint(default).Y;
+        Ensure(optionsY >= AgentQuestion.TransformToVisual(ComposerViewport).TransformPoint(default).Y + AgentQuestion.ActualHeight);
+        ComposerViewport.ChangeView(null, optionsY - 6, null, true);
+        await CaptureAsync("question-long-choices", ElementTheme.Dark);
+        Ensure(VisibleInComposer(buttons[0]));
+
+        InvokeButton(buttons[0]);
+        await CaptureAsync("question-long-reply", ElementTheme.Dark);
+        Ensure(AgentAnswer.Text == suggestion && SendAnswer.IsEnabled);
+        Ensure(VisibleInComposer(AgentAnswer) && VisibleInComposer(SkipQuestion) && VisibleInComposer(SendAnswer));
+        var offset = ComposerViewport.VerticalOffset;
+        Accept(pending);
+        await Task.Delay(150);
+        Ensure(Math.Abs(offset - ComposerViewport.VerticalOffset) <= 2 && AgentAnswer.Text == suggestion);
+    }
+
+    private async Task VerifyQuestionReplacementAsync(ToolsFixture fixture, CodeSession pending, string prompt,
+        string suggestion, double scale, string log)
+    {
+        var replacement = new CodePendingQuestion("replacement", $"One last detail.\n{prompt}", ["Keep both"]);
+        for (var pass = 0; pass < 4; pass++)
+        {
+            var temporary = replacement with { Id = $"next-{pass}" };
+            fixture.Update = pending with { Question = temporary, Approval = null, Version = pending.Version + pass + 1 };
+            Accept(fixture.Update);
+            UpdateControls();
+            await Task.Delay(220);
+            await File.AppendAllTextAsync(log, $"Switch {pass}: prompt {displayedQuestion?.Id}, answer {AgentAnswer.Text.Length} " +
+                $"characters, focus {JumpToReply.FocusState}/{AgentAnswer.FocusState}, scroll {ComposerViewport.VerticalOffset:F0}\n");
+            Ensure(ComposerViewport.VerticalOffset < 1 && AgentAnswer.Text.Length == 0);
+
+            InvokeButton(JumpToReply);
+            AgentAnswer.Text = suggestion;
+            await AwaitVoiceAsync(() => VisibleInComposer(SendAnswer), "Focus before new question");
+        }
+
+        fixture.Update = pending with { Question = replacement, Approval = null, Version = pending.Version + 5 };
+        Accept(fixture.Update);
+        UpdateControls();
+        await CaptureAsync("question-replaced", ElementTheme.Light);
+        CheckQuestionText(log, replacement.Text);
+        Ensure(ComposerViewport.VerticalOffset < 1 && AgentAnswer.Text.Length == 0);
+
+        await ResizeQuestionAsync(scale, 1280, 860);
+        await CaptureAsync("question-wide", ElementTheme.Light);
+        CheckQuestionText(log, replacement.Text);
+        Ensure(JumpToReply.Visibility == Visibility.Collapsed && VisibleInComposer(AgentAnswer));
+        Ensure(fixture.Replies == 0 && fixture.Decisions.Count == 0);
+    }
+
+    private async Task VerifyLongGroupLayoutAsync(ToolsFixture fixture, CodeSession pending,
+        string prompt, string path, string suggestion, double scale, string log)
+    {
+        CodeQuestionItem[] choices =
+        [
+            new("location", prompt, [path, suggestion]),
+            new("zone", "Which time zone should I use?", ["Local", "UTC"]),
+            new("theme", "Which theme should I test?", ["Light", "Dark"]),
+            new("wrap", "Should long labels wrap to a new line?", ["Yes", "No"]),
+            new("summary", "How much detail belongs in the test report?", [BriefAnswer, "Detailed"])
+        ];
+        var groupPrompt = new CodePendingQuestion("review-layout", "Calendar layout", []) { Items = choices };
+        var groupTask = fixture.Update = pending with { Question = groupPrompt, Approval = null, Version = pending.Version + 6 };
+        await ResizeQuestionAsync(scale, 360, 480);
+        Accept(groupTask);
+        await CaptureAsync("group-long-top", ElementTheme.Dark);
+        CheckQuestionText(log, prompt);
+        InvokeButton(JumpToReply);
+        await AwaitVoiceAsync(() => VisibleInComposer(AgentAnswer), "Long group keyboard entry");
+        var draft = new string('m', 4000);
+        AgentAnswer.Text = draft;
+        await AwaitVoiceAsync(() => group?.Text == draft, "Maximum length draft");
+        Ensure(HandleGroupNavigation(VirtualKey.PageDown, control: true));
+        Ensure(AgentAnswer.Text == "" && QuestionPosition.Text == "2 of 5");
+        AgentAnswer.Text = "Use the viewer’s local time zone.";
+        await AwaitVoiceAsync(() => NextPending.IsEnabled, "Local preference");
+        var updated = choices.ToArray();
+        updated[1] = choices[1] with { Options = ["Local time", "UTC", "Pacific time"] };
+        fixture.Update = groupTask with { Question = groupPrompt with { Items = updated } };
+        await ReadStatusAsync(connection!, detail!);
+        await AwaitVoiceAsync(() => Descendants<Button>(AnswerOptions).Count() == 3, "Updated suggestions");
+        Ensure(AgentAnswer.Text == "Use the viewer’s local time zone.");
+
+        for (var pass = 0; pass < 4; pass++)
+        {
+            Ensure(HandleGroupNavigation(VirtualKey.PageUp, control: true));
+            await Task.Delay(250);
+            CheckQuestionText(log, prompt);
+            Ensure(AgentAnswer.Text == draft && ComposerViewport.VerticalOffset < 2);
+            Ensure(HandleGroupNavigation(VirtualKey.PageDown, control: true));
+            Ensure(AgentAnswer.Text == "Use the viewer’s local time zone.");
+        }
+
+        InvokeButton(NextPending);
+        Ensure(QuestionPosition.Text == "3 of 5");
+        InvokeButton(SkipItem);
+        Ensure(QuestionPosition.Text == "4 of 5");
+        AgentAnswer.Text = "Yes";
+        await AwaitVoiceAsync(() => NextPending.IsEnabled, "Fourth answer");
+        InvokeButton(NextPending);
+        AgentAnswer.Text = BriefAnswer;
+        await AwaitVoiceAsync(() => ReviewAnswers.IsEnabled, "Fifth answer");
+        await ResizeQuestionAsync(scale, 420, 365);
+        InvokeButton(ReviewAnswers);
+        await CaptureAsync("group-long-review", ElementTheme.Light);
+        Ensure(ComposerViewport.VerticalOffset < 2 && ComposerViewport.ScrollableWidth < 1);
+        Ensure(GroupReview.Items.Count == 5 && JumpToReply.Visibility == Visibility.Visible);
+        InvokeButton(JumpToReply);
+        await AwaitVoiceAsync(() => VisibleInComposer(SubmitAnswers), "Jump to submit");
+        await CaptureAsync("group-long-submit", ElementTheme.Light);
+        Ensure(!HandleGroupNavigation(VirtualKey.PageDown, control: true));
+        Ensure(HandleGroupNavigation(VirtualKey.Escape, control: false));
+        Ensure(AgentAnswer.Text == BriefAnswer && AgentAnswer.SelectionStart == AgentAnswer.Text.Length);
+        Ensure(!ReviewingAnswers && fixture.GroupReplies == 0);
+    }
+
+    private async Task ResizeQuestionAsync(double scale, int width, int height)
+    {
+        AppWindow.ResizeClient(new((int)(width * scale), (int)(height * scale)));
+        await Task.Delay(250);
+        Workspace.IsPaneOpen = false;
+        paneOpen = false;
+        LayoutPanes();
+        await Task.Delay(150);
+    }
+
+    private void CheckQuestionText(string log, string expected)
+    {
+        var measured = new TextBlock
+        {
+            Text = expected,
+            FontSize = AgentQuestion.FontSize,
+            FontFamily = AgentQuestion.FontFamily,
+            TextWrapping = TextWrapping.Wrap
+        };
+        measured.Measure(new Size(AgentQuestion.ActualWidth, double.PositiveInfinity));
+        File.AppendAllText(log,
+            $"{Frame.ActualWidth:F0}x{Frame.ActualHeight:F0}, {expected.Length} characters, " +
+            $"prompt {AgentQuestion.ActualHeight:F0}/{measured.DesiredSize.Height:F0} dp, " +
+            $"scroll {ComposerViewport.VerticalOffset:F0}/{ComposerViewport.ScrollableHeight:F0}, " +
+            $"horizontal overflow {ComposerViewport.ScrollableWidth:F0} dp\n");
+        Ensure(AgentQuestion.Text == expected && !AgentQuestion.IsTextTrimmed);
+        Ensure(AgentQuestion.ActualHeight + 1 >= measured.DesiredSize.Height);
+        Ensure(ComposerViewport.ScrollableWidth == 0 && QuestionCard.ActualWidth <= Thread.ActualWidth);
     }
 }
 #endif

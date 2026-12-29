@@ -15,12 +15,12 @@ public sealed partial class SharedBrowser
             .FirstOrDefault(item => item.Key == "GaiaCodeChromeExtensionId")?.Value;
         if (SharedBrowserViewModel.ChromeListing(id) is not { } listing) return;
 
-        ChromeInstallSteps.Text = "Open the link in the Chrome profile with your tabs. Choose Add to Chrome and review the permissions before confirming.";
-        ExtensionsAddress.Visibility = Visibility.Collapsed;
-        ChromeStore.NavigateUri = listing;
-        ChromeStore.Visibility = Visibility.Visible;
-        CopyExtensions.TextToCopy = listing.AbsoluteUri;
-        AutomationProperties.SetName(CopyExtensions, "Copy Chrome Web Store link");
+        this.ChromeInstallSteps.Text = "Open the link in the Chrome profile with your tabs. Choose Add to Chrome and review the permissions before confirming.";
+        this.ExtensionsAddress.Visibility = Visibility.Collapsed;
+        this.ChromeStore.NavigateUri = listing;
+        this.ChromeStore.Visibility = Visibility.Visible;
+        this.CopyExtensions.TextToCopy = listing.AbsoluteUri;
+        AutomationProperties.SetName(this.CopyExtensions, "Copy Chrome Web Store link");
     }
 
     private void ShowChromeHelp(Expander sender, ExpanderExpandingEventArgs args)
@@ -59,8 +59,8 @@ public sealed partial class SharedBrowser
 
     private void SetChromeStatus(string text)
     {
-        ChromeStatus.Text = text;
-        ChromeStatus.Visibility = Show(text.Length > 0);
+        this.ChromeStatus.Text = text;
+        this.ChromeStatus.Visibility = Show(text.Length > 0);
     }
 
     private async void FindSharedTabs(object sender, RoutedEventArgs args)
@@ -72,7 +72,7 @@ public sealed partial class SharedBrowser
         if (!await current.RefreshAsync() || current != Model || current.Session != null || !ChromeHelp.IsExpanded)
             return;
 
-        var desktops = current.Targets.Where(item => item.Kind == "chrome").ToArray();
+        var desktops = current.Targets.Where(item => item.Kind == ChromeKind).ToArray();
         if (desktops.Length == 0)
         {
             SetChromeStatus("No Chrome tabs found. Check that sharing is on and your desktop is connected.");
@@ -88,15 +88,15 @@ public sealed partial class SharedBrowser
 
     private void ListSharedTabs(CodeBrowserSession? session)
     {
-        if (session is not { Kind: "chrome", Tabs.Length: > 1 })
+        if (session is not { Kind: ChromeKind, Tabs.Length: > 1 })
         {
-            HandoffTabs.Text = "";
-            HandoffTabs.Visibility = Visibility.Collapsed;
+            this.HandoffTabs.Text = "";
+            this.HandoffTabs.Visibility = Visibility.Collapsed;
             return;
         }
 
-        HandoffTabs.Text = string.Join("\n", session.Tabs.Select(tab =>
+        this.HandoffTabs.Text = string.Join("\n", session.Tabs.Select(tab =>
             "• " + tab.Title.ReplaceLineEndings(" ")));
-        HandoffTabs.Visibility = Visibility.Visible;
+        this.HandoffTabs.Visibility = Visibility.Visible;
     }
 }

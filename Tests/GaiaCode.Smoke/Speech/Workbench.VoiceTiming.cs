@@ -175,16 +175,7 @@ public sealed partial class Workbench
             while (run.Rejections == 0 && !call.IsCompleted)
                 await Task.Delay(10, limit.Token);
 
-            if (interruption == CaptureChange.Stop)
-                model.Stop();
-            else if (interruption == CaptureChange.DeviceLoss)
-                device.RouteChanged = true;
-            else
-            {
-                model.ToggleMute();
-                if (interruption == CaptureChange.MuteAndResume)
-                    model.ToggleMute();
-            }
+            InterruptRejectedExchange(interruption, model, device);
         }
 
         await call;
@@ -193,6 +184,20 @@ public sealed partial class Workbench
         Ensure(interruption == CaptureChange.Stop ? model.Notice == "" : model.Notice.Length > 0);
         if (interruption is CaptureChange.Mute or CaptureChange.MuteAndResume or CaptureChange.DeviceLoss)
             Ensure(model.Notice.Contains("microphone changed"));
+    }
+
+    private static void InterruptRejectedExchange(CaptureChange interruption, VoiceCallViewModel model, SilentCallDevice device)
+    {
+        if (interruption == CaptureChange.Stop)
+            model.Stop();
+        else if (interruption == CaptureChange.DeviceLoss)
+            device.RouteChanged = true;
+        else
+        {
+            model.ToggleMute();
+            if (interruption == CaptureChange.MuteAndResume)
+                model.ToggleMute();
+        }
     }
 }
 #endif
