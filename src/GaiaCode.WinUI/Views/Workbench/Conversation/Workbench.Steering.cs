@@ -1,6 +1,7 @@
 using System.Net;
 using Gaia.Sdk.Code;
 using Gaia.Sdk.Core;
+using GaiaCode.Models;
 using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;

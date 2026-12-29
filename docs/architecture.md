@@ -18,7 +18,11 @@ Open [GaiaCode.sln](../src/GaiaCode.sln) with the .NET 10 and WinUI 3 toolchain.
 
 Keep related controls and their XAML together by feature. The workbench window owns lifecycle and dispatch. Its [partial classes](../src/GaiaCode.WinUI/Views/Workbench) group interaction code by feature and share the window namespace. Folder names follow ownership within each layer. They do not require a new XAML prefix for each control.
 
-In the shared project, use models for data, view models for interactive state and projections, and services for storage or communication with the SDK. Place a test beside other cases for the same feature in the unit or smoke project.
+In the shared project, use models for data, view models for interactive state and projections, and services for storage or communication with the SDK. Keep the layer namespaces `GaiaCode.Models` and `GaiaCode.ViewModels` stable when splitting a feature into smaller folders. Place a test beside other cases for the same feature in the unit or smoke project.
+
+Group related behavior by feature. For example, [conversation history](../src/GaiaCode.Shared/ViewModels/Conversation/History) owns turn paging and [run activity](../src/GaiaCode.Shared/ViewModels/Conversation/Activity) owns progress, tool details and context display. Small display records stay beside the view model that uses them. A separate `Types` folder adds little when those records have just one consumer.
+
+Shared models and services should be usable without referencing view models. For example, [SteeringRequest](../src/GaiaCode.Shared/Models/Conversation/SteeringRequest.cs) identifies a retry and checks its receipt. [SteeringMessage](../src/GaiaCode.Shared/ViewModels/Conversation/SteeringMessage.cs) turns delivery state into labels and reuse actions.
 
 When moving a XAML control, mirror its compiled XBF path in the [installer](../Installer/Package.wxs). Run [package verification](../eng/Test-PreviewPackage.ps1) against the release build to compare the extracted MSI with the published layout. Smoke builds recursively include [native checks](../Tests/GaiaCode.Smoke) only when `GaiaSmoke=true` and cannot be published.
 
@@ -81,7 +85,7 @@ Both conversation answers and saved call lines use `ReplyActions`. Copy is avail
 
 [Workbench permissions](../src/GaiaCode.WinUI/Views/Workbench/Access/Workbench.Permissions.cs) uses paired capabilities and the current target to offer isolated debugging or eligible automatic tool approval. Stored permissions belong to the session. A changed target, session, version or tool list resets the editor to server state. Manual submits include the selected permissions in their retry identity. Queue requests and handoffs omit permission fields. Revoke submits only the displayed session version and both flags set to false. Pending tool approval remains a separate decision.
 
-[RunActivityViewModel](../src/GaiaCode.Shared/ViewModels/Conversation/RunActivityViewModel.cs) keeps the server’s event order and groups consecutive tools. Public reasoning summaries remain collapsed unless opened. A refresh preserves disclosure only for the same run, sequence, time and text. The latest activity preview excludes summaries and compaction notices. Context percentages use the last request’s usable input capacity. Unknown or inconsistent budgets remain hidden.
+[RunActivityViewModel](../src/GaiaCode.Shared/ViewModels/Conversation/Activity/RunActivityViewModel.cs) keeps the server’s event order and groups consecutive tools. Public reasoning summaries remain collapsed unless opened. A refresh preserves disclosure only for the same run, sequence, time and text. The latest activity preview excludes summaries and compaction notices. Context percentages use the last request’s usable input capacity. Unknown or inconsistent budgets remain hidden.
 
 ## Managed review tools
 

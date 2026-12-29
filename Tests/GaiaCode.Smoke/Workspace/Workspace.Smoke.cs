@@ -321,7 +321,7 @@ public sealed partial class Workbench
             Ensure(OffersRange && access!.AvailableExtensions(detail).Length > 0);
             await GuardedAsync(async () =>
             {
-                Scope.SelectedIndex = ReviewModel.Scopes.Length;
+                Scope.SelectedIndex = ReviewViewModel.Scopes.Length;
                 await ReadScopeAsync("range");
             });
             Ensure(review.Scope == "range" && review.Revision == detail!.Review!.Revision);
@@ -411,7 +411,7 @@ public sealed partial class Workbench
         AgentDebug.IsChecked = true;
         await GuardedAsync(async () =>
         {
-            Scope.SelectedIndex = ReviewModel.Scopes.Length;
+            Scope.SelectedIndex = ReviewViewModel.Scopes.Length;
             await ReadScopeAsync("range");
         });
         Ensure(review.Scope == "range" && review.Revision == detail!.Review!.Revision);

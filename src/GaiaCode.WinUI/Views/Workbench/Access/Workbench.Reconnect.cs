@@ -3,6 +3,7 @@ using System.Text.Json;
 using Gaia.Sdk.Code;
 using Gaia.Sdk.Core;
 using GaiaCode.Services;
+using GaiaCode.Models;
 using GaiaCode.ViewModels;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;

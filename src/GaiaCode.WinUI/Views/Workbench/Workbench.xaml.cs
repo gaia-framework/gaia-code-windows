@@ -75,7 +75,7 @@ public sealed partial class Workbench : Window
         shellTimer.Tick += PollConsole;
         DebugPanel.Requested += DebugRequested;
         InitializeAppKeys();
-        Scope.ItemsSource = ReviewModel.Scopes;
+        Scope.ItemsSource = ReviewViewModel.Scopes;
         Scope.SelectedIndex = 0;
         Patch.StageRequested += StageRequested;
         Patch.FoldChanged += UpdateFold;
@@ -629,7 +629,7 @@ public sealed partial class Workbench : Window
             if (HasLocalWorktree && access.WorktreeStatus) await VerifyLocalAsync();
             if (previousScope is not ("branch" or "range") && review.Scope != previousScope && Scope.Visibility == Visibility.Visible)
             {
-                Scope.SelectedItem = ReviewModel.Scopes.First(item => item.Key == previousScope);
+                Scope.SelectedItem = ReviewViewModel.Scopes.First(item => item.Key == previousScope);
                 await ReadScopeAsync(previousScope);
             }
             if (Interactive && View.SelectedItem == FilesTab && opened == null)

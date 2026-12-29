@@ -1,16 +1,11 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Gaia.Sdk.Code;
+using GaiaCode.Models;
 
 namespace GaiaCode.ViewModels;
 
-/// <summary>Owns a local source until its turn is accepted. Uploads start only on Send or Queue.</summary>
-public sealed record PromptAttachment(CodeAttachment File, Func<CancellationToken, Task<Stream>> OpenRead);
-
 public sealed partial class PromptAttachments : ObservableObject
 {
-    public const string SupportedFormats =
-        "Choose a JPEG, PNG or WebP image, MP3, WAV, M4A, Ogg or WebM audio file, or MP4 video.";
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasItems))]
     public partial PromptAttachment[] Items { get; private set; } = [];
@@ -50,7 +45,7 @@ public sealed partial class PromptAttachments : ObservableObject
         foreach (var item in selected)
         {
             if (item.File.Kind == null)
-                throw new InvalidDataException(SupportedFormats);
+                throw new InvalidDataException(PromptAttachment.SupportedFormats);
             if (item.File.Size > item.File.ByteLimit)
                 throw new InvalidDataException($"Choose a smaller {item.File.Kind} file, up to {item.File.ByteLimit / 1024 / 1024} MB.");
             if (!item.File.Valid)

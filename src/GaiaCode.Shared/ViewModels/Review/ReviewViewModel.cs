@@ -4,7 +4,7 @@ namespace GaiaCode.ViewModels;
 
 public sealed record ReviewScope(string Key, string Label);
 
-public sealed class ReviewModel
+public sealed class ReviewViewModel
 {
     public static ReviewScope[] Scopes { get; } =
     [

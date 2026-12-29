@@ -1,5 +1,5 @@
 using Gaia.Sdk.Code;
-using GaiaCode.ViewModels;
+using GaiaCode.Models;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;

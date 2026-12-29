@@ -315,7 +315,7 @@ public sealed partial class Workbench
                     SetBusy(true);
                     try
                     {
-                        foreach (var scope in ViewModels.ReviewModel.Scopes)
+                        foreach (var scope in ViewModels.ReviewViewModel.Scopes)
                         {
                             Scope.SelectedItem = scope;
                             await ReadScopeAsync(scope.Key);
@@ -487,7 +487,7 @@ public sealed partial class Workbench
                 LayoutPanes();
                 FilePanel.IsPaneOpen = true;
                 foreach (var node in FileTree.RootNodes)
-                    if (node.Content is ViewModels.FolderItem { Text: "docs" }) node.IsExpanded = true;
+                    if (node.Content is Models.FolderItem { Text: "docs" }) node.IsExpanded = true;
                 await CaptureAsync("windows-editor", ElementTheme.Dark);
                 await LineNumbers.TestScrollAsync(() => CaptureAsync("windows-scroll", ElementTheme.Dark));
             }
@@ -647,7 +647,7 @@ public sealed partial class Workbench
         SetBusy(true);
         try
         {
-            foreach (var scope in ViewModels.ReviewModel.Scopes)
+            foreach (var scope in ViewModels.ReviewViewModel.Scopes)
             {
                 Scope.SelectedItem = scope;
                 await ReadScopeAsync(scope.Key);

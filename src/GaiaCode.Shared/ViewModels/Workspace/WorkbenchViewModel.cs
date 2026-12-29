@@ -7,7 +7,7 @@ namespace GaiaCode.ViewModels;
 public sealed partial class WorkbenchViewModel : ObservableObject
 {
     public Navigator Navigator { get; } = new();
-    public ReviewModel Review { get; } = new();
+    public ReviewViewModel Review { get; } = new();
     public CodeModelChoice ModelChoice { get; } = new();
     public ReasoningChoice Reasoning { get; } = new();
     public PromptAttachments Attachments { get; } = new();

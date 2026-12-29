@@ -1,4 +1,5 @@
 using Gaia.Sdk.Code;
+using GaiaCode.Models;
 using GaiaCode.ViewModels;
 using Xunit;
 

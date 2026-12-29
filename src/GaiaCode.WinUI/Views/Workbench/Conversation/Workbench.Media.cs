@@ -3,6 +3,7 @@ using Gaia.Sdk.Code;
 using Gaia.Sdk.Core;
 using GaiaCode.Controls;
 using GaiaCode.Services.Media;
+using GaiaCode.Models;
 using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;

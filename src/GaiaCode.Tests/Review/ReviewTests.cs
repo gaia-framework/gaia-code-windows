@@ -16,7 +16,7 @@ public sealed class ReviewTests
     [InlineData("range", false)]
     public void AnnotationsRequireCurrentRevisionPathAndDisplayedFile(string scope, bool allowed)
     {
-        var model = new ReviewModel();
+        var model = new ReviewViewModel();
         var current = new CodeReview("r1", """
             diff --git a/date.cs b/date.cs
             --- a/date.cs
@@ -54,7 +54,7 @@ public sealed class ReviewTests
             +new
             \ No newline at end of file
             """;
-        var model = new ReviewModel();
+        var model = new ReviewViewModel();
         model.Replace(new("rev", patch, false, [], [new("date.cs", "M")]), "last");
         var file = Assert.Single(model.Files);
         Assert.Equal(3, file.Additions);
@@ -72,7 +72,7 @@ public sealed class ReviewTests
     [Fact]
     public void MatchesRenamesAndNewFilesWithoutAssumingMetadataOrder()
     {
-        var model = new ReviewModel();
+        var model = new ReviewViewModel();
         model.Replace(new("r2", """
             diff --git a/foo b/bar
             similarity index 100%

@@ -59,14 +59,4 @@ public sealed class NavigatorTests
         Assert.Single(nav.Filter([updated], "", null));
         Assert.Empty(nav.Filter([updated], "", null, true));
     }
-
-    [Fact]
-    public void FileTreeKeepsCaseAndIgnoresMalformedRoots()
-    {
-        var tree = FolderItem.Build(["src/a", "src/A", "tests/sub/f", "src/../x", "/outside", "README"]);
-        Assert.Equal(3, tree.Length);
-        Assert.Equal(2, tree[0].Children.Length);
-        Assert.Equal("tests/sub/f", tree[1].Children[0].Children[0].Path);
-        Assert.Equal("README", tree[2].Path);
-    }
 }

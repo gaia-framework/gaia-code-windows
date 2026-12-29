@@ -1,5 +1,5 @@
 using Gaia.Sdk.Code;
-using GaiaCode.ViewModels;
+using GaiaCode.Models;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics.Imaging;
 using Windows.Storage;
@@ -47,7 +47,7 @@ internal static class AttachmentSources
         foreach (var item in selected)
         {
             if (item is not StorageFile file || !Formats.TryGetValue(file.FileType, out var type))
-                throw new InvalidDataException(PromptAttachments.SupportedFormats);
+                throw new InvalidDataException(PromptAttachment.SupportedFormats);
 
             if (type == "audio/webm" && (await file.Properties.GetVideoPropertiesAsync()).Width > 0)
                 throw new InvalidDataException("WebM is supported for audio only. Choose an MP4 file for video.");

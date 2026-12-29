@@ -17,7 +17,7 @@ public sealed partial class Workbench
     private TabViewItem SideTab => View.Items[5];
     private TabViewItem BrowserTab => View.Items[6];
 
-    private ReviewModel review => ViewModel.Review;
+    private ReviewViewModel review => ViewModel.Review;
     private bool paneOpen = true;
     private bool expanded;
     private bool requestedPane;
@@ -222,7 +222,7 @@ public sealed partial class Workbench
         RangeBar.Visibility = Visibility.Collapsed;
         RangeFrom.ItemsSource = RangeTo.ItemsSource = null;
         rangeOffered = OffersRange;
-        Scope.ItemsSource = rangeOffered ? ReviewModel.Scopes.Append(new ReviewScope("range", "Revision range")).ToArray() : ReviewModel.Scopes;
+        Scope.ItemsSource = rangeOffered ? ReviewViewModel.Scopes.Append(new ReviewScope("range", "Revision range")).ToArray() : ReviewViewModel.Scopes;
         Scope.Visibility = Show(access?.ReviewScopes == true && live is { State: "review" });
         Scope.SelectedIndex = 0;
         ApplyReview(live?.Review, "branch");
@@ -426,7 +426,7 @@ public sealed partial class Workbench
                 ? await connection.Sessions.ActAsync(Guid.NewGuid(), detail, action, path: file.Path)
                 : await connection.Sessions.ChangeHunkAsync(Guid.NewGuid(), access!, detail, comparison, key, file.Path, range);
             Accept(result);
-            Scope.SelectedItem = ReviewModel.Scopes.Single(scope => scope.Key == key);
+            Scope.SelectedItem = ReviewViewModel.Scopes.Single(scope => scope.Key == key);
             await ReadScopeAsync(key);
         });
     }

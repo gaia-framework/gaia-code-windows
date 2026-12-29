@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Gaia.Sdk.Code;
-using GaiaCode.ViewModels;
+using GaiaCode.Models;
 using Microsoft.UI.Xaml;
 using Windows.Security.Cryptography;
 using Windows.Security.Cryptography.DataProtection;

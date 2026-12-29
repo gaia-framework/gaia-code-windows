@@ -1,5 +1,6 @@
 using Gaia.Sdk.Code;
 using GaiaCode.Services.WindowsDebug;
+using GaiaCode.Models;
 using GaiaCode.ViewModels;
 using Xunit;
 
