@@ -254,14 +254,31 @@ public sealed partial class Workbench : Window
     {
         if (args.Key != Windows.System.VirtualKey.Enter || !ConnectButton.IsEnabled) return;
         args.Handled = true;
+        if (ReferenceEquals(sender, Endpoint))
+        {
+            Ticket.Focus(FocusState.Keyboard);
+            return;
+        }
+
         Pair(sender, args);
     }
 
     private async void Pair(object sender, RoutedEventArgs args)
     {
-        if (!Uri.TryCreate(Endpoint.Text.Trim(), UriKind.Absolute, out var api) || string.IsNullOrWhiteSpace(Ticket.Password))
+        if (!Uri.TryCreate(Endpoint.Text.Trim(), UriKind.Absolute, out var api) ||
+            (api.Scheme != Uri.UriSchemeHttps && !(api.Scheme == Uri.UriSchemeHttp && api.IsLoopback)) ||
+            api.UserInfo.Length != 0 || api.Query.Length != 0 || api.Fragment.Length != 0 ||
+            !api.AbsolutePath.TrimEnd('/').EndsWith("/api/v1", StringComparison.Ordinal))
         {
-            Warn("Enter your GAIA endpoint ending in /api/v1 and a one-time pairing code.");
+            Warn("Enter an HTTPS or loopback endpoint ending in /api/v1 without credentials, queries or fragments.");
+            Endpoint.Focus(FocusState.Programmatic);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(Ticket.Password))
+        {
+            Warn("Enter the one-time code from GAIA Assistant.");
+            Ticket.Focus(FocusState.Programmatic);
             return;
         }
 

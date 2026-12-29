@@ -16,7 +16,7 @@ if ($env:RELEASE_TAG -cnotmatch "\Av$number\.$number\.$number\z" -or
 
 function Read-Resource([string] $Path) {
     $item = gh api "$api/$Path" | ConvertFrom-Json
-    if ($LASTEXITCODE -or !$item) { throw "Cannot confirm $Path." }
+    if ($LASTEXITCODE -or -not $item) { throw "Cannot confirm $Path." }
     $item
 }
 
@@ -39,8 +39,8 @@ if ($source.tree.sha -cnotmatch '\A[0-9a-f]{40}\z' -or $source.tree.sha -cne $di
 }
 
 $release = Read-Resource "releases/tags/$env:RELEASE_TAG"
-if ($release.tag_name -cne $env:RELEASE_TAG -or !$false.Equals($release.draft) -or
-    !$false.Equals($release.prerelease) -or !$false.Equals($release.immutable) -or !$release.published_at -or
+if ($release.tag_name -cne $env:RELEASE_TAG -or -not $false.Equals($release.draft) -or
+    -not $false.Equals($release.prerelease) -or -not $false.Equals($release.immutable) -or -not $release.published_at -or
     [string]$release.id -notmatch '\A[1-9][0-9]{0,18}\z' -or
     @($release.assets | Where-Object { $_.name -like '*.msi' }).Count -gt 0) {
     throw 'Expected a published stable release without an existing installer.'
@@ -49,7 +49,7 @@ if ($release.tag_name -cne $env:RELEASE_TAG -or !$false.Equals($release.draft) -
 $artifact = Read-Resource "actions/artifacts/$env:ARTIFACT_ID"
 $runId = [string]$artifact.workflow_run.id
 if ([string]$artifact.id -cne $env:ARTIFACT_ID -or $runId -notmatch '\A[1-9][0-9]{0,18}\z' -or
-    !$false.Equals($artifact.expired) -or $artifact.workflow_run.head_sha -cne $env:GITHUB_SHA -or
+    -not $false.Equals($artifact.expired) -or $artifact.workflow_run.head_sha -cne $env:GITHUB_SHA -or
     $artifact.size_in_bytes -le 0 -or $artifact.size_in_bytes -gt 1GB -or
     $artifact.digest -cne "sha256:$env:APPROVED_HASH") {
     throw 'Expected the reviewed unexpired installer archive.'

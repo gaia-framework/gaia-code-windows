@@ -63,10 +63,17 @@
                 <StackPanel Spacing="8">
                     <TextBlock x:Name="PairHeader" Text="Connect a workspace" TextWrapping="Wrap"
                                Style="{StaticResource TitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level1"/>
-                    <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               Text="In GAIA Assistant on the web, choose Code → Devices → Pair GAIA Code. In Windows Assistant, choose Code → Pair GAIA Code. Enter the server address and one-time code below."/>
+                    <TextBlock Text="Get a one-time code from GAIA Assistant." TextWrapping="Wrap"/>
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="4">
+                        <TextBlock Text="Web" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                        <TextBlock Grid.Column="1" Text="Code → Devices → Pair GAIA Code" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock Grid.Row="1" Text="Windows" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="Code → Pair GAIA Code" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </Grid>
                 </StackPanel>
-                <TextBox x:Name="Endpoint" Header="GAIA API endpoint" PlaceholderText="https://your-server/api/v1"
+                <TextBox x:Name="Endpoint" KeyDown="PairKeyDown" Header="GAIA API endpoint" PlaceholderText="https://your-server/api/v1"
                          IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
                 <PasswordBox x:Name="Ticket" KeyDown="PairKeyDown" Header="Pairing code" PlaceholderText="One-time code" MaxLength="256"/>
                 <StackPanel Spacing="10">
