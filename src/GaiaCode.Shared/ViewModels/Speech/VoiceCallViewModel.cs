@@ -73,6 +73,11 @@ public sealed partial class VoiceCallViewModel(
     [ObservableProperty]
     public partial bool Sending { get; private set; }
 
+    private bool MissingArchive(Exception error, int direction) =>
+        direction == 0 && selected == null && Messages.Count == 0 &&
+        error is GaiaApiException { StatusCode: HttpStatusCode.NotFound } or
+            HttpRequestException { StatusCode: HttpStatusCode.NotFound };
+
     private bool CanLoadPage(int direction) => direction switch
     {
         < 0 => CanLoadEarlier,
@@ -99,9 +104,7 @@ public sealed partial class VoiceCallViewModel(
         {
             // The caller closed the transcript. Keep the last complete page.
         }
-        catch (Exception error) when (selected == null && direction == 0 && Messages.Count == 0 &&
-            error is GaiaApiException { StatusCode: HttpStatusCode.NotFound } or
-                HttpRequestException { StatusCode: HttpStatusCode.NotFound })
+        catch (Exception error) when (MissingArchive(error, direction))
         {
             // A disabled speech service still supplies the signed-in account in its empty catalog.
             // Servers without current call models can retain transcripts, so check the archive first.
@@ -400,7 +403,7 @@ public sealed partial class VoiceCallViewModel(
     private byte[]? CaptureAudio(string? text, long began, ref long hintUntil)
     {
         byte[]? pcm = text == null && Ready && !Muted ? audio?.TakeFrame() : null;
-        if (pcm != null && audio?.InputDropped == true)
+        if (pcm != null && audio is { InputDropped: true })
         {
             CaptureHint = "Some microphone audio was lost. Check the transcript before repeating a request.";
             hintUntil = began + 12_000;

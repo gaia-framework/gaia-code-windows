@@ -24,7 +24,7 @@ internal static class AttachmentPreview
             try
             {
                 const int maxRetries = 5;
-                for (int retry = 0; retry <= maxRetries; retry++)
+                for (int retry = 0; ; retry++)
                 {
                     try
                     {

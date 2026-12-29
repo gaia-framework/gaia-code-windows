@@ -544,7 +544,7 @@ public sealed partial class Workbench
         if (created) ShowNewVoiceSession();
 
         await ApplyVoiceSnapshotAsync(next, created);
-        if (created && access?.Projects is true && !string.IsNullOrEmpty(task?.ProjectId))
+        if (created && access?.Projects is true && task is { ProjectId.Length: > 0 })
         {
             navigator.Load(await peer.ProjectsAsync());
             RefreshProjects();
