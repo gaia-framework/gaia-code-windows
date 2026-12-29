@@ -4,12 +4,19 @@ namespace GaiaCode.Models;
 
 public sealed record SavedRevision(string Value, string Caption)
 {
-    public static SavedRevision[] For(CodeSession session) => session.SavedRevisions.Select(value =>
+    public static SavedRevision[] For(CodeSession session) => session.GetSavedRevisions().Select(value =>
     {
-        string label = value == session.Review?.Revision ? "Review" : value == session.Review?.Base ? "Base" :
-            value == session.CommitSha ? "Commit" : $"Checkpoint {Array.IndexOf(session.Checkpoints ?? [], value) + 1}";
+        var label = RevisionLabel(session, value);
         return new SavedRevision(value, $"{label} · {value[..Math.Min(8, value.Length)]}");
     }).ToArray();
+
+    private static string RevisionLabel(CodeSession session, string value)
+    {
+        if (value == session.Review?.Revision) return "Review";
+        if (value == session.Review?.Base) return "Base";
+        if (value == session.CommitSha) return "Commit";
+        return $"Checkpoint {Array.IndexOf(session.Checkpoints ?? [], value) + 1}";
+    }
 }
 
 public static class MergeResolution
@@ -26,8 +33,7 @@ public static class MergeResolution
             if (line is "<<<<<<< Current")
             {
                 if (inside) return null;
-                if (excerpts.Length > 0) excerpts.AppendLine().AppendLine();
-                excerpts.AppendLine($"Line {lineNumber}");
+                AppendHeading(excerpts, lineNumber);
                 inside = true;
             }
 
@@ -37,6 +43,12 @@ public static class MergeResolution
             else excerpts.AppendLine();
         }
         return inside || excerpts.Length == 0 ? null : excerpts.ToString();
+    }
+
+    private static void AppendHeading(System.Text.StringBuilder excerpts, int lineNumber)
+    {
+        if (excerpts.Length > 0) excerpts.AppendLine().AppendLine();
+        excerpts.AppendLine($"Line {lineNumber}");
     }
 
     // Match the server's labeled markers. A plain "=======" line can be valid Markdown.

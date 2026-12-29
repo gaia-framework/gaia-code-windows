@@ -71,7 +71,7 @@ public sealed class WorkbenchViewModelTests
     public void KeepsAnsweredAndSkippedQuestionsWithTheirOriginalTurn()
     {
         var first = Session.History![0] with { Clarifications = [new("Which value?", "42")] };
-        var last = Session.History![1] with { Clarifications = [new("Any other changes?")] };
+        var last = Session.History[1] with { Clarifications = [new("Any other changes?")] };
         var model = new WorkbenchViewModel();
         model.Accept(Session with { History = [first, last] });
         Assert.Equal("42", Assert.Single(Assert.Single(model.Conversation.History).Clarifications!).Answer);
@@ -97,7 +97,7 @@ public sealed class WorkbenchViewModelTests
     public void VoiceDraftUpdatesKeepTheSidebarAndItsSelectionStable()
     {
         var model = new WorkbenchViewModel();
-        CodeSession WithDraft(string text) => Session with
+        static CodeSession WithDraft(string text) => Session with
         {
             State = "running",
             Question = new("q", "Calendar settings", ["Choose a style"])

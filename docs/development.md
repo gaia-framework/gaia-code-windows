@@ -4,17 +4,17 @@ Run these commands from the root of this repository in PowerShell 7 on x64 Windo
 
 ## Build from source
 
-The preview uses an exact [Gaia.Sdk source revision](https://github.com/gaia-framework/gaia-windows/tree/65a275e7bf30d9d1c3a499b3a2cc1e985c33c78f). Create a separate sibling checkout for that SDK. The helper packs it, restores the solution, builds the app, compares the SDK binary with the fresh build and runs the unit tests.
+The preview uses an exact [Gaia.Sdk source revision](https://github.com/gaia-framework/gaia-windows/tree/0c8801c74a7e78eca835f93731eee848b0148463). Create a separate sibling checkout for that SDK. The helper packs it, restores the solution, builds the app, compares the SDK binary with the fresh build and runs the unit tests.
 
 ```powershell
 git clone https://github.com/gaia-framework/gaia-windows.git ../gaia-windows
-git -C ../gaia-windows switch --detach 65a275e7bf30d9d1c3a499b3a2cc1e985c33c78f
+git -C ../gaia-windows switch --detach 0c8801c74a7e78eca835f93731eee848b0148463
 $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
 ./eng/Build-Preview.ps1 -WindowsRepository ../gaia-windows
 dotnet run --project $app --no-build
 ```
 
-The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.44` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
+The app maps only `Gaia.Sdk` to the local `artifacts/sdk-feed` and uses NuGet.org for public dependencies. The default cache is under `artifacts/nuget-packages`. If you already have the exact trusted `4.12.0-pilot.47` package, put it in the local feed before opening `src/GaiaCode.sln`. Never replace the local package with a published Assistant SDK lacking the pilot contracts.
 
 After moving XAML files, old compiled controls can remain under `src/GaiaCode.WinUI/bin/<configuration>` even after `dotnet clean`. If the MSI payload check reports extra files, compare the published paths with `Installer/Package.wxs`. Clear stale generated controls in that build output and publish again. Keep the payload check enabled.
 

@@ -19,7 +19,7 @@ public static class ReplySnippet
             return "";
 
         var start = first + (raw[first..].StartsWith("\r\n") ? 2 : 1);
-        var end = last > 0 && raw[last] == '\n' && raw[last - 1] == '\r' ? last - 1 : last;
+        var end = raw[last] == '\n' && raw[last - 1] == '\r' ? last - 1 : last;
         return start >= end ? "" : raw[start..end].ToString();
     }
 }

@@ -1,8 +1,11 @@
 # Signing Windows installers
 
 The [source release](releases.md) is separate. The Code and Local Agent signing workflows
-are manual. They produce private artifacts for seven days. Neither workflow
-creates a GitHub release, changes an update feed or deploys an installer.
+are manual. Their artifacts expire after seven days. This repository is public,
+so treat Actions artifacts as downloadable by signed-in GitHub users. Keep
+credentials and private information out of the build output. Publishing a
+verified Code installer requires a separate approval and an existing release.
+Local Agent installers never go through this publication step.
 
 ## Before the first release
 
@@ -68,11 +71,50 @@ Use fresh dispatches if a run fails. Do not approve a partial or ambiguous
 retry. If trust must be suspended, remove the signing identity's federated
 credential before deleting or renaming the GitHub environment.
 
+## Attach the installer to a GitHub release
+
+Use [Publish signed Windows installer](../.github/workflows/windows-publish.yml)
+only for GAIA Code. The [source release](releases.md#cut-a-release) must
+already exist and accept asset uploads. The tag must point directly to the
+reviewed merge commit on `main`. Leave immutable releases unchanged. Compare its tree with the exact `develop` commit used
+for both build and signing. The Git commits can differ after a merge, but
+their complete source trees must be identical. Plan this step before starting
+new work on `develop`. A hotfix on `main` needs to be synchronized first.
+
+1. In a full checkout, fetch the release tag and compare the revisions.
+
+   ```powershell
+   git fetch origin develop main --tags
+   git rev-parse 'v1.2.3^{commit}'
+   git rev-parse 'v1.2.3^{tree}' 'origin/develop^{tree}'
+   ```
+
+2. For tag `v1.2.3`, use `1.2.3` for both builds. Follow the build and sign
+   steps above and test the signed installer. Choose the final
+   `signed-Code-Installer-<run>-1` artifact. Review its ZIP digest and
+   verification receipt. Use fresh dispatches for retries.
+3. Dispatch **Publish signed Windows installer** on the same `develop`
+   revision. Enter the tag, full tagged commit SHA, signed artifact ID and
+   lowercase ZIP SHA-256. The review job verifies the source, signing run,
+   timestamped signatures, publisher, four first-party file hashes, MSI
+   product identity and exact version. The summary records the reviewed
+   MSI digest. No additional public Actions artifact is created.
+4. Before approving `windows-signing`, compare the release ID, source and
+   signing revisions and the MSI digest in the summary against your records.
+   The upload job retrieves the same archive, rechecks the source and
+   both digests, and uploads `GaiaCode-v1.2.3-x64.msi` to that exact release ID.
+   It has no Azure login or identity token permission. The workflow refuses
+   an existing installer and never replaces an asset.
+5. Check the published asset digest in GitHub. If an upload is interrupted,
+   inspect the release first. An existing asset requires investigation. If
+   the source trees differ, leave the release source-only and prepare a new
+   matching release. Keep the existing branch and approval protections.
+
 ## Local checks
 
 Run `pwsh -NoProfile -File eng/Signing/Test-SigningGuards.ps1` from the
-repository root. It uses synthetic GitHub and Azure responses. Run
-`actionlint` on both workflows. Local checks cannot confirm hosted token
+repository root. It includes the release guard tests and uses synthetic
+GitHub and Azure responses. Run `actionlint` on all workflows. Local checks cannot confirm hosted token
 exchange, real environment approval or signing as the managed identity.
 
 ## Replacing or renaming repositories

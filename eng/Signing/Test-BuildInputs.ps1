@@ -15,7 +15,7 @@ function Get-BuildRun([string] $Id, [string] $Workflow) {
     }
     $result = gh api "$path/artifacts?per_page=100" | ConvertFrom-Json
     if ($LASTEXITCODE -or $result.total_count -gt 100) { throw 'Unable to verify run artifacts.' }
-    return $result.artifacts | Where-Object { !$_.expired }
+    return $result.artifacts | Where-Object { -not $_.expired }
 }
 
 $build = @(Get-BuildRun $env:BUILD_ID 'windows-build')

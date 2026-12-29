@@ -1,11 +1,13 @@
 # GAIA Code for Windows
 
+[![CI](https://github.com/gaia-framework/gaia-code-windows/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gaia-framework/gaia-code-windows/actions/workflows/ci.yml) [![SonarQube Cloud Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=gaia-framework_gaia-code-windows&metric=alert_status)](https://sonarcloud.io/dashboard?id=gaia-framework_gaia-code-windows)
+
 Review code, steer a running task and inspect changes from a native WinUI 3 desktop app. Connect to a GAIA server with Code enabled, or open a saved review offline. GAIA Code runs on x64 Windows and installs separately from GAIA Assistant and the Local Agent.
 
 ## Get started
 
-1. [Build the Windows client](docs/development.md) or install a signed **GAIA Code Preview** MSI from your administrator. Source releases do not include an installer.
-2. In GAIA Assistant, open **Code preview** and choose **Pair GAIA Code**.
+1. [Build the Windows client](docs/development.md) or install a signed **GAIA Code Preview** MSI from [Releases](https://github.com/gaia-framework/gaia-code-windows/releases) or your administrator. Releases without a verified installer contain source only.
+2. In GAIA Assistant on the web, choose **Code → Devices → Pair GAIA Code**. In Windows Assistant, choose **Code → Pair GAIA Code**.
 3. Enter your server’s API endpoint ending in `/api/v1` and the one-time pairing code in the Windows app. Use HTTPS for remote servers. Keep passwords, model keys and Assistant tokens out of the pairing form.
 4. Choose an approved repository, describe the change and review the proposed edits and checks. Available models, tools and approvals depend on the server.
 

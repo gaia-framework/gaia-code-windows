@@ -30,7 +30,7 @@ public sealed partial class Workbench
         ProjectChevron.Glyph = open ? "\uE70D" : "\uE76C";
         AutomationProperties.SetName(ToggleProjects, open ? "Collapse projects" : "Expand projects");
         QuickPinProject.Visibility = ManageProject.Visibility = Show(!string.IsNullOrEmpty(CurrentProject?.Id));
-        bool pinned = CurrentProject?.Pinned == true;
+        bool pinned = CurrentProject?.Pinned is true;
         ProjectPinGlyph.Glyph = pinned ? "\uE77A" : "\uE718";
         var action = pinned ? "Unpin project" : "Pin project";
         AutomationProperties.SetName(QuickPinProject, action);
@@ -40,7 +40,7 @@ public sealed partial class Workbench
     private void RefreshProjects()
     {
         ProjectsBar.Visibility = Show(navigator.Projects != null);
-        Archived.Visibility = Show(access?.Archive == true && navigator.Projects != null);
+        Archived.Visibility = Show(access?.Archive is true && navigator.Projects != null);
         if (Archived.Visibility != Visibility.Visible) Archived.IsChecked = false;
         var selected = CurrentProject?.Id;
         SessionFilter.ItemsSource ??= navigator.Filters;
@@ -72,14 +72,14 @@ public sealed partial class Workbench
 
     private void RefreshPinButtons()
     {
-        var hasMenu = detail != null && (navigator.Projects != null || access?.RenameSessions == true);
+        var hasMenu = detail != null && (navigator.Projects != null || access?.RenameSessions is true);
         SessionActions.IsTabStop = SessionActions.IsHitTestVisible = hasMenu;
         SessionChevron.Visibility = Show(hasMenu);
         AutomationProperties.SetName(SessionActions, hasMenu ? $"{ThreadTitle.Text}, session options" : ThreadTitle.Text);
         ShowSessionShortcuts(SessionHeader.ActualWidth);
-        Archive.Visibility = Show(access?.Archive == true && navigator.Projects != null && detail is { InProgress: false });
+        Archive.Visibility = Show(access?.Archive is true && navigator.Projects != null && detail is { InProgress: false });
         Archive.Content = detail != null && navigator.IsArchived(detail) ? "Restore" : "Archive";
-        var pinned = navigator.Find(detail?.Id)?.Pinned == true;
+        var pinned = navigator.Find(detail?.Id)?.Pinned is true;
         PinGlyph.Glyph = pinned ? "\uE77A" : "\uE718";
         AutomationProperties.SetName(Pin, pinned ? "Unpin session" : "Pin session");
         ToolTipService.SetToolTip(Pin, pinned ? "Unpin session" : "Pin session");
@@ -107,7 +107,7 @@ public sealed partial class Workbench
 
     private async Task ArchiveCurrentAsync()
     {
-        if (detail is not { InProgress: false } snapshot || access?.Archive != true || dirty || requiresRefresh) return;
+        if (detail is not { InProgress: false } snapshot || access?.Archive is not true || dirty || requiresRefresh) return;
         var desired = !navigator.IsArchived(snapshot);
         await UpdateProjectsAsync(async (api, version) =>
         {
@@ -148,7 +148,8 @@ public sealed partial class Workbench
         var name = text.Text.Trim();
         if (project?.Id != null) return await api.RenameProjectAsync(version, project.Id, name);
 
-        var known = navigator.Projects!.Projects.Select(item => item.Id).ToHashSet();
+        if (navigator.Projects is not { } projects) return null;
+        var known = projects.Projects.Select(item => item.Id).ToHashSet();
         var result = await api.CreateProjectAsync(version, name);
         var additions = result.Projects.Where(item => !known.Contains(item.Id)).ToArray();
         if (additions.Length == 1) onCreated?.Invoke(additions[0].Id);
@@ -162,7 +163,9 @@ public sealed partial class Workbench
     }
 
     private Task PinProjectAsync(ProjectChoice project) =>
-        UpdateProjectsAsync(async (api, version) => await api.PinProjectAsync(version, project.Id!, !project.Pinned));
+        project.Id is { Length: > 0 } id
+            ? UpdateProjectsAsync(async (api, version) => await api.PinProjectAsync(version, id, !project.Pinned))
+            : Task.CompletedTask;
 
     private async void RemoveProject(object sender, RoutedEventArgs args)
     {
@@ -212,10 +215,10 @@ public sealed partial class Workbench
 
         if (navigator.Projects != null)
         {
-            var pinned = navigator.Find(session.Id)?.Pinned == true;
+            var pinned = navigator.Find(session.Id)?.Pinned is true;
             AddAction(menu, pinned ? "Unpin session" : "Pin session", () => SetSessionPinAsync(session.Id, !pinned));
         }
-        if (access?.RenameSessions == true)
+        if (access?.RenameSessions is true)
             AddAction(menu, "Rename session", () => RenameSessionAsync(session));
         if (navigator.Projects != null)
             AddAction(menu, "Move to project", () => MoveSessionAsync(session.Id));
@@ -244,9 +247,11 @@ public sealed partial class Workbench
         args.Handled = true;
     }
 
-    private Task RenameSessionAsync(CodeSession session) => GuardedAsync(async () =>
+    private Task RenameSessionAsync(CodeSession session) => GuardedAsync(() => RequestRenameAsync(session));
+
+    private async Task RequestRenameAsync(CodeSession session)
     {
-        if (connection is not { } peer || access?.RenameSessions != true) return;
+        if (connection is not { } peer || access?.RenameSessions is not true) return;
         var text = new TextBox { Header = "Session name", Text = session.Title, MaxLength = 120 };
         text.Loaded += (_, _) => text.SelectAll();
         if (!await ConfirmAsync("Rename session", "The original instructions and history stay the same.", "Rename", text))
@@ -266,18 +271,23 @@ public sealed partial class Workbench
             navigator.Load(projects);
         }
 
-        if (detail?.Id == session.Id)
+        await ApplyRenameAsync(session.Id, updated, access.WorktreeStatus);
+        if (archived) RefreshProjects();
+    }
+
+    private async Task ApplyRenameAsync(string sessionId, CodeSession updated, bool checkWorktree)
+    {
+        if (detail?.Id == sessionId)
         {
             Accept(updated);
-            if (HasLocalWorktree && access.WorktreeStatus) await VerifyLocalAsync();
+            if (HasLocalWorktree && checkWorktree) await VerifyLocalAsync();
         }
         else
         {
             ViewModel.UpdateSummary(updated);
             FilterSessions();
         }
-        if (archived) RefreshProjects();
-    });
+    }
 
     private Task SetSessionPinAsync(string id, bool pinned) =>
         UpdateProjectsAsync(async (api, version) => await api.PinSessionAsync(version, id, pinned));
@@ -286,7 +296,7 @@ public sealed partial class Workbench
     {
         if (detail == null) return;
         var id = detail.Id;
-        await SetSessionPinAsync(id, navigator.Find(id)?.Pinned != true);
+        await SetSessionPinAsync(id, navigator.Find(id)?.Pinned is not true);
     }
 
     private async void MoveCurrent(object sender, RoutedEventArgs args)
@@ -325,7 +335,7 @@ public sealed partial class Workbench
     private Task UpdateProjectsAsync(Func<CodeConnection, long, Task<CodeProjects?>> change)
         => GuardedAsync(async () =>
         {
-            if (navigator.Projects == null || connection == null || access?.Projects != true) return;
+            if (navigator.Projects == null || connection == null || access?.Projects is not true) return;
             var result = await change(connection, navigator.Projects.Version);
             if (result == null) return;
             navigator.Load(result);

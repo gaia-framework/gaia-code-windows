@@ -55,7 +55,7 @@ public sealed class ConversationViewModel
             { State: "compacting" } => "Compacting context…",
             { State: "compacted" } done when turns.Any(turn =>
                 turn.Activity?.Entries?.Any(entry => entry is { Kind: "compaction" } &&
-                    !string.IsNullOrWhiteSpace(entry.Text) && entry.At == done.At) == true) => "",
+                    !string.IsNullOrWhiteSpace(entry.Text) && entry.At == done.At) is true) => "",
             { State: "compacted" } done => $"Context automatically compacted · {done.At.ToLocalTime():t}",
             { State: "failed" } => "Context could not be compacted.",
             _ => ""

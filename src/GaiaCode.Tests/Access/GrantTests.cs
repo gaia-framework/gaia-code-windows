@@ -31,7 +31,7 @@ public sealed class GrantTests
         var trees = root.CreateSubdirectory("worktrees");
         try
         {
-            using (File.Create(executable)) { }
+            File.WriteAllBytes(executable, []);
             var request = Sample with
             {
                 Executable = executable,

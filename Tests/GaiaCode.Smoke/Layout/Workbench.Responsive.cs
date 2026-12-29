@@ -75,13 +75,13 @@ public sealed partial class Workbench
     private async Task VerifyResponsivePanesAsync()
     {
         var report = Path.Combine(AppContext.BaseDirectory, "responsive.txt");
-        File.WriteAllText(report, "");
+        await File.WriteAllTextAsync(report, "");
         bool fits = true;
 
         async Task Capture(string name, ElementTheme theme = ElementTheme.Dark)
         {
             await CaptureAsync("layout-" + name, theme);
-            File.AppendAllText(report, $"{name} {Frame.ActualWidth}x{Frame.ActualHeight} " +
+            await File.AppendAllTextAsync(report, $"{name} {Frame.ActualWidth}x{Frame.ActualHeight} " +
                 $"scale={Frame.XamlRoot.RasterizationScale} chat={Thread.ActualWidth} panel={Body.ActualWidth}\n");
 
             void Within(FrameworkElement owner, FrameworkElement item)
@@ -174,7 +174,7 @@ public sealed partial class Workbench
             new(SideTab.ActualWidth / 2, SideTab.ActualHeight / 2));
         var hit = VisualTreeHelper.FindElementsInHostCoordinates(center, Frame).Contains(SideTab);
         var keyboard = SideTab.Focus(FocusState.Keyboard);
-        File.AppendAllText(report, $"Ask center {center.X},{center.Y} hit={hit} keyboard={keyboard}\n");
+        await File.AppendAllTextAsync(report, $"Ask center {center.X},{center.Y} hit={hit} keyboard={keyboard}\n");
         Ensure(hit && keyboard);
         View.SelectedItem = SideTab;
         await Capture("narrow-ask");

@@ -38,13 +38,7 @@ public sealed partial class Workbench
             await AwaitVoiceAsync(() => Descendants<Image>(SelectedMedia).Any(), "Pasted image");
 
             var modalities = access.MediaFor(model);
-            var files = new List<IStorageItem>();
-            if (modalities.Contains("audio"))
-                files.Add(await StorageFile.GetFileFromPathAsync(Path.Combine(fixtures, "sample.wav")));
-            if (modalities.Contains("video"))
-                files.Add(await StorageFile.GetFileFromPathAsync(Path.Combine(fixtures, "sample.mp4")));
-            if (files.Count != 0)
-                await SelectAttachmentsAsync(() => AttachmentSources.FromFilesAsync(files));
+            var fileCount = await AttachLiveMediaAsync(fixtures, modalities.Contains("audio"), modalities.Contains("video"));
 
             Prompt.Text = "Name the single color filling the attached still image." +
                 (modalities.Contains("video") ? " Name the color filling the video separately." : "") +
@@ -52,33 +46,14 @@ public sealed partial class Workbench
                 " Do not edit or run anything. Report the answers briefly.";
             var originals = ViewModel.Attachments.Items;
             await Task.Delay(200);
-            Ensure(Send.IsEnabled && originals.Length == files.Count + 1);
+            Ensure(Send.IsEnabled && originals.Length == fileCount + 1);
             await CaptureAsync("media-live-draft", ElementTheme.Dark);
             InvokeButton(Send);
             await AwaitVoiceAsync(() => !busy && (detail != null || Feedback.IsOpen), "Send media", 45);
             Ensure(detail != null && !ViewModel.Attachments.HasItems);
             await AwaitVoiceAsync(() => Descendants<Image>(LatestAttachments).Any(), "Active thumbnail", 12);
             string id = detail!.Id;
-            for (int attempt = 0; attempt < 100 && detail.InProgress; attempt++)
-            {
-                await Task.Delay(900);
-                var snapshot = await connection!.Sessions.GetAsync(id);
-                Accept(snapshot);
-                if (snapshot.Approval is { Tools: [{ Name: "code_workspace", Detail: "action: \"report\"" }] } request)
-                {
-                    // Authorize only the isolated fixture's final report. Never approve a different tool.
-                    ApprovalReview.IsExpanded = true;
-                    await Task.Delay(260);
-                    await CaptureAsync("media-live-approval", ElementTheme.Dark);
-                    InvokeButton(ApproveTools);
-                    await AwaitVoiceAsync(() => !busy && detail?.Approval?.Id != request.Id, "Report approval");
-                }
-                else if (snapshot.Approval != null)
-                {
-                    break;
-                }
-                if (snapshot.Question != null) break;
-            }
+            await PollMediaTaskAsync(id);
 
             await CaptureAsync("media-live-result", ElementTheme.Light);
             Ensure(detail.State == "review" && !string.IsNullOrWhiteSpace(detail.History?[^1].Summary));
@@ -86,7 +61,7 @@ public sealed partial class Workbench
             Render();
             await GuardedAsync(() => OpenAsync(id));
             await AwaitVoiceAsync(() => Descendants<Image>(LatestAttachments).Any(), "Restored thumbnail");
-            var restored = detail!.History![^1];
+            var restored = detail.History![^1];
             Ensure(restored.Attachments?.Length == originals.Length);
             foreach (var original in originals)
             {
@@ -107,6 +82,41 @@ public sealed partial class Workbench
         finally
         {
             await DisconnectAsync();
+        }
+    }
+    private async Task<int> AttachLiveMediaAsync(string fixtures, bool audio, bool video)
+    {
+        var files = new List<IStorageItem>();
+        if (audio)
+            files.Add(await StorageFile.GetFileFromPathAsync(Path.Combine(fixtures, "sample.wav")));
+        if (video)
+            files.Add(await StorageFile.GetFileFromPathAsync(Path.Combine(fixtures, "sample.mp4")));
+        if (files.Count != 0)
+            await SelectAttachmentsAsync(() => AttachmentSources.FromFilesAsync(files));
+        return files.Count;
+    }
+
+    private async Task PollMediaTaskAsync(string id)
+    {
+        for (int attempt = 0; attempt < 100 && detail?.InProgress is true; attempt++)
+        {
+            await Task.Delay(900);
+            var snapshot = await connection!.Sessions.GetAsync(id);
+            Accept(snapshot);
+            if (snapshot.Approval is { Tools: [{ Name: "code_workspace", Detail: "action: \"report\"" }] } request)
+            {
+                // Authorize only the isolated fixture's final report. Never approve a different tool.
+                ApprovalReview.IsExpanded = true;
+                await Task.Delay(260);
+                await CaptureAsync("media-live-approval", ElementTheme.Dark);
+                InvokeButton(ApproveTools);
+                await AwaitVoiceAsync(() => !busy && detail?.Approval?.Id != request.Id, "Report approval");
+            }
+            else if (snapshot.Approval != null)
+            {
+                break;
+            }
+            if (snapshot.Question != null) break;
         }
     }
 }

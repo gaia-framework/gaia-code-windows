@@ -1,4 +1,5 @@
 using GaiaCode.Models;
+using GaiaCode.Services;
 using System.Net;
 using GaiaCode.ViewModels;
 using System.Text.Json;
@@ -85,20 +86,20 @@ public sealed partial class Workbench : Window
         {
             closed = true;
             BrowserView.Close();
-            uploading?.Cancel();
+            uploading.Cancel();
             CancelPage();
             Activated -= OnWindowActivated;
             AppWindow.Changed -= PresenterChanged;
             RemoveTray();
             StopSpeech();
-            discovery?.Cancel();
+            discovery.Cancel();
             timer.Stop();
             shellTimer.Stop();
             timer.Tick -= Poll;
             shellTimer.Tick -= PollConsole;
             DisposeAppControls();
-            listing?.Cancel();
-            savingDraft?.Cancel();
+            listing.Cancel();
+            savingDraft.Cancel();
             Workspace.UnregisterPropertyChangedCallback(SplitView.IsPaneOpenProperty, sidebar);
             FilePanel.UnregisterPropertyChangedCallback(SplitView.IsPaneOpenProperty, filePane);
             FilePanel.UnregisterPropertyChangedCallback(SplitView.DisplayModeProperty, fileMode);
@@ -138,11 +139,10 @@ public sealed partial class Workbench : Window
 
     private void FitLocalActions(object sender, SizeChangedEventArgs args)
     {
-        var grid = (Grid)sender;
         bool stacked = args.NewSize.Width < 400;
-        for (int i = 0; i < grid.Children.Count; i++)
+        for (int i = 0; i < LocalActions.Children.Count; i++)
         {
-            var button = (Button)grid.Children[i];
+            var button = (Button)LocalActions.Children[i];
             Grid.SetColumn(button, stacked ? 0 : i % 2);
             Grid.SetColumnSpan(button, stacked ? 2 : 1);
             Grid.SetRow(button, stacked ? i : i / 2);
@@ -254,14 +254,31 @@ public sealed partial class Workbench : Window
     {
         if (args.Key != Windows.System.VirtualKey.Enter || !ConnectButton.IsEnabled) return;
         args.Handled = true;
+        if (ReferenceEquals(sender, Endpoint))
+        {
+            Ticket.Focus(FocusState.Keyboard);
+            return;
+        }
+
         Pair(sender, args);
     }
 
     private async void Pair(object sender, RoutedEventArgs args)
     {
-        if (!Uri.TryCreate(Endpoint.Text.Trim(), UriKind.Absolute, out var api) || string.IsNullOrWhiteSpace(Ticket.Password))
+        if (!Uri.TryCreate(Endpoint.Text.Trim(), UriKind.Absolute, out var api) ||
+            (api.Scheme != Uri.UriSchemeHttps && !(api.Scheme == Uri.UriSchemeHttp && api.IsLoopback)) ||
+            api.UserInfo.Length != 0 || api.Query.Length != 0 || api.Fragment.Length != 0 ||
+            !api.AbsolutePath.TrimEnd('/').EndsWith("/api/v1", StringComparison.Ordinal))
         {
-            Warn("Enter your GAIA endpoint ending in /api/v1 and a one-time pairing code.");
+            Warn("Enter an HTTPS or loopback endpoint ending in /api/v1 without credentials, queries or fragments.");
+            Endpoint.Focus(FocusState.Programmatic);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(Ticket.Password))
+        {
+            Warn("Enter the one-time code from GAIA Assistant.");
+            Ticket.Focus(FocusState.Programmatic);
             return;
         }
 
@@ -276,7 +293,7 @@ public sealed partial class Workbench : Window
         try
         {
             var capabilities = await candidate.Sessions.DiscoverAsync();
-            if (capabilities?.CanReview != true)
+            if (capabilities?.CanReview is not true)
                 throw new InvalidDataException("Code unavailable.");
 
             var list = await candidate.Sessions.ListAsync();
@@ -320,7 +337,7 @@ public sealed partial class Workbench : Window
     private async void SignOut(object sender, RoutedEventArgs args)
         => await GuardedAsync(async () =>
         {
-            if ((group?.HasLocalChanges == true || windowGroups.Count > 0 || await HasInactiveDraftsAsync()) &&
+            if ((group?.HasLocalChanges is true || windowGroups.Count > 0 || await HasInactiveDraftsAsync()) &&
                 !await ConfirmAsync("Disconnect and remove saved drafts?",
                 "Disconnecting removes drafts on this PC for every task under this account and server. Save any edits you want to keep first.",
                 "Disconnect")) return;
@@ -385,65 +402,83 @@ public sealed partial class Workbench : Window
         SetBusy(true);
         try
         {
-            if (submitting && connection is { } peer)
-            {
-                pairing.RecordInput(DateTimeOffset.UtcNow);
-                await RenewIfDueAsync(peer, true);
-                if (closed || connection != peer) return;
-                if (peer.ExpiresAt <= DateTimeOffset.UtcNow)
-                {
-                    await ExpireAsync();
-                    return;
-                }
-            }
+            if (submitting && connection is { } peer && !await ReadyToSubmitAsync(peer)) return;
             await operation();
         }
         catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException
             or GaiaApiException or InvalidDataException or ArgumentException)
         {
-            if (connection != null && error is (GaiaApiException { StatusCode: HttpStatusCode.Unauthorized }
-                or HttpRequestException { StatusCode: HttpStatusCode.Unauthorized }))
-            {
-                await ExpireAsync();
-            }
-            else if (connection != null && error is (GaiaApiException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.NotFound }
-                or HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.NotFound }))
-            {
-                resume = null;
-                await DisconnectAsync();
-                Warn("Access is unavailable. Check your endpoint and pair with a fresh code.");
-            }
-            else if (connection == null)
-                Warn("Couldn’t connect. Check the HTTPS or loopback API endpoint and enter a fresh pairing code.");
-            else if (submitting && ViewModel.Attachments.HasItems &&
-                error is GaiaApiException { StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.UnsupportedMediaType or
-                    HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.UnprocessableEntity })
-            {
-                Warn("The server could not accept these attachments. Check the model, file sizes and formats. Your draft is still here.");
-            }
-            else if (resume != null)
-            {
-                await ExpireAsync();
-                Warn("Restoring your workspace was interrupted. Pair again to retry with your saved drafts.");
-            }
-            else
-            {
-                requiresRefresh = true;
-                Warn(error switch
-                {
-                    GaiaApiException { StatusCode: HttpStatusCode.Conflict } =>
-                        "This workspace changed. Copy any unsaved edits and refresh before continuing.",
-                    GaiaApiException { StatusCode: HttpStatusCode.ServiceUnavailable }
-                        when HasLocalWorktree || detail == null && Target.SelectedItem is CodeTarget { Local: true } =>
-                        "The local workspace is unavailable. Check the paired agent and its grant, then refresh before trying again.",
-                    _ => "The result could not be confirmed. Refresh before taking another action."
-                });
-            }
+            await HandleOperationFailureAsync(error, submitting);
         }
         finally
         {
             if (!closed) SetBusy(false);
         }
+    }
+
+    private async Task<bool> ReadyToSubmitAsync(CodeConnection peer)
+    {
+        pairing.RecordInput(DateTimeOffset.UtcNow);
+        await RenewIfDueAsync(peer, true);
+        if (closed || connection != peer) return false;
+        if (peer.ExpiresAt > DateTimeOffset.UtcNow) return true;
+        await ExpireAsync();
+        return false;
+    }
+
+    private async Task HandleOperationFailureAsync(Exception error, bool submitting)
+    {
+        if (connection != null && error is (GaiaApiException { StatusCode: HttpStatusCode.Unauthorized }
+            or HttpRequestException { StatusCode: HttpStatusCode.Unauthorized }))
+        {
+            await ExpireAsync();
+        }
+        else if (connection != null && error is (GaiaApiException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.NotFound }
+            or HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.NotFound }))
+        {
+            resume = null;
+            await DisconnectAsync();
+            Warn("Access is unavailable. Check your endpoint and pair with a fresh code.");
+        }
+        else if (connection == null)
+            Warn("Couldn’t connect. Check the HTTPS or loopback API endpoint and enter a fresh pairing code.");
+        else if (submitting && ViewModel.Attachments.HasItems &&
+            error is GaiaApiException { StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.UnsupportedMediaType or
+                HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.UnprocessableEntity })
+        {
+            Warn("The server could not accept these attachments. Check the model, file sizes and formats. Your draft is still here.");
+        }
+        else if (resume != null)
+        {
+            await ExpireAsync();
+            Warn("Restoring your workspace was interrupted. Pair again to retry with your saved drafts.");
+        }
+        else
+        {
+            requiresRefresh = true;
+            Warn(UnconfirmedOperationMessage(error));
+        }
+    }
+
+    private string UnconfirmedOperationMessage(Exception error) => error switch
+    {
+        GaiaApiException { StatusCode: HttpStatusCode.Conflict } =>
+            "This workspace changed. Copy any unsaved edits and refresh before continuing.",
+        GaiaApiException { StatusCode: HttpStatusCode.ServiceUnavailable }
+            when HasLocalWorktree || detail == null && Target.SelectedItem is CodeTarget { Local: true } =>
+            "The local workspace is unavailable. Check the paired agent and its grant, then refresh before trying again.",
+        _ => "The result could not be confirmed. Refresh before taking another action."
+    };
+
+    private void Observe(Task operation, string failure)
+    {
+        var peer = connection;
+        var session = detail;
+        _ = UiOperation.ObserveAsync(operation, () =>
+        {
+            if (!closed && connection == peer && ReferenceEquals(detail, session))
+                Warn(failure);
+        });
     }
 
     private void Warn(string message)
@@ -478,11 +513,11 @@ public sealed partial class Workbench : Window
         RangeFrom.IsEnabled = RangeTo.IsEnabled = discoverable;
         CompareRange.IsEnabled = discoverable && RangeFrom.SelectedItem is SavedRevision start &&
             RangeTo.SelectedItem is SavedRevision end && start.Value != end.Value;
-        Merge.Visibility = Show(access?.MergePreview == true && CanUseTerminal && opened != null && detail?.Review != null);
+        Merge.Visibility = Show(access?.MergePreview is true && CanUseTerminal && opened != null && detail?.Review != null);
         Merge.IsEnabled = discoverable && !stale;
         LinkedButton.IsEnabled = discoverable;
         bool interactive = Interactive;
-        Stop.IsEnabled = discoverable && detail?.CanStop == true;
+        Stop.IsEnabled = discoverable && detail?.CanStop is true;
         Permissions.IsEnabled = Rerun.IsEnabled = Target.IsEnabled =
             Generation.IsEnabled = Comment.IsEnabled =
             Commit.IsEnabled = Push.IsEnabled = ShowReview.IsEnabled = discoverable;
@@ -495,14 +530,19 @@ public sealed partial class Workbench : Window
         UpdateFileControls(interactive && available && CanSwitchFile);
         UpdateDocumentControls(interactive && available);
         Execute.IsEnabled = Command.IsEnabled = CanUseTerminal && discoverable;
+        UpdateEditorControls(interactive, available);
+        UpdateTerminal();
+    }
+
+    private void UpdateEditorControls(bool interactive, bool available)
+    {
         Source.IsReadOnly = stale || !interactive || opened == null || !available;
         UpdateFileBrowser();
         Discard.Visibility = Save.Visibility = Show(opened != null);
         Save.IsEnabled = !stale && available && interactive && dirty && (mergeDraft == null ||
-            access?.MergePreview == true && CanUseTerminal && !MergeResolution.HasMarkers(Source.Text));
+            access?.MergePreview is true && CanUseTerminal && !MergeResolution.HasMarkers(Source.Text));
         Save.Content = mergeDraft == null ? "Save" : "Save merge";
         Discard.IsEnabled = (dirty || mergeDraft != null) && !busy;
-        UpdateTerminal();
     }
 
     private void DraftChanged(object sender, TextChangedEventArgs args) => UpdateSubmitButtons();
@@ -541,29 +581,34 @@ public sealed partial class Workbench : Window
         }
         else if (args.Key == Windows.System.VirtualKey.Enter)
         {
-            if (ReferenceEquals(sender, Prompt) && Send.IsEnabled && Send.Visibility == Visibility.Visible)
-            {
-                args.Handled = true;
-                Submit(Send, new RoutedEventArgs());
-            }
-            else if (ReferenceEquals(sender, AgentAnswer) && group != null && QuestionCard.Visibility == Visibility.Visible)
-            {
-                args.Handled = true;
-                if (group.CanSubmit && ReviewAnswers.IsEnabled)
-                    ReviewGroup(ReviewAnswers, new RoutedEventArgs());
-                else if (NextPending.IsEnabled)
-                    NavigateQuestion(NextPending, new RoutedEventArgs());
-            }
-            else if (ReferenceEquals(sender, AgentAnswer) && SendAnswer.IsEnabled && QuestionCard.Visibility == Visibility.Visible)
-            {
-                args.Handled = true;
-                RespondToQuestion(SendAnswer, new RoutedEventArgs());
-            }
-            else if (ReferenceEquals(sender, Comment) && SendComment.IsEnabled && CommentForm.Visibility == Visibility.Visible)
-            {
-                args.Handled = true;
-                AddComment(SendComment, new RoutedEventArgs());
-            }
+            SubmitShortcut(sender, args);
+        }
+    }
+
+    private void SubmitShortcut(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)
+    {
+        if (ReferenceEquals(sender, Prompt) && Send.IsEnabled && Send.Visibility == Visibility.Visible)
+        {
+            args.Handled = true;
+            Submit(Send, new RoutedEventArgs());
+        }
+        else if (ReferenceEquals(sender, AgentAnswer) && group != null && QuestionCard.Visibility == Visibility.Visible)
+        {
+            args.Handled = true;
+            if (group.CanSubmit && ReviewAnswers.IsEnabled)
+                ReviewGroup(ReviewAnswers, new RoutedEventArgs());
+            else if (NextPending.IsEnabled)
+                NavigateQuestion(NextPending, new RoutedEventArgs());
+        }
+        else if (ReferenceEquals(sender, AgentAnswer) && SendAnswer.IsEnabled && QuestionCard.Visibility == Visibility.Visible)
+        {
+            args.Handled = true;
+            RespondToQuestion(SendAnswer, new RoutedEventArgs());
+        }
+        else if (ReferenceEquals(sender, Comment) && SendComment.IsEnabled && CommentForm.Visibility == Visibility.Visible)
+        {
+            args.Handled = true;
+            AddComment(SendComment, new RoutedEventArgs());
         }
     }
 
@@ -574,7 +619,7 @@ public sealed partial class Workbench : Window
         var hasPrompt = enabled && !awaitingSteerReceipt && !string.IsNullOrWhiteSpace(Prompt.Text);
         var canAttach = UpdateAttachments();
         Steer.IsEnabled = hasPrompt && CanSteer && !ViewModel.Attachments.HasItems;
-        if (detail?.CanQueue == true)
+        if (detail?.CanQueue is true)
             Send.Visibility = Show(!string.IsNullOrWhiteSpace(Prompt.Text));
         Send.IsEnabled = hasPrompt && canAttach &&
             (detail == null ? Target.SelectedItem is CodeTarget : detail.CanContinue || detail.CanQueue);
@@ -596,7 +641,7 @@ public sealed partial class Workbench : Window
             Warn("Workspace identity changed. Pair again to continue.");
             return;
         }
-        if (next?.CanReview != true)
+        if (next?.CanReview is not true)
         {
             await DisconnectAsync();
             Warn("Code is unavailable for this account.");
@@ -609,34 +654,10 @@ public sealed partial class Workbench : Window
         access = next;
         ViewModel.ReplaceSessions(list);
         RefreshProjects();
-        var selectedTarget = (Target.SelectedItem as CodeTarget)?.Id;
-        Target.ItemsSource = next.Targets;
-        var previous = next.Targets?.FirstOrDefault(item => item.Id == selectedTarget);
-        if (previous == null && detail == null && (!string.IsNullOrWhiteSpace(Prompt.Text) || ViewModel.Attachments.HasItems))
-        {
-            Target.SelectedItem = null;
-            Warn("The selected repository is no longer available. Choose a repository for your draft.");
-        }
-        else Target.SelectedItem = previous ?? next.Targets?.FirstOrDefault();
+        RefreshTargets(next);
         if (selected != null)
         {
-            var nextDetail = await connection.Sessions.GetAsync(selected.Id);
-            var changed = nextDetail.Version != detail!.Version;
-            var previousScope = review.Scope;
-            var path = opened?.Path;
-            if (dirty || changed) ResetFiles();
-            Accept(nextDetail);
-            if (HasLocalWorktree && access.WorktreeStatus) await VerifyLocalAsync();
-            if (previousScope is not ("branch" or "range") && review.Scope != previousScope && Scope.Visibility == Visibility.Visible)
-            {
-                Scope.SelectedItem = ReviewViewModel.Scopes.First(item => item.Key == previousScope);
-                await ReadScopeAsync(previousScope);
-            }
-            if (Interactive && View.SelectedItem == FilesTab && opened == null)
-            {
-                await LoadFilesAsync();
-                if (path != null) await RestoreFileAsync(path);
-            }
+            await RefreshSelectedSessionAsync(connection, selected, next);
         }
         else if (detail != null)
         {
@@ -649,6 +670,41 @@ public sealed partial class Workbench : Window
         Render();
     }
 
+    private void RefreshTargets(CodeCapabilities next)
+    {
+        var selectedTarget = (Target.SelectedItem as CodeTarget)?.Id;
+        Target.ItemsSource = next.Targets;
+        var previous = next.Targets?.FirstOrDefault(item => item.Id == selectedTarget);
+        if (previous == null && detail == null && (!string.IsNullOrWhiteSpace(Prompt.Text) || ViewModel.Attachments.HasItems))
+        {
+            Target.SelectedItem = null;
+            Warn("The selected repository is no longer available. Choose a repository for your draft.");
+        }
+        else Target.SelectedItem = previous ?? next.Targets?.FirstOrDefault();
+    }
+
+    private async Task RefreshSelectedSessionAsync(CodeConnection peer, CodeSession selected, CodeCapabilities capabilities)
+    {
+        var nextDetail = await peer.Sessions.GetAsync(selected.Id);
+        if (closed || peer != connection || detail?.Id != selected.Id) return;
+        var changed = nextDetail.Version != detail.Version;
+        var previousScope = review.Scope;
+        var path = opened?.Path;
+        if (dirty || changed) ResetFiles();
+        Accept(nextDetail);
+        if (HasLocalWorktree && capabilities.WorktreeStatus) await VerifyLocalAsync();
+        if (previousScope is not ("branch" or "range") && review.Scope != previousScope && Scope.Visibility == Visibility.Visible)
+        {
+            Scope.SelectedItem = ReviewViewModel.Scopes.First(item => item.Key == previousScope);
+            await ReadScopeAsync(previousScope);
+        }
+        if (Interactive && View.SelectedItem == FilesTab && opened == null)
+        {
+            await LoadFilesAsync();
+            if (path != null) await RestoreFileAsync(path);
+        }
+    }
+
     private void Filter(object sender, TextChangedEventArgs args) => FilterSessions();
 
     private SessionRow[] visibleRows = [];
@@ -656,13 +712,18 @@ public sealed partial class Workbench : Window
     private void FilterSessions()
     {
         if (Sessions == null) return;
-        bool archived = Archived.IsChecked == true;
-        var items = navigator.Sections(sessions, Search.Text, CurrentProject?.Id, access?.Archive == true ? archived : null).ToArray();
-        SessionHeading.Text = items.Length == 0
-            ? Search.Text.Length > 0 ? "No matches" : archived ? "No archived sessions" :
-              CurrentProject?.Id == "" ? "No pinned sessions" : "No sessions yet"
-            : archived ? $"{items.Length} archived" :
-            items.Length == 1 ? "1 session" : $"{items.Length} sessions";
+        bool archived = Archived.IsChecked is true;
+        var items = navigator.Sections(sessions, Search.Text, CurrentProject?.Id, access?.Archive is true ? archived : null).ToArray();
+        SessionHeading.Text = items.Length switch
+        {
+            0 when Search.Text.Length > 0 => "No matches",
+            0 when archived => "No archived sessions",
+            0 when CurrentProject?.Id == "" => "No pinned sessions",
+            0 => "No sessions yet",
+            _ when archived => $"{items.Length} archived",
+            1 => "1 session",
+            _ => $"{items.Length} sessions"
+        };
         if (!visibleRows.SequenceEqual(items))
         {
             var source = new Microsoft.UI.Xaml.Data.CollectionViewSource
@@ -723,7 +784,9 @@ public sealed partial class Workbench : Window
 
     private async Task OpenAsync(string id)
     {
-        var next = await connection!.Sessions.GetAsync(id);
+        if (connection is not { } peer) return;
+        var next = await peer.Sessions.GetAsync(id);
+        if (closed || peer != connection) return;
         ViewModel.ValidateSelection(next);
         if (shellSession != id) await ReleaseShellAsync();
         ResetWorkspace();
@@ -772,17 +835,13 @@ public sealed partial class Workbench : Window
     {
         if (snapshot.Id != detail?.Id && snapshot.Id != callPanel?.SessionId)
             StopSpeech();
-        // During a call the live transcript, above the review controls, is the
-        // conversation's tail. A delegated follow-up must keep that tail loaded.
-        var followLatest = detail?.Id != snapshot.Id ||
-            !turns.HasLater && (callPanel?.Active == true && !readingEarlierCall ||
-                Conversation.ScrollableHeight - Conversation.VerticalOffset <= 12);
         bool switched = detail?.Id != snapshot.Id;
+        var followLatest = switched || FollowingConversation;
         if (switched)
             CancelPage();
         var previousTurns = turns.Total;
         var changed = detail == null || snapshot.Id != detail.Id || detail.Version != snapshot.Version;
-        var keepThread = !switched && detail?.InProgress == true && !snapshot.InProgress &&
+        var keepThread = !switched && detail?.InProgress is true && !snapshot.InProgress &&
             Body.Visibility == Visibility.Collapsed && CanvasGrid.ActualWidth is > 0 and < 950;
         var priorSessions = sessions;
         ViewModel.Accept(snapshot);
@@ -794,7 +853,7 @@ public sealed partial class Workbench : Window
             requestedPane = false;
         }
         turns.Accept(snapshot.Id, ViewModel.Conversation, followLatest);
-        if (Archived.IsChecked == true && !navigator.IsArchived(snapshot))
+        if (Archived.IsChecked is true && !navigator.IsArchived(snapshot))
             Archived.IsChecked = false;
         if (changed)
         {
@@ -804,14 +863,22 @@ public sealed partial class Workbench : Window
         if (switched || priorSessions != sessions)
             FilterSessions();
         Render();
-        if (followLatest && !turns.HasLater && callPanel?.Active == true)
+        if (followLatest && !turns.HasLater) FollowConversation(snapshot.Id, previousTurns, switched);
+    }
+
+    // During a call the live transcript is the conversation’s tail.
+    private bool FollowingConversation => !turns.HasLater && (callPanel?.Active is true && !readingEarlierCall ||
+        Conversation.ScrollableHeight - Conversation.VerticalOffset <= 12);
+
+    private void FollowConversation(string session, int previousTurns, bool switched)
+    {
+        if (callPanel?.Active is true)
             DispatcherQueue.TryEnqueue(ScrollToVoice);
-        else if (followLatest && !turns.HasLater && (turns.Total > previousTurns || switched) && turns.Total > 1)
+        else if ((turns.Total > previousTurns || switched) && turns.Total > 1)
         {
             DispatcherQueue.TryEnqueue(() =>
             {
-                if (detail?.Id == snapshot.Id)
-                    ScrollToLatest();
+                if (detail?.Id == session) ScrollToLatest();
             });
         }
     }
@@ -823,7 +890,7 @@ public sealed partial class Workbench : Window
 
     private void FitComposerActions(double width)
     {
-        var queue = detail?.CanQueue == true;
+        var queue = detail?.CanQueue is true;
         var showIcons = width >= 440 || !CanSteer;
         PermissionText.Visibility = Show(width >= (CanSteer ? 630 : 510));
         SteerIcon.Visibility = Show(showIcons);
@@ -837,7 +904,7 @@ public sealed partial class Workbench : Window
     {
         rendering = true;
         var live = detail;
-        bool create = access?.CanCreate == true && access.Targets?.Length > 0;
+        bool create = access?.CanCreate is true && access.Targets?.Length > 0;
         bool interactive = Interactive;
         ThreadTitle.Text = live?.Title ?? (create ? "New session" : "Choose a session");
         var conversation = ViewModel.Conversation;
@@ -852,40 +919,65 @@ public sealed partial class Workbench : Window
         TurnSummary.Visibility = Show(conversation.TurnSummary.Length > 0);
         Summary.Visibility = Show(!string.IsNullOrWhiteSpace(conversation.Summary));
         SyncSpeech();
-        var chosen = modelChoice.Resolve(access, live, Generation.Model);
-        var choices = access?.ModelChoices ?? [];
-        if (live == null && applyNewTaskDefault && access?.CanChooseModel(null) == true)
-        {
-            chosen = access.SelectModel(speech.CodingModel);
-            applyNewTaskDefault = false;
-        }
-        bool queued = live?.QueuedPrompt != null && live.InProgress;
-        Generation.Visibility = Show(!queued);
-        Generation.Configure(choices, chosen, live?.Model ?? access?.Model ?? (choices is [var only] ? only : null),
-            !queued && access?.CanChooseModel(live) == true, ViewModel.Reasoning,
-            selected =>
-            {
-                ViewModel.Reasoning.Refresh(access, live, selected);
-                if (!rendering) UpdateSubmitButtons();
-            }, access);
-        CheckWorkspace.Visibility = Show(HasLocalWorktree && access?.WorktreeStatus == true);
+        var queued = live?.QueuedPrompt != null && live.InProgress;
+        ConfigureGeneration(live, queued);
+        CheckWorkspace.Visibility = Show(HasLocalWorktree && access?.WorktreeStatus is true);
         Queued.Visibility = Show(queued);
         QueuedAttachments.Connect(connection, live?.Id, queued ? live?.QueuedAttachments : null);
         LatestAttachments.Connect(connection, live?.Id, conversation.Attachments);
         ShowReview.Visibility = Show(WorkspaceAvailable);
         WorktreeActions.Visibility = Worktree.Visibility = Show(HasLocalWorktree);
         UpdatePermissions();
-        RenderEvidence(live);
+        Observe(RenderEvidenceAsync(live), "Couldn’t display the browser captures.");
         ConversationBody.Visibility = Show(live != null);
         Conversation.Visibility = Show(live != null || callPanel != null);
-        SideTab.Visibility = Show(live != null && access?.SideChat == true);
+        SideTab.Visibility = Show(live != null && access?.SideChat is true);
         RefreshPinButtons();
+        RenderSessionActions(live, create);
+        RenderWorkspaceTabs(live, interactive);
+        Discussion.Visibility = Show(conversation.Discussion.Length > 0);
+        CommentForm.Visibility = Show(access?.Allows(live, "comment") is true);
+        InspectRetained.Visibility = Show(access?.Allows(live, "snapshot") is true);
+        Recover.Visibility = Show(access?.Allows(live, "recover") is true);
+        Rerun.Visibility = Show(access?.Allows(live, "rerun") is true);
+        UpdateReviewChecks();
+        Commit.Visibility = Show(access?.Allows(live, "commit") is true);
+        Push.Visibility = Show(live?.Github is not true && access?.Allows(live, "push") is true);
+        ReviewActions.Visibility = Show(Rerun.Visibility == Visibility.Visible || Commit.Visibility == Visibility.Visible ||
+            Push.Visibility == Visibility.Visible);
+        RenderComposer(live, create);
+        rendering = false;
+        UpdateSubmitButtons();
+        DisplayPanel();
+    }
+
+    private void ConfigureGeneration(CodeSession? live, bool queued)
+    {
+        var chosen = modelChoice.Resolve(access, live, Generation.Model);
+        var choices = access?.GetModelChoices() ?? [];
+        if (live == null && applyNewTaskDefault && access?.CanChooseModel(null) is true)
+        {
+            chosen = access.SelectModel(speech.CodingModel);
+            applyNewTaskDefault = false;
+        }
+        Generation.Visibility = Show(!queued);
+        Generation.Configure(choices, chosen, live?.Model ?? access?.Model ?? (choices is [var only] ? only : null),
+            !queued && access?.CanChooseModel(live) is true, ViewModel.Reasoning,
+            selected =>
+            {
+                ViewModel.Reasoning.Refresh(access, live, selected);
+                if (!rendering) UpdateSubmitButtons();
+            }, access);
+    }
+
+    private void RenderSessionActions(CodeSession? live, bool create)
+    {
         Create.Visibility = Show(create);
         SessionsTitle.Visibility = Show(!create);
-        RoutinesButton.Visibility = Show(access?.CanRunRoutines == true);
+        RoutinesButton.Visibility = Show(access?.CanRunRoutines is true);
         LinkedButton.Visibility = Show(access is { Available: true, Projects: true, CanReview: true });
-        HostedChecks.Visibility = Show(access?.CanInspectCi(live) == true);
-        RebaseBranch.Visibility = Show(access?.CanRebase(live) == true);
+        HostedChecks.Visibility = Show(access?.CanInspectCi(live) is true);
+        RebaseBranch.Visibility = Show(access?.CanRebase(live) is true);
         StartPanel.Visibility = Show(create && live == null);
         Grid.SetRow(ComposerViewport, live == null ? 1 : 2);
         Grid.SetRowSpan(ComposerViewport, live == null ? 2 : 1);
@@ -893,6 +985,10 @@ public sealed partial class Workbench : Window
         ChooseSessionHint.Text = sessions.Length == 0
             ? "No sessions are available for this connection."
             : "Choose a session from the sidebar to review it here.";
+    }
+
+    private void RenderWorkspaceTabs(CodeSession? live, bool interactive)
+    {
         FilesTab.Visibility = Show(interactive);
         var showTerminal = CanUseTerminal || SupportsShell;
         TerminalTab.Visibility = Show(showTerminal);
@@ -908,33 +1004,29 @@ public sealed partial class Workbench : Window
             priorReview = live == null ? null : (live.Id, live.Version);
         }
         LayoutPanes();
-        Discussion.Visibility = Show(conversation.Discussion.Length > 0);
-        CommentForm.Visibility = Show(access?.Allows(live, "comment") == true);
-        InspectRetained.Visibility = Show(access?.Allows(live, "snapshot") == true);
-        Recover.Visibility = Show(access?.Allows(live, "recover") == true);
-        Rerun.Visibility = Show(access?.Allows(live, "rerun") == true);
-        UpdateReviewChecks();
-        Commit.Visibility = Show(access?.Allows(live, "commit") == true);
-        Push.Visibility = Show(live?.Github != true && access?.Allows(live, "push") == true);
-        ReviewActions.Visibility = Show(Rerun.Visibility == Visibility.Visible || Commit.Visibility == Visibility.Visible ||
-            Push.Visibility == Visibility.Visible);
+    }
+
+    private void RenderComposer(CodeSession? live, bool create)
+    {
         Send.Visibility = Show(live == null ? create : live.CanContinue || live.CanQueue);
         Steer.Visibility = Show(CanSteer);
         FitComposerActions(ComposerFields.ActualWidth);
-        var sendAction = live == null ? "Start task" : live.CanQueue ? "Queue follow-up" : "Send follow-up";
-        SendArrow.Visibility = Show(live?.CanQueue != true);
-        Send.Style = (Style)Application.Current.Resources[live?.CanQueue == true ? "QueueAction" : "SendAction"];
+        var sendAction = live switch
+        {
+            null => "Start task",
+            { CanQueue: true } => "Queue follow-up",
+            _ => "Send follow-up"
+        };
+        SendArrow.Visibility = Show(live?.CanQueue is not true);
+        Send.Style = (Style)Application.Current.Resources[live?.CanQueue is true ? "QueueAction" : "SendAction"];
         AutomationProperties.SetName(Send, sendAction);
-        ToolTipService.SetToolTip(Send, live?.CanQueue == true
+        ToolTipService.SetToolTip(Send, live?.CanQueue is true
             ? "Run a separate follow-up after this task (Ctrl+Enter)"
             : $"{sendAction} (Ctrl+Enter)");
         UpdateStopNotice();
-        Stop.Visibility = Show(access?.CanCreate == true && live?.CanStop == true);
+        Stop.Visibility = Show(access?.CanCreate is true && live?.CanStop is true);
         Prompt.Visibility = CanSteer ? Visibility.Visible : Send.Visibility;
         RefreshFollowUpActions();
-        rendering = false;
-        UpdateSubmitButtons();
-        DisplayPanel();
     }
 
     private void DisplayPanel()
@@ -947,7 +1039,7 @@ public sealed partial class Workbench : Window
         SyncBrowser();
         SidePane.Visibility = Show(View.SelectedItem == SideTab);
         UpdateTerminal();
-        Composer.Visibility = Show(Queued.Visibility == Visibility.Visible || HasSavedPermissions || access?.CanCreate == true &&
+        Composer.Visibility = Show(Queued.Visibility == Visibility.Visible || HasSavedPermissions || access?.CanCreate is true &&
             (detail == null ? access.Targets?.Length > 0 : detail.CanContinue || detail.CanQueue || detail.CanStop));
         ComposerViewport.Visibility = Show((detail != null || callPanel == null) &&
             (Composer.Visibility == Visibility.Visible || QuestionCard.Visibility == Visibility.Visible ||

@@ -44,7 +44,7 @@ public sealed partial class Workbench
 
     private void UpdateApprovalControls()
     {
-        var allowed = access is { CanCreate: true, ToolApprovals: true } && displayedApproval?.Complete == true &&
+        var allowed = access is { CanCreate: true, ToolApprovals: true } && displayedApproval?.Complete is true &&
             ApprovalCard.Visibility == Visibility.Visible;
         RejectTools.Visibility = ApproveTools.Visibility = Show(allowed);
         RejectTools.IsEnabled = allowed && !busy && !requiresRefresh && !dirty && pendingStop == null;
@@ -62,22 +62,24 @@ public sealed partial class Workbench
             !ReferenceEquals(request, displayedApproval) || session.Id != approvalOwner) return;
 
         ApprovalReview.IsExpanded = false;
-        await GuardedAsync(async () =>
+        await GuardedAsync(() => ConfirmApprovalAsync(peer, session, allow), submitting: true);
+    }
+
+    private async Task ConfirmApprovalAsync(CodeConnection peer, CodeSession session, bool allow)
+    {
+        if (connection != peer || !ReferenceEquals(detail, session)) return;
+        try
         {
-            if (connection != peer || !ReferenceEquals(detail, session)) return;
-            try
-            {
-                var next = await peer.Sessions.DecideToolApprovalAsync(session, allow);
-                if (!closed && connection == peer && detail?.Id == session.Id) Accept(next);
-            }
-            catch (GaiaApiException error) when (error.StatusCode == HttpStatusCode.Conflict)
-            {
-                // A second device may have responded already. Never replay a permission decision.
-                var fresh = await peer.Sessions.GetAsync(session.Id);
-                if (closed || peer != connection || detail?.Id != session.Id) return;
-                Accept(fresh);
-                Warn("This request changed. The latest task is shown.");
-            }
-        }, submitting: true);
+            var next = await peer.Sessions.DecideToolApprovalAsync(session, allow);
+            if (!closed && connection == peer && detail?.Id == session.Id) Accept(next);
+        }
+        catch (GaiaApiException error) when (error.StatusCode == HttpStatusCode.Conflict)
+        {
+            // A second device may have responded already. Never replay a permission decision.
+            var fresh = await peer.Sessions.GetAsync(session.Id);
+            if (closed || peer != connection || detail?.Id != session.Id) return;
+            Accept(fresh);
+            Warn("This request changed. The latest task is shown.");
+        }
     }
 }

@@ -12,6 +12,8 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private const string LinkedModel = "Reasoning";
+
     private async Task VerifyLinkedReadAsync(string current)
     {
         Ensure(LinkedButton.Visibility == Visibility.Visible && connection != null && access != null);
@@ -33,10 +35,15 @@ public sealed partial class Workbench
         public CodeProjects Organization { get; private set; } = new([new("pair", "Workspace status", false)],
             [new("api", false, "pair"), new("ui", false, "pair")], 1);
 
-        public Task<CodeProjects> ProjectsAsync(CancellationToken token) => Task.FromResult(Organization);
+        public Task<CodeProjects> ProjectsAsync(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            return Task.FromResult(Organization);
+        }
 
         public Task<CodeProjects> LinkAsync(long version, string first, string second, CancellationToken token)
         {
+            token.ThrowIfCancellationRequested();
             Ensure(version == Organization.Version && first == "api" && second == "ui");
             Organization = Organization with
             {
@@ -48,6 +55,7 @@ public sealed partial class Workbench
 
         public Task<CodeProjects> UnlinkAsync(long version, CancellationToken token)
         {
+            token.ThrowIfCancellationRequested();
             Ensure(version == Organization.Version);
             Organization = Organization with { Version = version + 1, LinkedChecks = null };
             return Task.FromResult(Organization);
@@ -55,7 +63,7 @@ public sealed partial class Workbench
         public CodeSession[] Rows { get; } =
         [
             new("api", "Return the workspace status with each task", "Workspace API", "feature/status", "Local Agent",
-                "Reasoning", "review", 4, DateTimeOffset.UnixEpoch, "Added an optional status field. Existing clients can ignore it.",
+                LinkedModel, "review", 4, DateTimeOffset.UnixEpoch, "Added an optional status field. Existing clients can ignore it.",
                 new("2ea983a43ce8", "", false, [new("Contract tests", "passed", "24 passed")],
                     [new("src/session.ts", "M"), new("tests/status.ts", "A")]), TargetId: "local",
                 History: [new("Update the API", "The status field is optional. Handle missing values.")]),
@@ -67,12 +75,20 @@ public sealed partial class Workbench
         ];
 
         public Task<CodeSession> ReadAsync(string id, CancellationToken token)
-            => Task.FromResult(Rows.Single(session => session.Id == id));
+        {
+            token.ThrowIfCancellationRequested();
+            return Task.FromResult(Rows.Single(session => session.Id == id));
+        }
 
-        public Task<bool> IsCurrentAsync(CodeSession session, CancellationToken token) => Task.FromResult(true);
+        public Task<bool> IsCurrentAsync(CodeSession session, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            return Task.FromResult(Rows.Any(row => row.Id == session.Id && row.Version == session.Version));
+        }
 
         public Task<CodeSession> SendAsync(LinkedOperation operation, CancellationToken token)
         {
+            token.ThrowIfCancellationRequested();
             Sent.Add(operation);
             if (operation.Instructions == null && operation.Destination.Id == "ui" && Sent.Count == 3)
                 throw new HttpRequestException("Simulated lost reply.");
@@ -96,11 +112,11 @@ public sealed partial class Workbench
     internal async Task VerifyLinkedAsync()
     {
         var fixture = new LinkedFixture();
-        var access = new CodeCapabilities(true, 1, true, true,
+        var capabilities = new CodeCapabilities(true, 1, true, true,
             [new("local", "API", "main", "Local", Local: true), new("managed", "Client", "main", "Managed")],
-            ["rerun"], Projects: true, Models: ["Reasoning", "General"], TurnModels: true, WorktreeStatus: true)
-            { LinkedChecks = true, ReasoningEfforts = new() { ["Reasoning"] = ["low", "high"] } };
-        var model = new LinkedTasksViewModel(fixture, access, fixture.Organization, fixture.Rows);
+            ["rerun"], Projects: true, Models: [LinkedModel, "General"], TurnModels: true, WorktreeStatus: true)
+        { LinkedChecks = true, ReasoningEfforts = new() { [LinkedModel] = ["low", "high"] } };
+        var model = new LinkedTasksViewModel(fixture, capabilities, fixture.Organization, fixture.Rows);
         var view = new LinkedTasksView(model, "api");
         Grid.SetRowSpan(view, 3);
         Frame.Children.Add(view);
@@ -147,7 +163,7 @@ public sealed partial class Workbench
         generation.EffortList.SelectedIndex = 2;
         await CaptureAsync("linked-handoff", ElementTheme.Dark, view);
         await Click("Send handoff");
-        Ensure(fixture.Sent is [{ Destination.Id: "ui", Model: "Reasoning", Reasoning.Level: "high", Instructions: not null }]);
+        Ensure(fixture.Sent is [{ Destination.Id: "ui", Model: LinkedModel, Reasoning.Level: "high", Instructions: not null }]);
         await Click("Rerun both checks");
         Ensure(fixture.Sent.Count == 3 && model.Side(1).Retry != null && model.Side(0).Retry == null);
         await CaptureAsync("linked-recovery", ElementTheme.Dark, view);
@@ -158,7 +174,7 @@ public sealed partial class Workbench
         await Click("Done");
         Ensure(view.Completion.IsCompleted);
         Frame.Children.Remove(view);
-        model = new LinkedTasksViewModel(fixture, access, saved, fixture.Rows);
+        model = new LinkedTasksViewModel(fixture, capabilities, saved, fixture.Rows);
         view = new LinkedTasksView(model, null);
         Grid.SetRowSpan(view, 3);
         Frame.Children.Add(view);

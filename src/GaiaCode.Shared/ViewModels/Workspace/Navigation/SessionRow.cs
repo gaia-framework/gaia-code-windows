@@ -13,14 +13,33 @@ public sealed record SessionRow(CodeSession Session, bool Pinned, string? Projec
     private bool HasQuestion => ConversationViewModel.OpenQuestion(Session) != null;
     private bool HasApproval => Session is { State: "running", Approval: not null };
     private bool HasQueue => Session.State == "running" && !string.IsNullOrWhiteSpace(Session.QueuedModel);
-    public string SidebarLabel => HasApproval ? $"Approval · {Repository}" : HasQuestion ? $"Question · {Repository}" :
-        HasQueue ? $"Follow-up queued · {Repository}" :
-        $"{Repository} · {(Session.State == "review" ? "Review" : Session.StateLabel)}";
-    public string PinLabel => Pinned ? "Unpin session" : "Pin session";
-    public string Activity => (HasApproval ? "Approval · " : HasQuestion ? "Question · " : "") +
-        Session.StateLabel + (HasQueue ? " · Follow-up queued" : "");
-    public string ActivityIcon => HasApproval ? "\uEA18" : HasQuestion ? "\uE897" : HasQueue ? "\uE823" : Session.State switch
+    private string RequestPrefix
     {
+        get
+        {
+            if (HasApproval) return "Approval · ";
+            return HasQuestion ? "Question · " : "";
+        }
+    }
+
+    public string SidebarLabel
+    {
+        get
+        {
+            var prefix = RequestPrefix;
+            if (prefix.Length > 0) return prefix + Repository;
+            if (HasQueue) return $"Follow-up queued · {Repository}";
+            var state = Session.State == "review" ? "Review" : Session.StateLabel;
+            return $"{Repository} · {state}";
+        }
+    }
+    public string PinLabel => Pinned ? "Unpin session" : "Pin session";
+    public string Activity => RequestPrefix + Session.StateLabel + (HasQueue ? " · Follow-up queued" : "");
+    public string ActivityIcon => Session.State switch
+    {
+        _ when HasApproval => "\uEA18",
+        _ when HasQuestion => "\uE897",
+        _ when HasQueue => "\uE823",
         "running" => "\uE768",
         "queued" => "\uE823",
         "blocked" or "failed" => "\uE7BA",
@@ -34,7 +53,8 @@ public sealed record SessionRow(CodeSession Session, bool Pinned, string? Projec
         {
             var time = Session.UpdatedAt.ToLocalTime();
             var today = DateTimeOffset.Now;
-            return time.ToString(time.Date == today.Date ? "t" : time.Year == today.Year ? "MMM d" : "d");
+            if (time.Date == today.Date) return time.ToString("t");
+            return time.ToString(time.Year == today.Year ? "MMM d" : "d");
         }
     }
 

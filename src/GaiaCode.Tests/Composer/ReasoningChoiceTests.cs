@@ -24,7 +24,7 @@ public sealed class ReasoningChoiceTests
         choice.Refresh(access, null, "QA");
         Assert.Equal(["Auto", "Medium", "Extra high"], choice.Options.Select(item => item.Label));
         Assert.False(choice.ForRequest(access, "QA").Specified);
-        choice.Choose(choice.Options.Last());
+        choice.Choose(choice.Options[^1]);
         Assert.Equal("xhigh", choice.ForRequest(access, "QA").Level);
         choice.Refresh(null, null, null);
         choice.Refresh(access, null, "QA");
@@ -37,7 +37,7 @@ public sealed class ReasoningChoiceTests
         var choice = new ReasoningChoice();
         choice.Refresh(Access, Task, "QA");
         Assert.Equal("medium", choice.Current!.Value);
-        var high = choice.Options.Last();
+        var high = choice.Options[^1];
         choice.Choose(high);
         choice.Refresh(Access, Task with { Version = 4 }, "QA");
         Assert.Same(high, choice.Current);
@@ -47,9 +47,9 @@ public sealed class ReasoningChoiceTests
         choice.Refresh(Access, Task, "simple");
         Assert.Empty(choice.Options);
         choice.Refresh(Access, Task, "QA");
-        Assert.Equal("xhigh", choice.Current!.Value);
+        Assert.Equal("xhigh", choice.Current.Value);
         choice.Refresh(Access, Task with { Id = "b" }, "QA");
-        Assert.Equal("medium", choice.Current!.Value);
+        Assert.Equal("medium", choice.Current.Value);
         choice.Choose(choice.Options[0]);
         Assert.Equal(CodeReasoning.Automatic, choice.ForRequest(Access, "QA"));
     }
@@ -60,7 +60,7 @@ public sealed class ReasoningChoiceTests
         var choice = new ReasoningChoice();
         var running = Task with { State = "running", Attempt = "one" };
         choice.Refresh(Access, running, "QA");
-        choice.Choose(choice.Options.Last());
+        choice.Choose(choice.Options[^1]);
         var smaller = Access with { ReasoningEfforts = new() { ["QA"] = ["low"] } };
         choice.Refresh(smaller, running, "QA");
         Assert.Equal(CodeReasoning.Automatic, choice.ForRequest(smaller, "QA"));

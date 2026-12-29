@@ -19,20 +19,13 @@ public sealed partial class PromptAttachments : ObservableObject
     {
         if (!HasItems) return null;
 
-        int count = 0;
-        string? kind = null;
-        foreach (var item in Items)
-        {
-            if (allowed.Contains(item.File.Kind, StringComparer.Ordinal)) continue;
-            count++;
-            kind = item.File.Kind;
-        }
-
-        return count switch
+        var unsupported = Items.Select(item => item.File.Kind)
+            .Where(kind => !allowed.Contains(kind, StringComparer.Ordinal)).ToArray();
+        return unsupported.Length switch
         {
             0 => null,
-            1 => $"Switch models or remove the unsupported {kind} file.",
-            _ => $"Switch models or remove the {count} marked files."
+            1 => $"Switch models or remove the unsupported {unsupported[0]} file.",
+            _ => $"Switch models or remove the {unsupported.Length} marked files."
         };
     }
 
@@ -42,13 +35,13 @@ public sealed partial class PromptAttachments : ObservableObject
         if (selected.Count > CodeAttachment.CountLimit - Items.Length)
             throw new InvalidDataException($"Attach up to {CodeAttachment.CountLimit} files per message.");
 
-        foreach (var item in selected)
+        foreach (var file in selected.Select(item => item.File))
         {
-            if (item.File.Kind == null)
+            if (file.Kind == null)
                 throw new InvalidDataException(PromptAttachment.SupportedFormats);
-            if (item.File.Size > item.File.ByteLimit)
-                throw new InvalidDataException($"Choose a smaller {item.File.Kind} file, up to {item.File.ByteLimit / 1024 / 1024} MB.");
-            if (!item.File.Valid)
+            if (file.Size > file.ByteLimit)
+                throw new InvalidDataException($"Choose a smaller {file.Kind} file, up to {file.ByteLimit / 1024 / 1024} MB.");
+            if (!file.Valid)
                 throw new InvalidDataException("Choose nonempty files with names up to 180 characters.");
         }
 

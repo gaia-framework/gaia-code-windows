@@ -8,6 +8,7 @@ namespace GaiaCode.Controls;
 
 public sealed partial class DebuggerView : UserControl
 {
+    private const string ExceptionsFeature = "exceptions";
     private sealed record FrameOption(int Id, string Label);
 
     private bool rendering;
@@ -62,6 +63,55 @@ public sealed partial class DebuggerView : UserControl
     {
         rendering = true;
         var snapshot = Model.Snapshot;
+        RefreshLaunchFields();
+        Heading.Text = Model.Heading;
+        Location.Text = Model.Location;
+        ExceptionNote.Text = string.IsNullOrWhiteSpace(snapshot?.Exception)
+            ? ""
+            : $"Exception message · {snapshot.Exception}";
+        ExceptionNote.Visibility = Show(ExceptionNote.Text.Length > 0);
+        if (Model.Active != wasActive)
+        {
+            wasActive = Model.Active;
+            PointCard.IsExpanded = !Model.Active;
+        }
+
+        int pointCount = snapshot?.Points?.Length ?? snapshot?.Breakpoints.Length ?? 0;
+        string header = Model.Offers(ExceptionsFeature) && Model.Active ? "Breakpoints and exceptions" : "Breakpoints";
+        PointCard.Header = Model.Active ? $"{header} ({pointCount})" : header;
+        Controls.Visibility = Show(Model.Active);
+        Launch.Visibility = LaunchActions.Visibility = Show(!Model.Active);
+        StackCard.Visibility = LocalsCard.Visibility = Show(Model.Paused);
+        OutputCard.Visibility = Show(snapshot != null);
+        Apply.Visibility = Show(Model.Active);
+        Resume.Visibility = Show(Model.Paused);
+        Restart.Visibility = Show(Model.Advanced);
+        Restart.IsEnabled = Model.Request("restart") != null;
+        Steps.Visibility = Show(Model.Paused);
+        Pause.Visibility = Show(Model.Running);
+        FirstFile.Visibility = Show(!Model.Active && Model.Advanced);
+        if (FirstFile.Text != Model.InitialFile)
+            FirstFile.Text = Model.InitialFile;
+
+        PointPath.Visibility = Show(Model.Active && Model.Advanced);
+        Conditions.Visibility = Show(Model.Offers("conditional"));
+        Points.Text = string.Join("\n", (snapshot?.Points ?? []).Select(p => $"{p.Path}:{p.Line}  {p.Condition}".TrimEnd()));
+        Points.Visibility = Show(Model.Active && Points.Text.Length > 0);
+        ExceptionControls.Visibility = Show((Model.Paused || Model.Running) && Model.Offers(ExceptionsFeature));
+        ExceptionControls.IsOn = snapshot?.BreakOnExceptions is true;
+        BrowserPage.Text = snapshot?.Page ?? "";
+        BrowserPage.Visibility = Show(BrowserPage.Text.Length > 0);
+        Browser.Visibility = Show(Model.Offers("browser") && Model.Active);
+        CaptureBrowser.IsEnabled = Model.Request("capture") != null;
+        RenderScreenshot(previewVisible ? snapshot?.Screenshot : null);
+        ProgramOutput.Text = snapshot?.Output is { Length: > 0 } output ? output : "No program output yet.";
+        RefreshInspection();
+        rendering = false;
+        Validate();
+    }
+
+    private void RefreshLaunchFields()
+    {
         var adapter = Model.Adapter;
         if (RuntimePicker.ItemsSource is not CodeDebugAdapter[] options ||
             !options.Select(a => (a.Id, a.Label)).SequenceEqual(Model.Adapters.Select(a => (a.Id, a.Label))))
@@ -82,51 +132,6 @@ public sealed partial class DebuggerView : UserControl
             PointPath.Text = Model.BreakpointPath;
         if (Expression.Text != Model.Expression)
             Expression.Text = Model.Expression;
-
-        Heading.Text = Model.Heading;
-        Location.Text = Model.Location;
-        ExceptionNote.Text = string.IsNullOrWhiteSpace(snapshot?.Exception)
-            ? ""
-            : $"Exception message · {snapshot.Exception}";
-        ExceptionNote.Visibility = Show(ExceptionNote.Text.Length > 0);
-        if (Model.Active != wasActive)
-        {
-            wasActive = Model.Active;
-            PointCard.IsExpanded = !Model.Active;
-        }
-
-        int pointCount = snapshot?.Points?.Length ?? snapshot?.Breakpoints.Length ?? 0;
-        string header = Model.Offers("exceptions") && Model.Active ? "Breakpoints and exceptions" : "Breakpoints";
-        PointCard.Header = Model.Active ? $"{header} ({pointCount})" : header;
-        Controls.Visibility = Show(Model.Active);
-        Launch.Visibility = LaunchActions.Visibility = Show(!Model.Active);
-        StackCard.Visibility = LocalsCard.Visibility = Show(Model.Paused);
-        OutputCard.Visibility = Show(snapshot != null);
-        Apply.Visibility = Show(Model.Active);
-        Resume.Visibility = Show(Model.Paused);
-        Restart.Visibility = Show(Model.Advanced);
-        Restart.IsEnabled = Model.Request("restart") != null;
-        Steps.Visibility = Show(Model.Paused);
-        Pause.Visibility = Show(Model.Running);
-        FirstFile.Visibility = Show(!Model.Active && Model.Advanced);
-        if (FirstFile.Text != Model.InitialFile)
-            FirstFile.Text = Model.InitialFile;
-
-        PointPath.Visibility = Show(Model.Active && Model.Advanced);
-        Conditions.Visibility = Show(Model.Offers("conditional"));
-        Points.Text = string.Join("\n", (snapshot?.Points ?? []).Select(p => $"{p.Path}:{p.Line}  {p.Condition}".TrimEnd()));
-        Points.Visibility = Show(Model.Active && Points.Text.Length > 0);
-        ExceptionControls.Visibility = Show((Model.Paused || Model.Running) && Model.Offers("exceptions"));
-        ExceptionControls.IsOn = snapshot?.BreakOnExceptions == true;
-        BrowserPage.Text = snapshot?.Page ?? "";
-        BrowserPage.Visibility = Show(BrowserPage.Text.Length > 0);
-        Browser.Visibility = Show(Model.Offers("browser") && Model.Active);
-        CaptureBrowser.IsEnabled = Model.Request("capture") != null;
-        RenderScreenshot(previewVisible ? snapshot?.Screenshot : null);
-        ProgramOutput.Text = snapshot?.Output is { Length: > 0 } output ? output : "No program output yet.";
-        RefreshInspection();
-        rendering = false;
-        Validate();
     }
 
     private void RefreshInspection()
@@ -135,9 +140,13 @@ public sealed partial class DebuggerView : UserControl
         var threads = Model.Offers("threads") ? state?.Threads ?? [] : [];
         Options(Threads, threads, threads.FirstOrDefault(t => t.Id == state?.ThreadId));
 
-        var frames = (state?.Frames ?? []).Where(f => f.Id != null)
-            .Select(f => new FrameOption(f.Id!.Value, $"{f.Name}  ·  {f.Path}:{f.Line}")).ToArray();
-        Options(FramePicker, frames, frames.FirstOrDefault(f => f.Id == state?.FrameId));
+        var frames = new List<FrameOption>();
+        foreach (var frame in state?.Frames ?? [])
+        {
+            if (frame.Id is { } id)
+                frames.Add(new FrameOption(id, $"{frame.Name}  ·  {frame.Path}:{frame.Line}"));
+        }
+        Options(FramePicker, frames.ToArray(), frames.FirstOrDefault(f => f.Id == state?.FrameId));
         Frames.Text = Model.Frames.Length > 0 ? Model.Frames : "No stack frames reported.";
 
         Variables.Text = Model.VariableSummary;
@@ -159,14 +168,16 @@ public sealed partial class DebuggerView : UserControl
         Start.IsEnabled = Save.IsEnabled = Model.Request("start") != null;
         Apply.IsEnabled = Model.Request("breakpoints") != null && (!Model.Advanced || PointPath.Text == Model.BreakpointPath);
         Watch.IsEnabled = Model.Request("watch") != null;
-        Watch.Content = Model.Snapshot?.Watches?.Any(w => w.Name == Model.Expression.Trim()) == true ? "Remove" : "Watch";
-        Hint.Text = DebuggerViewModel.ParseLines(Model.Lines) == null
-            ? "Enter up to 64 different line numbers from 1 to 1,000,000."
-            : Conditions.Text.Length > 0 && (Model.Active ? !Apply.IsEnabled : !Start.IsEnabled)
-                ? "Match one comparison to each line, for example gap > 4. Only simple comparisons are allowed."
-            : Model.Active && !Apply.IsEnabled ? "Choose a relative file path."
-            : Model.Active ? "Clear the list and choose Update to remove breakpoints for this file."
-            : "Choose a relative path. Leave the list empty to start without breakpoints.";
+        Watch.Content = Model.Snapshot?.Watches?.Any(w => w.Name == Model.Expression.Trim()) is true ? "Remove" : "Watch";
+        var ready = Model.Active ? Apply.IsEnabled : Start.IsEnabled;
+        if (DebuggerViewModel.ParseLines(Model.Lines) == null)
+            Hint.Text = "Enter up to 64 different line numbers from 1 to 1,000,000.";
+        else if (Conditions.Text.Length > 0 && !ready)
+            Hint.Text = "Match one comparison to each line, for example gap > 4. Only simple comparisons are allowed.";
+        else if (!Model.Active)
+            Hint.Text = "Choose a relative path. Leave the list empty to start without breakpoints.";
+        else
+            Hint.Text = ready ? "Clear the list and choose Update to remove breakpoints for this file." : "Choose a relative file path.";
     }
 
     private void Edited(object sender, TextChangedEventArgs args)
@@ -220,8 +231,8 @@ public sealed partial class DebuggerView : UserControl
 
     private void ExceptionsChanged(object sender, RoutedEventArgs args)
     {
-        if (!rendering && Model.Active && Model.Offers("exceptions"))
-            Requested?.Invoke(new("exceptions") { Enabled = ExceptionControls.IsOn });
+        if (!rendering && Model.Active && Model.Offers(ExceptionsFeature))
+            Requested?.Invoke(new(ExceptionsFeature) { Enabled = ExceptionControls.IsOn });
     }
 
     private void FrameChanged(object sender, SelectionChangedEventArgs args)

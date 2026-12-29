@@ -35,7 +35,7 @@ foreach ($name in $names) {
     if ($record.Count -ne 1 -or $record[0].Publisher -cne $Publisher -or
         $receipt.Unsigned[$name] -ne (Get-FileHash -LiteralPath $unsigned).Hash -or
         $record[0].SHA256 -ne (Get-FileHash -LiteralPath $replacement).Hash -or
-        $auth.Status -ne 'Valid' -or !$auth.TimeStamperCertificate -or
+        $auth.Status -ne 'Valid' -or -not $auth.TimeStamperCertificate -or
         $auth.SignerCertificate.GetNameInfo('SimpleName', $false) -cne $Publisher) {
         throw "Unverified replacement for $name."
     }

@@ -57,7 +57,7 @@ public class DocumentPreviewTests
             "# Setup\n\n**Instructions**\n\n<InstallButton />\n\n<script>doWork()</script>", false,
             _ => throw new InvalidOperationException(), default);
         var parser = new HtmlParser();
-        var document = parser.ParseDocument(preview.Html);
+        var document = await parser.ParseDocumentAsync(preview.Html);
         Assert.Equal("Setup", document.QuerySelector("h1")!.TextContent);
         Assert.Equal("Instructions", document.QuerySelector("strong")!.TextContent);
         Assert.Null(document.QuerySelector("script"));
@@ -89,7 +89,7 @@ public class DocumentPreviewTests
         var preview = await DocumentPreview.RenderAsync("docs/checks.md", source, true,
             _ => throw new InvalidOperationException(), default);
         var parser = new HtmlParser();
-        var page = parser.ParseDocument(preview.Html);
+        var page = await parser.ParseDocumentAsync(preview.Html);
         Assert.NotNull(page.QuerySelector("table tbody td strong"));
         Assert.NotNull(page.QuerySelector("input[disabled][checked]"));
         Assert.NotNull(page.QuerySelector("del"));
@@ -117,7 +117,7 @@ public class DocumentPreviewTests
             return Task.FromResult<string?>("h1{padding:1em}");
         }, default);
         var parser = new HtmlParser();
-        var page = parser.ParseDocument(preview.Html);
+        var page = await parser.ParseDocumentAsync(preview.Html);
         Assert.Null(page.QuerySelector("script,iframe,link,base,[src],[onclick],[action],input,meta[http-equiv=refresh]"));
         Assert.Equal("h1{padding:1em}", page.QuerySelector("style")!.TextContent);
         Assert.Equal("color: blue", page.QuerySelector("h1")!.GetAttribute("style"));
@@ -140,7 +140,7 @@ public class DocumentPreviewTests
             """;
         var preview = await DocumentPreview.RenderAsync("docs/guide.md", source, true,
             _ => throw new InvalidOperationException(), default);
-        var page = new HtmlParser().ParseDocument(preview.Html);
+        var page = await new HtmlParser().ParseDocumentAsync(preview.Html);
         Assert.Equal("test-results", page.QuerySelector("h1")?.Id);
         Assert.Equal("test-results-1", page.QuerySelector("h2")?.Id);
         Assert.Equal(["#test-results", "#test-results-1"], page.QuerySelectorAll("a[href^='#']")
@@ -159,7 +159,7 @@ public class DocumentPreviewTests
             """;
         var preview = await DocumentPreview.RenderAsync("docs/report.html", source, true,
             _ => throw new InvalidOperationException(), default);
-        var page = new HtmlParser().ParseDocument(preview.Html);
+        var page = await new HtmlParser().ParseDocumentAsync(preview.Html);
         Assert.Equal("chapter 2", page.QuerySelector("section")?.Id);
         Assert.Equal("#chapter%202", page.QuerySelector("a")?.GetAttribute("href"));
         Assert.Equal(2, page.QuerySelectorAll("a[href]").Length);
@@ -186,7 +186,7 @@ public class DocumentPreviewTests
             string.Concat(Enumerable.Repeat("| 1 | 2 |\r\n", 900));
         var preview = await DocumentPreview.RenderAsync("guide.md", $"```markdown\r\n{sample}```", true,
             _ => throw new InvalidOperationException(), default);
-        var page = new HtmlParser().ParseDocument(preview.Html);
+        var page = await new HtmlParser().ParseDocumentAsync(preview.Html);
         Assert.Null(page.QuerySelector("table"));
         Assert.Equal(sample.ReplaceLineEndings("\n"), page.QuerySelector("pre code")!.TextContent);
     }
@@ -212,7 +212,7 @@ public class DocumentPreviewTests
             return Task.FromResult<string?>("body{margin:0}");
         }, default);
         Assert.Equal(1, reads);
-        var page = new HtmlParser().ParseDocument(preview.Html);
+        var page = await new HtmlParser().ParseDocumentAsync(preview.Html);
         Assert.Single(page.QuerySelectorAll("style"));
     }
 

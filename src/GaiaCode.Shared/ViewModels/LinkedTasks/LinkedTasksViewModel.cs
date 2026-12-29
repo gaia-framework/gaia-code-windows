@@ -34,6 +34,7 @@ public sealed partial class LinkedTasksViewModel : ObservableObject
                 membership.GetValueOrDefault(row.Id)?.ProjectId, row.TargetId, row.Version,
                 row.State == "review" && row.QueuedPrompt == null))
             .ToArray();
+        RefreshGroupRows();
     }
 
     private static string Caption(CodeSession row)
@@ -75,33 +76,35 @@ public sealed partial class LinkedTasksViewModel : ObservableObject
     private async Task ReadPairAsync(CancellationToken token)
     {
         if (!HasPair) return;
-        var results = await Task.WhenAll(pair.Select(async (choice, index) =>
-        {
-            var previous = sides[index].Session ?? sides[index].Retry?.Destination;
-            try
-            {
-                var session = await client.ReadAsync(choice.Id, token);
-                var target = previous?.TargetId ?? choice.TargetId;
-                if (session.Id != choice.Id || target != null && target != session.TargetId)
-                    return new LinkedSide(null, "The response did not match this task. Check access.");
-                if (session.Version < Math.Max(choice.Version, previous?.Version ?? 0))
-                    return new LinkedSide(null, "The review is out of date. Refresh again.");
-                if (sides[index].Retry is { } retry && session.Version == retry.Destination.Version)
-                    return session.Review?.Revision == retry.Destination.Review?.Revision
-                        ? new LinkedSide(session, "No confirmation. Retry this request or refresh again.", retry)
-                        : new LinkedSide(session, "The review changed. Check the new revision before trying again.");
-                return new LinkedSide(session);
-            }
-            catch (Exception error) when (Expected(error))
-            {
-                var status = Status(error);
-                if (status == HttpStatusCode.Unauthorized) Expired = true;
-                if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
-                    return new LinkedSide(null, "Task unavailable. Check your access.");
-                return new LinkedSide(null, "Couldn’t load this task. Refresh or check access.", sides[index].Retry);
-            }
-        }));
+        var results = await Task.WhenAll(pair.Select((choice, index) => ReadSideAsync(choice, index, token)));
         results.CopyTo(sides, 0);
+    }
+
+    private async Task<LinkedSide> ReadSideAsync(LinkedChoice choice, int index, CancellationToken token)
+    {
+        var previous = sides[index].Session ?? sides[index].Retry?.Destination;
+        try
+        {
+            var session = await client.ReadAsync(choice.Id, token);
+            var target = previous?.TargetId ?? choice.TargetId;
+            if (session.Id != choice.Id || target != null && target != session.TargetId)
+                return new LinkedSide(null, "The response did not match this task. Check access.");
+            if (session.Version < Math.Max(choice.Version, previous?.Version ?? 0))
+                return new LinkedSide(null, "The review is out of date. Refresh again.");
+            if (sides[index].Retry is { } retry && session.Version == retry.Destination.Version)
+                return session.Review?.Revision == retry.Destination.Review?.Revision
+                    ? new LinkedSide(session, "No confirmation. Retry this request or refresh again.", retry)
+                    : new LinkedSide(session, "The review changed. Check the new revision before trying again.");
+            return new LinkedSide(session);
+        }
+        catch (Exception error) when (Expected(error))
+        {
+            var status = Status(error);
+            if (status == HttpStatusCode.Unauthorized) Expired = true;
+            if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+                return new LinkedSide(null, "Task unavailable. Check your access.");
+            return new LinkedSide(null, "Couldn’t load this task. Refresh or check access.", sides[index].Retry);
+        }
     }
 
     private CodeTarget? Target(CodeSession session)
@@ -115,12 +118,12 @@ public sealed partial class LinkedTasksViewModel : ObservableObject
 
     public bool CanHandoff(int index) => Ready(index) && !HasPending && access.CanCreate &&
         sides[1 - index].Session != null && sides[index].Session is { Routine: null, InterruptedBase: null } session &&
-        (Target(session)?.Local != true || access.WorktreeStatus) && Models(index).Length > 0;
+        (Target(session)?.Local is not true || access.WorktreeStatus) && Models(index).Length > 0;
 
     public string[] Models(int index)
     {
         if (sides[index].Session is not { } session) return [];
-        var models = access.ModelChoices;
+        var models = access.GetModelChoices();
         if (access.TurnModels && models.Length > 0) return models;
         return !string.IsNullOrWhiteSpace(session.Model) && (access.Models == null || models.Contains(session.Model))
             ? [session.Model] : [];
@@ -223,6 +226,7 @@ public sealed partial class LinkedTasksViewModel : ObservableObject
         }
         finally
         {
+            RefreshGroupRows();
             Busy = false;
         }
     }
@@ -231,7 +235,7 @@ public sealed partial class LinkedTasksViewModel : ObservableObject
     {
         var expected = request.Destination;
         // A lost reply can leave the request pending while the local checkout changes.
-        if (request.Instructions != null && Target(expected)?.Local == true &&
+        if (request.Instructions != null && Target(expected)?.Local is true &&
             !await client.IsCurrentAsync(expected, token))
             throw new InvalidOperationException("The local review changed. Refresh the task and check the worktree before sending.");
 
@@ -239,11 +243,12 @@ public sealed partial class LinkedTasksViewModel : ObservableObject
         try
         {
             var response = await client.SendAsync(request, token);
-            sides[index] = response.Id != expected.Id || response.TargetId != expected.TargetId
-                ? new(null, "The response did not match this task. Refresh to check access.")
-                : response.Version < expected.Version
-                    ? new(null, "The task changed. Refresh to review it.")
-                    : new(response, "Accepted. Refresh to check progress.");
+            if (response.Id != expected.Id || response.TargetId != expected.TargetId)
+                sides[index] = new(null, "The response did not match this task. Refresh to check access.");
+            else if (response.Version < expected.Version)
+                sides[index] = new(null, "The task changed. Refresh to review it.");
+            else
+                sides[index] = new(response, "Accepted. Refresh to check progress.");
         }
         catch (Exception error) when (Expected(error))
         {

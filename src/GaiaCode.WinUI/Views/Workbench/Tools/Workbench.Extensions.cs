@@ -11,7 +11,7 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
-    private ContentDialog ExtensionChooser(CodeExtension[] options, Action<CodeExtension> select)
+    private async Task<CodeExtension?> ChooseExtensionAsync(CodeExtension[] options)
     {
         var body = new StackPanel { Spacing = 12 };
         var picker = new ComboBox
@@ -32,15 +32,18 @@ public sealed partial class Workbench
         dialog.IsPrimaryButtonEnabled = false;
         picker.SelectionChanged += (_, _) =>
         {
-            if (picker.SelectedItem is not CodeExtension selected) return;
-            select(selected);
-            details.Text = $"Image\n{selected.Image}\n\nCommand\n{selected.Command}";
-            dialog.IsPrimaryButtonEnabled = true;
+            var selected = picker.SelectedItem as CodeExtension;
+            details.Text = selected == null ? "" : $"Image\n{selected.Image}\n\nCommand\n{selected.Command}";
+            dialog.IsPrimaryButtonEnabled = selected != null;
         };
-        return dialog;
+
+        return await dialog.ShowAsync() == ContentDialogResult.Primary
+            ? picker.SelectedItem as CodeExtension : null;
     }
 
-    private async void ChooseExtension(object sender, RoutedEventArgs args) => await GuardedAsync(async () =>
+    private async void ChooseExtension(object sender, RoutedEventArgs args) => await GuardedAsync(RunSelectedExtensionAsync);
+
+    private async Task RunSelectedExtensionAsync()
     {
         if (dirty || requiresRefresh || sending || connection == null || detail?.Review == null || access == null)
             return;
@@ -49,16 +52,31 @@ public sealed partial class Workbench
         if (options.Length == 0)
             return;
 
-        CodeExtension? choice = null;
-        var dialog = ExtensionChooser(options, item => choice = item);
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary || choice == null || closed)
+        var revision = detail.Review.Revision;
+        var source = detail;
+        var peer = connection;
+        var choice = await ChooseExtensionAsync(options);
+        if (choice == null || closed)
             return;
 
-        var revision = detail.Review.Revision;
+        if (dirty || requiresRefresh || sending || connection != peer || access == null ||
+            detail == null || detail.Id != source.Id || detail.Review?.Revision != revision ||
+            !access.AvailableExtensions(detail).Contains(choice))
+        {
+            Warn("The workspace changed. Review the extension again before running it.");
+            return;
+        }
+
+        await RunExtensionAsync(peer, detail, access, choice, revision);
+    }
+
+    private async Task RunExtensionAsync(CodeConnection peer, CodeSession source, CodeCapabilities capabilities,
+        CodeExtension choice, string revision)
+    {
         CodeCommandResult result;
         try
         {
-            result = await connection.Sessions.RunExtensionAsync(access, detail, Guid.NewGuid(), choice);
+            result = await peer.Sessions.RunExtensionAsync(capabilities, source, Guid.NewGuid(), choice);
         }
         catch (GaiaApiException error) when (error.StatusCode == HttpStatusCode.Forbidden)
         {
@@ -67,7 +85,7 @@ public sealed partial class Workbench
             return;
         }
 
-        if (closed)
+        if (closed || connection != peer || detail?.Id != source.Id)
             return;
 
         if (result.Session.Version != detail.Version)
@@ -77,9 +95,9 @@ public sealed partial class Workbench
         }
 
         var report = await ExtensionReportAsync(result, revision);
-        if (!closed)
+        if (!closed && connection == peer && detail?.Id == source.Id)
             await ReadDialog(choice.Name, report).ShowAsync();
-    });
+    }
 
     private static async Task<StackPanel> ExtensionReportAsync(CodeCommandResult result, string revision)
     {

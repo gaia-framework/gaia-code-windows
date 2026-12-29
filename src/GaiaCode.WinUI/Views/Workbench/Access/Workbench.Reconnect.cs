@@ -43,7 +43,7 @@ public sealed partial class Workbench
         if (connection != null)
         {
             pairing.RecordInput(DateTimeOffset.UtcNow);
-            Poll(this, EventArgs.Empty);
+            PollWorkspace();
         }
     }
 
@@ -64,7 +64,7 @@ public sealed partial class Workbench
             return;
         }
         var now = DateTimeOffset.UtcNow;
-        if (!pairing.TryBegin(now, peer.ExpiresAt, active, detail?.InProgress == true || callPanel?.Active == true)) return;
+        if (!pairing.TryBegin(now, peer.ExpiresAt, active, detail?.InProgress is true || callPanel?.Active is true)) return;
         var request = RefreshTicketAsync(peer);
         renewing = (peer, request);
         try { await request; }
@@ -130,12 +130,9 @@ public sealed partial class Workbench
         if (resume == null && AccountScope is { } scope && (detail != null || Prompt.Text.Length > 0 || ViewModel.Attachments.HasItems))
         {
             EditorDraft? fallback = null;
-            if (dirty && CurrentDraft is { } file && opened != null)
-            {
-                savingDraft?.Cancel();
-                if (!await PersistDraftAsync(file, debounce: false))
-                    fallback = file.Capture(opened, EditedText(), mergeDraft?.MergeRevision, DateTimeOffset.UtcNow);
-            }
+            if (dirty && CurrentDraft is { } file && !await PersistDraftAsync(file, debounce: false) &&
+                opened != null && file == CurrentDraft)
+                fallback = file.Capture(opened, EditedText(), mergeDraft?.MergeRevision, DateTimeOffset.UtcNow);
 
             var target = detail != null ? detail.TargetId : (Target.SelectedItem as CodeTarget)?.Id;
             resume = new(pairedEndpoint, scope, detail?.Id, target, Prompt.Text,
@@ -167,12 +164,25 @@ public sealed partial class Workbench
             await OpenAsync(prior.Id);
             if (detail == null || detail.Id != prior.Id || detail.TargetId != prior.Target) return;
         }
-        if (access?.CanChooseModel(detail) == true && prior.Model != null && access.SelectModel(prior.Model) == prior.Model)
+        RestoreComposer(prior);
+        if (detail == null) return;
+
+        RestoreResponses(prior, detail);
+        if (prior.File == null || !Interactive) return;
+        View.SelectedItem = FilesTab;
+        DisplayPanel();
+        await LoadFilesAsync();
+        await RestoreFileAsync(prior.File.Path);
+    }
+
+    private void RestoreComposer(Resume prior)
+    {
+        if (access?.CanChooseModel(detail) is true && prior.Model != null && access.SelectModel(prior.Model) == prior.Model)
             Generation.ModelList.SelectedItem = prior.Model;
         if (prior.Model == ActiveModel && prior.Effort is { } effort && ViewModel.Reasoning.Options.Contains(effort))
             Generation.EffortList.SelectedItem = ViewModel.Reasoning.Options.Single(item => item == effort);
         ViewModel.Attachments.Add(prior.Attachments);
-        if (detail == null && prior.Delegation != null && access?.SupportsDelegation(prior.Delegation) == true)
+        if (detail == null && prior.Delegation != null && access?.SupportsDelegation(prior.Delegation) is true)
         {
             DelegationPicker.SelectedItem = DelegationPicker.Items.Cast<DelegationMode>().First(item => item.Id == prior.Delegation);
             var workspace = PermissionTarget?.Id == prior.Target && PermissionTarget?.Local == prior.LocalTarget
@@ -183,12 +193,14 @@ public sealed partial class Workbench
         }
         Prompt.Text = prior.Prompt;
         UpdateSubmitButtons();
-        if (detail == null) return;
+    }
 
+    private void RestoreResponses(Resume prior, CodeSession session)
+    {
         pendingSteer = prior.PendingSteer;
-        ReconcileSteer(detail);
+        ReconcileSteer(session);
 
-        if (displayedQuestion is { } question && question.Id == prior.QuestionId && detail.Question is { } pending)
+        if (displayedQuestion is { } question && question.Id == prior.QuestionId && session.Question is { } pending)
         {
             if (prior.Group is { } restored && restored.Merge(pending))
             {
@@ -198,16 +210,15 @@ public sealed partial class Workbench
             else if (pending.Items == null)
                 AgentAnswer.Text = prior.Answer;
         }
-        if (detail.Review?.Revision == prior.Revision && access?.Allows(detail, "comment") == true)
+        if (session.Review?.Revision == prior.Revision && access?.Allows(session, "comment") is true)
             Comment.Text = prior.Comment;
-        if (prior.File == null || !Interactive) return;
-        View.SelectedItem = FilesTab;
-        DisplayPanel();
-        await LoadFilesAsync();
-        await RestoreFileAsync(prior.File.Path);
     }
 
-    private async void Poll(object? sender, object args)
+    private void Poll(object? sender, object args) => PollWorkspace();
+
+    private void PollWorkspace() => Observe(PollAsync(), "Couldn’t refresh the workspace.");
+
+    private async Task PollAsync()
     {
         if (busy || polling || connection is not { } peer || closed || sending) return;
         polling = true;
@@ -243,26 +254,7 @@ public sealed partial class Workbench
                 var next = await peer.Sessions.GetAsync(current.Id, limit.Token);
                 if (!Relevant() || dirty) return;
                 Recovered();
-                if (next.Version > current.Version ||
-                    next.Version == current.Version && (pendingStop != null || pendingSteer?.Confirmed(next) == true ||
-                        current.State != next.State ||
-                        current.Attempt != next.Attempt || current.Steerable != next.Steerable ||
-                        !(current.Steering ?? []).SequenceEqual(next.Steering ?? []) ||
-                        !SameApproval(current.Approval, next.Approval) ||
-                        !SameVoiceDrafts(current.Question, next.Question)))
-                {
-                    if (current.State == "review" && next.State != "review") ResetFiles();
-                    Accept(next);
-                    if (HasLocalWorktree && access?.WorktreeStatus == true)
-                    {
-                        stale = agentOffline = true;
-                        CheckWorkspace.Content = "Verifying…";
-                        UpdateControls();
-                        await ReadStatusAsync(peer, next);
-                        if (agentOffline && ReferenceEquals(detail, next)) SetWorkspaceStatus(null);
-                    }
-                    else UpdateControls();
-                }
+                if (SessionChanged(current, next)) await AcceptPolledSessionAsync(peer, current, next);
             }
             else if (agentOffline)
             {
@@ -272,25 +264,56 @@ public sealed partial class Workbench
                 SetWorkspaceStatus(fresh);
             }
         }
-        catch (ObjectDisposedException) when (!Relevant()) { }
+        catch (ObjectDisposedException) when (!Relevant())
+        {
+            // The previous pairing closed while the read was in flight.
+        }
         catch (Exception error) when (error is GaiaApiException or HttpRequestException or JsonException or
             OperationCanceledException or InvalidDataException)
         {
             if (!Relevant()) return;
-            if (error is GaiaApiException { StatusCode: HttpStatusCode.Unauthorized } or HttpRequestException { StatusCode: HttpStatusCode.Unauthorized })
-                await GuardedAsync(ExpireAsync);
-            else if (error is GaiaApiException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.NotFound })
-            {
-                await GuardedAsync(DisconnectAsync);
-                Warn("Access to this workspace is no longer available.");
-            }
-            else if (agentOffline && error is GaiaApiException { StatusCode: HttpStatusCode.Conflict })
-                SetWorkspaceStatus(false);
-            else
-            {
-                retryRead.Fail(Environment.TickCount64);
-                if (!agentOffline && !Feedback.IsOpen) Warn(Offline);
-            }
+            await HandleStatusErrorAsync(error);
+        }
+    }
+
+    private bool SessionChanged(CodeSession current, CodeSession next) =>
+        next.Version > current.Version ||
+        next.Version == current.Version && (pendingStop != null || pendingSteer?.Confirmed(next) is true ||
+            current.State != next.State || current.Attempt != next.Attempt || current.Steerable != next.Steerable ||
+            !(current.Steering ?? []).SequenceEqual(next.Steering ?? []) ||
+            !SameApproval(current.Approval, next.Approval) ||
+            !SameVoiceDrafts(current.Question, next.Question));
+
+    private async Task AcceptPolledSessionAsync(CodeConnection peer, CodeSession current, CodeSession next)
+    {
+        if (current.State == "review" && next.State != "review") ResetFiles();
+        Accept(next);
+        if (HasLocalWorktree && access?.WorktreeStatus is true)
+        {
+            stale = agentOffline = true;
+            CheckWorkspace.Content = "Verifying…";
+            UpdateControls();
+            await ReadStatusAsync(peer, next);
+            if (agentOffline && ReferenceEquals(detail, next)) SetWorkspaceStatus(null);
+        }
+        else UpdateControls();
+    }
+
+    private async Task HandleStatusErrorAsync(Exception error)
+    {
+        if (error is GaiaApiException { StatusCode: HttpStatusCode.Unauthorized } or HttpRequestException { StatusCode: HttpStatusCode.Unauthorized })
+            await GuardedAsync(ExpireAsync);
+        else if (error is GaiaApiException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.NotFound })
+        {
+            await GuardedAsync(DisconnectAsync);
+            Warn("Access to this workspace is no longer available.");
+        }
+        else if (agentOffline && error is GaiaApiException { StatusCode: HttpStatusCode.Conflict })
+            SetWorkspaceStatus(false);
+        else
+        {
+            retryRead.Fail(Environment.TickCount64);
+            if (!agentOffline && !Feedback.IsOpen) Warn(Offline);
         }
     }
 

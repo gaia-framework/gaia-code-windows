@@ -12,7 +12,7 @@ internal sealed class WindowsVoiceAudio : IVoiceAudio
 {
     private readonly WaveFormat format = new(24000, 16, 1);
     private readonly MicrophoneBuffer frames = new();
-    private readonly object gate = new();
+    private readonly System.Threading.Lock gate = new();
     private WaveInEvent? input;
     private WaveOutEvent? output;
     private CallPlaybackBuffer? buffer;
@@ -200,7 +200,7 @@ internal sealed class WindowsVoiceAudio : IVoiceAudio
         using var source = MediaSource.CreateFromStream(stream, audio.MimeType);
         using var player = new MediaPlayer { AudioCategory = MediaPlayerAudioCategory.Speech, CommandManager = { IsEnabled = false } };
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        void Ended(MediaPlayer sender, object args) => completion.TrySetResult();
+        void Ended(MediaPlayer _, object __) => completion.TrySetResult();
         void Failed(MediaPlayer sender, MediaPlayerFailedEventArgs args) =>
             completion.TrySetException(new InvalidDataException("Windows cannot play this clip."));
 

@@ -6,6 +6,8 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private const string BriefAnswer = "Brief";
+
     private async Task VerifyRemoteGroupAsync(string id)
     {
         const string marker = "For Windows QA, use the code_workspace askGroup action first.";
@@ -25,14 +27,14 @@ public sealed partial class Workbench
         await AwaitVoiceAsync(() => NextPending.IsEnabled, "Theme");
         InvokeButton(NextPending);
         Ensure(QuestionPosition.Text == "3 of 3" && AgentAnswer.Text.Length == 0);
-        await AwaitVoiceAsync(() => Descendants<Button>(AnswerOptions).Any(b => b.Tag as string == "Brief"),
+        await AwaitVoiceAsync(() => Descendants<Button>(AnswerOptions).Any(b => b.Tag as string == BriefAnswer),
             "Format options loaded");
-        InvokeButton(Descendants<Button>(AnswerOptions).Single(b => b.Tag as string == "Brief"));
+        InvokeButton(Descendants<Button>(AnswerOptions).Single(b => b.Tag as string == BriefAnswer));
         await AwaitVoiceAsync(() => ReviewAnswers.IsEnabled, "Format");
         InvokeButton(PreviousQuestion);
         Ensure(AgentAnswer.Text == "Light");
         InvokeButton(NextQuestion);
-        Ensure(AgentAnswer.Text == "Brief");
+        Ensure(AgentAnswer.Text == BriefAnswer);
         InvokeButton(ReviewAnswers);
         await AwaitVoiceAsync(() => SubmitAnswers.IsEnabled && GroupReview.Items.Count == 3, "Group review");
         await CaptureAsync("live-group-ready", ElementTheme.Light);
@@ -42,7 +44,7 @@ public sealed partial class Workbench
         Ensure(!requiresRefresh && detail?.Id == id && detail.Question == null && !SubmitAnswers.IsEnabled);
         await OpenAsync(id);
         var rows = detail!.History!.SelectMany(turn => turn.Clarifications ?? []).ToArray();
-        Ensure(rows.Select(row => row.Answer).SequenceEqual(new[] { "UTC", "Light", "Brief" }));
+        Ensure(rows.Select(row => row.Answer).SequenceEqual(new[] { "UTC", "Light", BriefAnswer }));
         await CaptureAsync("live-group-confirmed", ElementTheme.Dark);
     }
 }

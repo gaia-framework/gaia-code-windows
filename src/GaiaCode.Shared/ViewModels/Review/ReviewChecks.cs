@@ -13,8 +13,13 @@ public sealed class ReviewChecks
         int passed = checks.Count(check => check?.Status == "passed");
         int failed = checks.Count(check => check?.Status == "failed");
         int incomplete = checks.Length - passed - failed;
-        Outcome = failed > 0 ? CheckOutcome.Failed : incomplete > 0 ? CheckOutcome.Incomplete :
-            passed > 0 ? CheckOutcome.Passed : CheckOutcome.Missing;
+        Outcome = (failed, incomplete, passed) switch
+        {
+            (> 0, _, _) => CheckOutcome.Failed,
+            (_, > 0, _) => CheckOutcome.Incomplete,
+            (_, _, > 0) => CheckOutcome.Passed,
+            _ => CheckOutcome.Missing
+        };
         Heading = Outcome switch
         {
             CheckOutcome.Failed => "Checks failed",
@@ -29,10 +34,10 @@ public sealed class ReviewChecks
         if (incomplete > 0) counts.Add($"{incomplete} incomplete");
         if (passed > 0) counts.Add($"{passed} passed");
         Detail = string.Join(" · ", counts.Prepend(Revision));
-        PartialReview = review?.Truncated == true;
+        PartialReview = review?.Truncated is true;
         HasOutput = checks.Any(item => !string.IsNullOrWhiteSpace(item?.Output));
         Output = string.Join("\n\n", checks.OfType<CodeCheck>()
-            .OrderBy(item => item.Status == "failed" ? 0 : item.Status == "passed" ? 2 : 1)
+            .OrderBy(item => item.Status switch { "failed" => 0, "passed" => 2, _ => 1 })
             .Select(item => $"{item.Name} · {Status(item)}\n{(string.IsNullOrWhiteSpace(item.Output) ? "No output was saved." : item.Output)}"));
     }
 

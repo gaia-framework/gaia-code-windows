@@ -19,15 +19,24 @@ public partial class App : Application
             window.AppWindow.TitleBar.PreferredTheme = Microsoft.UI.Windowing.TitleBarTheme.UseDefaultAppMode;
     }
 
+    private void TrackWindow(Window main)
+    {
+        window = main;
+        main.Closed += (sender, _) =>
+        {
+            if (ReferenceEquals(window, sender)) window = null;
+        };
+    }
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
 #if GAIA_SMOKE
         var review = new ReviewWindow();
-        window = review;
+        TrackWindow(review);
         _ = VerifyAsync(review);
 #else
         var workbench = new Workbench();
-        window = workbench;
+        TrackWindow(workbench);
         if (Environment.GetCommandLineArgs() is [_, "--package-test", var version])
         {
             // Exercise the XAML trees without UI activation, stored data or network access.
@@ -37,11 +46,11 @@ public partial class App : Application
             review.Close();
             var debugger = new WindowsDebugger();
             debugger.Close();
-            window.Close();
+            workbench.Close();
             Exit();
             return;
         }
-        window.Activate();
+        workbench.Activate();
         workbench.StartTray();
 #endif
     }

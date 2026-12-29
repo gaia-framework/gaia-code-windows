@@ -47,7 +47,7 @@ public sealed class QuestionGroup
     private readonly Draft[] drafts;
     private bool navigated;
 
-    private QuestionGroup(string id, CodeQuestionItem[] items)
+    internal QuestionGroup(string id, CodeQuestionItem[] items)
     {
         Id = id;
         drafts = items.Select(item => new Draft(item)).ToArray();
@@ -92,7 +92,7 @@ public sealed class QuestionGroup
             items.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count() != items.Length)
             return null;
 
-        return new(question.Id, items);
+        return new QuestionGroup(question.Id, items);
     }
 
     public bool Merge(CodePendingQuestion question)

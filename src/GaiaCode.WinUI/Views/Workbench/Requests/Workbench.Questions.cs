@@ -1,3 +1,4 @@
+using Gaia.Sdk.Code;
 using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -16,10 +17,41 @@ public sealed partial class Workbench
 
     private void RenderAgentQuestion()
     {
-        var question = access?.Questions == true ? ViewModel.Conversation.Question : null;
-        (string Session, string Id)? key = question == null ? null : (detail!.Id, question.Id);
+        var question = access?.Questions is true && detail != null ? ViewModel.Conversation.Question : null;
+        (string Session, string Id)? key = question == null || detail == null ? null : (detail.Id, question.Id);
         bool reviewing = detail is { State: "running", Approval: not null };
         bool opening = key != displayedQuestion || QuestionCard.Visibility != Visibility.Visible;
+        SetQuestionVisibility(key, question, reviewing);
+
+        // Some snapshots omit the pending question during a tool decision.
+        // Keep its draft hidden until the same task confirms which question is next.
+        if (reviewing && key == null && displayedQuestion?.Session == detail?.Id && !GroupAnsweredOnServer())
+        {
+            UpdateAnswerControls();
+            return;
+        }
+
+        // The worker can complete, compact or change its version while the user is typing.
+        // Keep the reply tied to this question only, never to the next question.
+        if (key != displayedQuestion)
+        {
+            BeginQuestion(key, question);
+        }
+        else if (group != null && question != null)
+        {
+            opening |= MergeQuestion(group, question);
+        }
+
+        UpdateAnswerControls();
+
+        // Start with the first line even if a previous answer or approval scrolled to the end.
+        // Status refreshes must not move the reader back to the start of the same question.
+        if (opening && key != null && QuestionCard.Visibility == Visibility.Visible)
+            ScrollToQuestion();
+    }
+
+    private void SetQuestionVisibility((string Session, string Id)? key, CodePendingQuestion? question, bool reviewing)
+    {
         if (!reviewing || key != displayedQuestion || !SameApproval(displayedApproval, detail?.Approval))
             preferQuestion = false;
 
@@ -34,77 +66,59 @@ public sealed partial class Workbench
             _ when reviewing => "Your reply won’t approve the tool request.",
             _ => "Work can continue while you reply."
         };
+    }
 
-        // Some snapshots omit the pending question during a tool decision.
-        // Keep its draft hidden until the same task confirms which question is next.
-        if (reviewing && key == null && displayedQuestion?.Session == detail?.Id && !GroupAnsweredOnServer())
+    private void BeginQuestion((string Session, string Id)? key, CodePendingQuestion? question)
+    {
+        if (group != null && displayedQuestion is { } old && old.Session == detail?.Id)
+            _ = EndGroupAsync(GroupFile, old.Session, detail.TargetId);
+
+        // Move focus before clearing the old draft. A focused TextBox scrolls the
+        // viewport to its caret on the following layout pass.
+        if (key != null && AgentAnswer.FocusState != FocusState.Unfocused &&
+            QuestionCard.Visibility == Visibility.Visible && JumpToReply.Visibility == Visibility.Visible)
         {
-            UpdateAnswerControls();
-            return;
+            ComposerViewport.ChangeView(null, 0, null, true);
+            JumpToReply.Focus(FocusState.Programmatic);
         }
 
-        // The worker can complete, compact or change its version while the user is typing.
-        // Keep the reply tied to this question only, never to the next question.
-        if (key != displayedQuestion)
+        displayedQuestion = key;
+        questionTurn = (detail?.HistoryStart ?? 0) + (detail?.History?.Length ?? 0) - 1;
+        priorReplies = detail?.History?.LastOrDefault()?.Clarifications?.Length ?? 0;
+        composerRequested = false;
+        group = QuestionGroup.Open(question);
+        if (group == null)
+            DisplayPrompt(question?.Text, question?.Options, "");
+        else
+            ShowGroupPage();
+
+        if (key != null && CanvasGrid.ActualWidth < 950) paneOpen = false;
+    }
+
+    private bool MergeQuestion(QuestionGroup current, CodePendingQuestion question)
+    {
+        var index = current.Index;
+        var answer = current.Text;
+        var options = current.Current.Options;
+        if (!current.Merge(question))
         {
-            if (group != null && displayedQuestion is { } old && old.Session == detail?.Id)
-                _ = EndGroupAsync(GroupFile, old.Session, detail.TargetId);
-
-            // Move focus before clearing the old draft. A focused TextBox scrolls the
-            // viewport to its caret on the following layout pass.
-            if (key != null && AgentAnswer.FocusState != FocusState.Unfocused &&
-                QuestionCard.Visibility == Visibility.Visible && JumpToReply.Visibility == Visibility.Visible)
-            {
-                ComposerViewport.ChangeView(null, 0, null, true);
-                JumpToReply.Focus(FocusState.Programmatic);
-            }
-
-            displayedQuestion = key;
-            questionTurn = (detail?.HistoryStart ?? 0) + (detail?.History?.Length ?? 0) - 1;
-            priorReplies = detail?.History?.LastOrDefault()?.Clarifications?.Length ?? 0;
-            composerRequested = false;
             group = QuestionGroup.Open(question);
             if (group == null)
-                DisplayPrompt(question?.Text, question?.Options, "");
+                DisplayPrompt(question.Text, question.Options, "");
             else
                 ShowGroupPage();
-
-            if (key != null && CanvasGrid.ActualWidth < 950) paneOpen = false;
+            return true;
         }
-        else if (group != null && question != null)
+        if (index != current.Index)
         {
-            var index = group.Index;
-            var answer = group.Text;
-            var options = group.Current.Options;
-            if (!group.Merge(question))
-            {
-                group = QuestionGroup.Open(question);
-                if (group == null)
-                    DisplayPrompt(question.Text, question.Options, "");
-                else
-                    ShowGroupPage();
-                opening = true;
-            }
-            else if (index != group.Index)
-            {
-                ShowGroupPage();
-                opening = true;
-            }
-            else
-            {
-                if (answer != group.Text)
-                    AgentAnswer.Text = group.Text;
-                if (!SameOptions(options, group.Current.Options))
-                    DisplayOptions(group.Current.Options);
-            }
+            ShowGroupPage();
+            return true;
         }
-
-        UpdateAnswerControls();
-
-        // Start with the first line even if a previous answer or approval scrolled to the end.
-        // Status refreshes must not move the reader back to the start of the same question.
-        if (opening && key != null && QuestionCard.Visibility == Visibility.Visible)
-            ScrollToQuestion();
+        if (answer != current.Text)
+            AgentAnswer.Text = current.Text;
+        if (!SameOptions(options, current.Current.Options))
+            DisplayOptions(current.Current.Options);
+        return false;
     }
 
     // A spoken submission can start another turn with a new tool request before
@@ -147,11 +161,11 @@ public sealed partial class Workbench
     private void ScrollToQuestion()
     {
         var key = displayedQuestion;
-        var page = group?.Index;
-        var review = ReviewingAnswers;
+        var pageIndex = group?.Index;
+        var reviewing = ReviewingAnswers;
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            if (closed || key != displayedQuestion || page != group?.Index || review != ReviewingAnswers ||
+            if (closed || key != displayedQuestion || pageIndex != group?.Index || reviewing != ReviewingAnswers ||
                 QuestionCard.Visibility != Visibility.Visible || QuestionEditor.Visibility != Visibility.Visible)
                 return;
 
@@ -212,7 +226,7 @@ public sealed partial class Workbench
     private void SwitchRequest(object sender, RoutedEventArgs args)
     {
         if (busy || detail is not { State: "running", Approval: not null, Question: not null } ||
-            access?.Questions != true)
+            access?.Questions is not true)
             return;
 
         preferQuestion = ReferenceEquals(sender, ViewQuestion);
@@ -244,8 +258,12 @@ public sealed partial class Workbench
             Prompt.Text.Length == 0 && detail is { CanQueue: true } or { CanContinue: true };
         RevealComposer.Visibility = Show(compact);
         ComposerFields.Visibility = Show(!compact);
-        RevealLabel.Text = CanSteer ? "Steer or queue a follow-up" :
-            detail?.CanQueue == true ? "Queue a follow-up" : "Write a follow-up";
+        RevealLabel.Text = detail switch
+        {
+            _ when CanSteer => "Steer or queue a follow-up",
+            { CanQueue: true } => "Queue a follow-up",
+            _ => "Write a follow-up"
+        };
     }
 
     private void OpenComposer(object sender, RoutedEventArgs args)
@@ -294,13 +312,9 @@ public sealed partial class Workbench
             displayedQuestion != null &&
             !busy && !requiresRefresh && pendingStop == null;
         bool grouped = detail?.Question?.Items != null;
-        GroupActions.Visibility = Show(grouped && group != null);
-        QuestionNavigation.Visibility = Show(grouped && group != null && !ReviewingAnswers);
-        QuestionIcon.Visibility = QuestionLabel.Visibility = Show(!grouped || group == null || ReviewingAnswers);
-        QuestionLabel.Text = ReviewingAnswers ? "Review answers" : "Question";
-        SkipQuestion.Visibility = SendAnswer.Visibility = Show(!grouped);
+        SetQuestionNavigation(grouped);
 
-        if (grouped && (group == null || access?.GroupedQuestions != true))
+        if (grouped && (group == null || access?.GroupedQuestions is not true))
         {
             ready = false;
             ResponseHint.Text = "Refresh this task to load the full question group.";
@@ -313,10 +327,23 @@ public sealed partial class Workbench
         UpdateGroupActions(ready && grouped);
         if (CallQuestionBar.Visibility == Visibility.Visible)
         {
-            ResumeQuestionLabel.Text = ReviewingAnswers ? "Review answers" :
-                group == null ? "View question" : $"Question {QuestionPosition.Text}";
+            ResumeQuestionLabel.Text = group switch
+            {
+                _ when ReviewingAnswers => "Review answers",
+                null => "View question",
+                _ => $"Question {QuestionPosition.Text}"
+            };
             AutomationProperties.SetName(ResumeQuestions, ResumeQuestionLabel.Text);
         }
+    }
+
+    private void SetQuestionNavigation(bool grouped)
+    {
+        GroupActions.Visibility = Show(grouped && group != null);
+        QuestionNavigation.Visibility = Show(grouped && group != null && !ReviewingAnswers);
+        QuestionIcon.Visibility = QuestionLabel.Visibility = Show(!grouped || group == null || ReviewingAnswers);
+        QuestionLabel.Text = ReviewingAnswers ? "Review answers" : "Question";
+        SkipQuestion.Visibility = SendAnswer.Visibility = Show(!grouped);
     }
 
     private void PickReply(object sender, RoutedEventArgs args)
@@ -329,7 +356,7 @@ public sealed partial class Workbench
 
     private async void RespondToQuestion(object sender, RoutedEventArgs args)
     {
-        if (QuestionCard.Visibility != Visibility.Visible || access?.Questions != true || connection is not { } peer ||
+        if (QuestionCard.Visibility != Visibility.Visible || access?.Questions is not true || connection is not { } peer ||
             detail is not { Question: { } question } session ||
             displayedQuestion != (session.Id, question.Id) || busy || requiresRefresh || pendingStop != null || dirty) return;
 
@@ -337,33 +364,41 @@ public sealed partial class Workbench
         var text = AgentAnswer.Text.Trim();
         var grouped = question.Items != null;
         if (grouped != ReferenceEquals(sender, SubmitAnswers)) return;
-        if (grouped && (access.GroupedQuestions != true || !ReviewingAnswers || stale)) return;
-        if (!grouped && !skip && (stale || text.Length == 0)) return;
-        var answers = grouped ? group!.Collect() : null;
+        CodeQuestionReply[]? answers = null;
+        if (grouped)
+        {
+            if (!access.GroupedQuestions || !ReviewingAnswers || group == null || stale) return;
+            answers = group.Collect();
+        }
+        else if (!skip && (stale || text.Length == 0)) return;
 
         // A failed write requires an explicit refresh. Never replay a possibly accepted answer.
-        await GuardedAsync(async () =>
+        await GuardedAsync(() => SubmitResponseAsync(peer, session, answers, skip, text), submitting: true);
+    }
+
+    private async Task SubmitResponseAsync(CodeConnection peer, CodeSession session, CodeQuestionReply[]? answers,
+        bool skip, string text)
+    {
+        var result = answers switch
         {
-            var result = answers != null
-                ? await peer.Sessions.AnswerQuestionsAsync(session, answers)
-                : skip
-                    ? await peer.Sessions.SkipQuestionAsync(session)
-                    : await peer.Sessions.AnswerQuestionAsync(session, text);
-            if (closed || peer != connection || detail?.Id != session.Id) return;
+            { } groupAnswers => await peer.Sessions.AnswerQuestionsAsync(session, groupAnswers),
+            null when skip => await peer.Sessions.SkipQuestionAsync(session),
+            _ => await peer.Sessions.AnswerQuestionAsync(session, text)
+        };
+        if (closed || peer != connection || detail?.Id != session.Id) return;
 
-            // A confirmed submission resolves the entire group, even if a separate
-            // approval is still pending and its snapshots omit the question.
-            if (answers != null && result.Question == null)
-            {
-                _ = EndGroupAsync(GroupFile, session.Id, session.TargetId);
-                displayedQuestion = null;
-                group = null;
-                DisplayPrompt(null, null, "");
-            }
+        // A confirmed submission resolves the entire group, even if a separate
+        // approval is still pending and its snapshots omit the question.
+        if (answers != null && result.Question == null)
+        {
+            _ = EndGroupAsync(GroupFile, session.Id, session.TargetId);
+            displayedQuestion = null;
+            group = null;
+            DisplayPrompt(null, null, "");
+        }
 
-            if (session.State == "review" && result.State != "review") ResetFiles();
-            Accept(result);
-            if (HasLocalWorktree && access.WorktreeStatus) await VerifyLocalAsync();
-        }, submitting: true);
+        if (session.State == "review" && result.State != "review") ResetFiles();
+        Accept(result);
+        if (HasLocalWorktree && access?.WorktreeStatus is true) await VerifyLocalAsync();
     }
 }

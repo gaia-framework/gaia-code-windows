@@ -21,7 +21,7 @@ public sealed partial class WorkspaceTabs : UserControl
         Tool("Browser", "\uE774")
     ];
 
-    internal int OpenCount => Strip.TabItems.Count;
+    internal int OpenCount => this.Strip.TabItems.Count;
 
     internal event Action? Changed;
 
@@ -62,9 +62,8 @@ public sealed partial class WorkspaceTabs : UserControl
     internal void Reset()
     {
         SelectedItem = Items[0];
-        foreach (var item in Strip.TabItems.OfType<TabViewItem>().ToArray())
-            if (item != current)
-                Strip.TabItems.Remove(item);
+        foreach (var item in Strip.TabItems.OfType<TabViewItem>().Where(item => item != current).ToArray())
+            Strip.TabItems.Remove(item);
     }
 
     internal void RefreshTools()
@@ -122,18 +121,18 @@ public sealed partial class WorkspaceTabs : UserControl
         Strip.TabItems.Remove(item);
     }
 
-    private void ShowMenu(TabView sender, object args)
+    private void ShowMenu(TabView _, object __)
     {
         var menu = new MenuFlyout();
         foreach (var item in Items.Where(item => item.Visibility == Visibility.Visible))
         {
+            var state = Strip.TabItems.Contains(item) ? "Open" : "";
             var option = new MenuFlyoutItem
             {
                 Text = item.Header.ToString(),
                 Icon = new FontIcon { Glyph = ((FontIconSource)item.IconSource).Glyph },
                 IsEnabled = current != item,
-                KeyboardAcceleratorTextOverride = item == current ? "Active" :
-                    Strip.TabItems.Contains(item) ? "Open" : ""
+                KeyboardAcceleratorTextOverride = item == current ? "Active" : state
             };
             option.Click += (_, _) =>
             {

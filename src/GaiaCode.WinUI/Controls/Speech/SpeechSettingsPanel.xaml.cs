@@ -9,8 +9,8 @@ public sealed partial class SpeechSettingsPanel : UserControl
 {
     internal Services.TrayBehavior TrayBehavior
     {
-        get => (Services.TrayBehavior)TrayPicker.SelectedIndex;
-        set => TrayPicker.SelectedIndex = (int)value;
+        get => (Services.TrayBehavior)this.TrayPicker.SelectedIndex;
+        set => this.TrayPicker.SelectedIndex = (int)value;
     }
 
     internal SpeechSettingsPanel(string endpoint, CodeSpeechCatalog catalog, SpeechSettings settings, string note,
@@ -55,7 +55,12 @@ public sealed partial class SpeechSettingsPanel : UserControl
             unavailable.Visibility = source.Choice == null ? Visibility.Visible : Visibility.Collapsed;
             if (source.Choice == null)
             {
-                string missing = source.Provider == null ? "provider" : source.Model == null ? "model" : "voice";
+                string missing = source switch
+                {
+                    { Provider: null } => "provider",
+                    { Model: null } => "model",
+                    _ => "voice"
+                };
                 unavailable.Text = $"Your saved {missing} is unavailable. Choose another {missing} to resume.";
             }
         }

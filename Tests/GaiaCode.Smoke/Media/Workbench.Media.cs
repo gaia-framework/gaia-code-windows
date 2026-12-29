@@ -15,6 +15,8 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private const string VideoKind = "video";
+
     private sealed partial class ToolsFixture
     {
         public bool WithMedia { get; init; }
@@ -113,40 +115,45 @@ public sealed partial class Workbench
                     await AwaitVoiceAsync(() => Descendants<MediaPlayerElement>(dialog).Any(player =>
                         player.AreTransportControlsEnabled &&
                         player.MediaPlayer?.PlaybackSession.NaturalDuration > TimeSpan.Zero), "Decode " + kind);
-                    var playback = Descendants<MediaPlayerElement>(dialog).Single().MediaPlayer;
-                    playback.IsMuted = true;
-                    playback.Play();
-                    await AwaitVoiceAsync(() => playback.PlaybackSession.Position > TimeSpan.FromMilliseconds(100) &&
-                        (kind != "video" || playback.PlaybackSession.NaturalVideoWidth > 0), "Play " + kind);
-                    playback.Pause();
+                    var player = Descendants<MediaPlayerElement>(dialog).Single().MediaPlayer;
+                    player.IsMuted = true;
+                    player.Play();
+                    await AwaitVoiceAsync(() => player.PlaybackSession.Position > TimeSpan.FromMilliseconds(100) &&
+                        (kind != VideoKind || player.PlaybackSession.NaturalVideoWidth > 0), "Play " + kind);
+                    player.Pause();
                 }
 
-                if (row != SelectedMedia) return;
-                var viewport = (Grid)dialog.Content;
-                var size = AppWindow.ClientSize;
-                var scale = Frame.XamlRoot.RasterizationScale;
-                AppWindow.ResizeClient(new((int)(390 * scale), (int)(560 * scale)));
-                try
-                {
-                    await AwaitVoiceAsync(() => viewport.ActualWidth is > 0 and < 320 &&
-                        viewport.ActualHeight is > 0 and < 350, "Resize " + kind + " preview");
-                    await RenderProofAsync(name + "-narrow", dialog);
-                    if (kind == "image")
-                        Ensure(Descendants<Image>(viewport).Any(img => img.ActualWidth == viewport.ActualWidth));
-                    else
-                    {
-                        var controls = Descendants<MediaPlayerElement>(viewport).Single().TransportControls;
-                        var left = controls.TransformToVisual(viewport).TransformPoint(default).X;
-                        Ensure(left >= -1 && controls.ActualWidth > 0 &&
-                            left + controls.ActualWidth <= viewport.ActualWidth + 1);
-                    }
-                }
-                finally
-                {
-                    AppWindow.ResizeClient(size);
-                }
+                if (row == SelectedMedia)
+                    await CheckCompactPreviewAsync(dialog, kind, name);
             });
         await Task.Delay(300);
+    }
+
+    private async Task CheckCompactPreviewAsync(ContentDialog dialog, string kind, string name)
+    {
+        var viewport = (Grid)dialog.Content;
+        var size = AppWindow.ClientSize;
+        var scale = Frame.XamlRoot.RasterizationScale;
+        AppWindow.ResizeClient(new((int)(390 * scale), (int)(560 * scale)));
+        try
+        {
+            await AwaitVoiceAsync(() => viewport.ActualWidth is > 0 and < 320 &&
+                viewport.ActualHeight is > 0 and < 350, "Resize " + kind + " preview");
+            await RenderProofAsync(name + "-narrow", dialog);
+            if (kind == "image")
+                Ensure(Descendants<Image>(viewport).Any(img => Math.Abs(img.ActualWidth - viewport.ActualWidth) < 0.001));
+            else
+            {
+                var controls = Descendants<MediaPlayerElement>(viewport).Single().TransportControls;
+                var left = controls.TransformToVisual(viewport).TransformPoint(default).X;
+                Ensure(left >= -1 && controls.ActualWidth > 0 &&
+                    left + controls.ActualWidth <= viewport.ActualWidth + 1);
+            }
+        }
+        finally
+        {
+            AppWindow.ResizeClient(size);
+        }
     }
 
     internal async Task VerifyAttachmentsAsync()
@@ -212,76 +219,84 @@ public sealed partial class Workbench
             Ensure(Attach.IsEnabled && Send.IsEnabled);
             await SelectAttachmentsAsync(() => AttachmentSources.FromFilesAsync(new IStorageItem[] { audio }));
 
-            // Optional silent clip for hosts with a system MP4 decoder.
-            var videoPath = Environment.GetEnvironmentVariable("GAIA_SMOKE_VIDEO_PATH");
-            if (!string.IsNullOrEmpty(videoPath))
-            {
-                var video = await StorageFile.GetFileFromPathAsync(videoPath);
-                await SelectAttachmentsAsync(() => AttachmentSources.FromFilesAsync(new IStorageItem[] { video }));
-                Ensure(ViewModel.Attachments.Items.Last().File.Kind == "video");
-                await VerifyMediaPreviewAsync(SelectedMedia, "video");
-            }
-
-            var expected = string.IsNullOrEmpty(videoPath) ? 2 : 3;
-            Ensure(fixture.MediaUploads == 0 && fixture.MediaReads == 0 && ViewModel.Attachments.Items.Length == expected);
-            fixture.DropUpload = true;
-            InvokeButton(Send);
-            await AwaitVoiceAsync(() => !busy && Feedback.IsOpen, "Interrupted upload");
-            Ensure(detail == null && Prompt.Text.Length > 0 && ViewModel.Attachments.Items.Length == expected && Send.IsEnabled);
-            fixture.Preparing = 2;
-            InvokeButton(Send);
-            await AwaitVoiceAsync(() => !busy && detail?.History?.Length == 1, "Initial media task");
-            Ensure(!ViewModel.Attachments.HasItems && Prompt.Text.Length == 0);
-            await AwaitVoiceAsync(() => Descendants<Image>(LatestAttachments).Any(), "Uploaded image");
-            Ensure(fixture.Preparing == 0);
-            await VerifyMediaPreviewAsync(LatestAttachments, "audio");
-            var reads = fixture.MediaReads;
-            ResetWorkspace();
-            Render();
-            UpdateControls();
-            Ensure(LatestAttachments.Visibility == Visibility.Collapsed);
-            await GuardedAsync(() => OpenAsync("demo"));
-            await AwaitVoiceAsync(() => fixture.MediaReads > reads && Descendants<Image>(LatestAttachments).Any(),
-                "History image after reopening");
-
-            paneOpen = false;
-            LayoutPanes();
-            await CaptureAsync("media-history", ElementTheme.Dark);
-            if (expected == 3)
-                await VerifyMediaPreviewAsync(LatestAttachments, "video");
-            Prompt.Text = "Check this smaller version.";
-            await SimulateBitmapPasteAsync();
-            InvokeButton(Send);
-            await AwaitVoiceAsync(() => !busy && detail?.History?.Length == 2, "Follow-up with image");
-            await AwaitVoiceAsync(() => Descendants<AttachmentStrip>(History).Any(strip => strip.Files?.Length == expected),
-                "Earlier turn media");
-
-            fixture.Update = detail! with
-            {
-                State = "running",
-                Attempt = "media-steer",
-                Review = null,
-                Steerable = true
-            };
-            Accept(fixture.Update);
-            AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 410, 710));
-            Prompt.Text = "Compare spacing after this run.";
-            await Task.Delay(200);
-            Ensure(Steer.IsEnabled);
-            await SimulateBitmapPasteAsync();
-            Ensure(Steer.Visibility == Visibility.Collapsed && Send.IsEnabled);
-            await CaptureAsync("media-queue", ElementTheme.Light);
-            InvokeButton(Send);
-            await AwaitVoiceAsync(() => !busy && detail?.QueuedAttachments?.Length == 1, "Queue with image");
-            await AwaitVoiceAsync(() => Descendants<Image>(QueuedAttachments).Any(), "Queued thumbnail");
-            Ensure(fixture.SteeringCount == 0);
-            await CaptureAsync("media-queued", ElementTheme.Dark);
+            var expected = await AddOptionalVideoAsync();
+            await VerifyAttachmentDeliveryAsync(fixture, expected);
         }
         finally
         {
             await DisconnectAsync();
             File.Delete(audioPath);
         }
+    }
+    private async Task<int> AddOptionalVideoAsync()
+    {
+        // Optional silent clip for hosts with a system MP4 decoder.
+        var videoPath = Environment.GetEnvironmentVariable("GAIA_SMOKE_VIDEO_PATH");
+        if (!string.IsNullOrEmpty(videoPath))
+        {
+            var video = await StorageFile.GetFileFromPathAsync(videoPath);
+            await SelectAttachmentsAsync(() => AttachmentSources.FromFilesAsync(new IStorageItem[] { video }));
+            Ensure(ViewModel.Attachments.Items[^1].File.Kind == VideoKind);
+            await VerifyMediaPreviewAsync(SelectedMedia, VideoKind);
+        }
+        return string.IsNullOrEmpty(videoPath) ? 2 : 3;
+    }
+
+    private async Task VerifyAttachmentDeliveryAsync(ToolsFixture fixture, int expected)
+    {
+        Ensure(fixture.MediaUploads == 0 && fixture.MediaReads == 0 && ViewModel.Attachments.Items.Length == expected);
+        fixture.DropUpload = true;
+        InvokeButton(Send);
+        await AwaitVoiceAsync(() => !busy && Feedback.IsOpen, "Interrupted upload");
+        Ensure(detail == null && Prompt.Text.Length > 0 && ViewModel.Attachments.Items.Length == expected && Send.IsEnabled);
+        fixture.Preparing = 2;
+        InvokeButton(Send);
+        await AwaitVoiceAsync(() => !busy && detail?.History?.Length == 1, "Initial media task");
+        Ensure(!ViewModel.Attachments.HasItems && Prompt.Text.Length == 0);
+        await AwaitVoiceAsync(() => Descendants<Image>(LatestAttachments).Any(), "Uploaded image");
+        Ensure(fixture.Preparing == 0);
+        await VerifyMediaPreviewAsync(LatestAttachments, "audio");
+        var reads = fixture.MediaReads;
+        ResetWorkspace();
+        Render();
+        UpdateControls();
+        Ensure(LatestAttachments.Visibility == Visibility.Collapsed);
+        await GuardedAsync(() => OpenAsync("demo"));
+        await AwaitVoiceAsync(() => fixture.MediaReads > reads && Descendants<Image>(LatestAttachments).Any(),
+            "History image after reopening");
+
+        paneOpen = false;
+        LayoutPanes();
+        await CaptureAsync("media-history", ElementTheme.Dark);
+        if (expected == 3)
+            await VerifyMediaPreviewAsync(LatestAttachments, VideoKind);
+        Prompt.Text = "Check this smaller version.";
+        await SimulateBitmapPasteAsync();
+        InvokeButton(Send);
+        await AwaitVoiceAsync(() => !busy && detail?.History?.Length == 2, "Follow-up with image");
+        await AwaitVoiceAsync(() => Descendants<AttachmentStrip>(History).Any(strip => strip.Files?.Length == expected),
+            "Earlier turn media");
+
+        fixture.Update = detail! with
+        {
+            State = "running",
+            Attempt = "media-steer",
+            Review = null,
+            Steerable = true
+        };
+        Accept(fixture.Update);
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 410, 710));
+        Prompt.Text = "Compare spacing after this run.";
+        await Task.Delay(200);
+        Ensure(Steer.IsEnabled);
+        await SimulateBitmapPasteAsync();
+        Ensure(Steer.Visibility == Visibility.Collapsed && Send.IsEnabled);
+        await CaptureAsync("media-queue", ElementTheme.Light);
+        InvokeButton(Send);
+        await AwaitVoiceAsync(() => !busy && detail?.QueuedAttachments?.Length == 1, "Queue with image");
+        await AwaitVoiceAsync(() => Descendants<Image>(QueuedAttachments).Any(), "Queued thumbnail");
+        Ensure(fixture.SteeringCount == 0);
+        await CaptureAsync("media-queued", ElementTheme.Dark);
     }
 }
 #endif

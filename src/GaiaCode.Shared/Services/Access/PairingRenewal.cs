@@ -14,8 +14,8 @@ public sealed class PairingRenewal
     {
         retries = 0;
         var halfLife = (expiry - now) / 2;
-        threshold = renewable && halfLife > TimeSpan.Zero
-            ? expiry - (halfLife < Window ? halfLife : Window) : null;
+        var leadTime = halfLife < Window ? halfLife : Window;
+        threshold = renewable && leadTime > TimeSpan.Zero ? expiry - leadTime : null;
     }
 
     public void Interrupted(DateTimeOffset now, DateTimeOffset expiry)

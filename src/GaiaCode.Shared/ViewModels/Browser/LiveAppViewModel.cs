@@ -5,20 +5,21 @@ namespace GaiaCode.ViewModels;
 
 public sealed class LiveAppViewModel(CodeShell? shell)
 {
+    private const string BrowserRuntime = "browser";
     private readonly CodeDebugAdapter? adapter = shell?.AvailableAdapters.FirstOrDefault(candidate =>
-        candidate.Id == "browser" && candidate.Offers("browser") && candidate.Modes.Contains("run"));
+        candidate.Id == BrowserRuntime && candidate.Offers(BrowserRuntime) && candidate.Modes.Contains("run"));
 
     public bool Available => adapter != null;
 
-    public bool Active => shell?.Debug?.Active == true;
+    public bool Active => shell?.Debug?.Active is true;
 
-    public bool Open => Active && shell?.Debug?.Runtime == "browser";
+    public bool Open => Active && shell?.Debug?.Runtime == BrowserRuntime;
 
     public bool Running => Open && shell?.Debug?.State == "running";
 
-    public bool Input => Running && shell?.Debug?.BrowserInput != false && adapter?.Offers("browserInput") == true;
+    public bool Input => Running && shell?.Debug?.BrowserInput is not false && adapter?.Offers("browserInput") is true;
 
-    public bool SupportsViewport => adapter?.Offers("browserViewport") == true;
+    public bool SupportsViewport => adapter?.Offers("browserViewport") is true;
 
     public bool Responsive => Input && SupportsViewport &&
         CodeDebugRequest.ValidViewport(shell?.Debug?.ViewportWidth, shell?.Debug?.ViewportHeight);
@@ -37,10 +38,10 @@ public sealed class LiveAppViewModel(CodeShell? shell)
 
     public CodeDebugRequest? Start(string path, BrowserViewport? size = null)
     {
-        if (Active || !IsHtml(path) || adapter?.Supports(path) != true)
+        if (Active || !IsHtml(path) || adapter?.Supports(path) is not true)
             return null;
 
-        var start = new CodeDebugRequest("start", "browser", path, []) { Mode = "run" };
+        var start = new CodeDebugRequest("start", BrowserRuntime, path, []) { Mode = "run" };
         return SupportsViewport && size is { } viewport
             ? start with { Width = viewport.Width, Height = viewport.Height }
             : start;

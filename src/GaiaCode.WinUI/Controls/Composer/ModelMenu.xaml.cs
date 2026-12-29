@@ -19,12 +19,12 @@ public sealed partial class ModelMenu : UserControl
 
     public ModelMenu() => InitializeComponent();
 
-    internal ListView ModelList => Models;
-    internal TextBox Filter => Search;
-    internal ListView EffortList => Levels;
+    internal ListView ModelList => this.Models;
+    internal TextBox Filter => this.Search;
+    internal ListView EffortList => this.Levels;
     internal string? Model { get; private set; }
     internal string? Active => Model ?? fallback;
-    internal string Caption => NameLabel.Text;
+    internal string Caption => this.NameLabel.Text;
 
     internal void Configure(string[] models, string? selected, string? current, bool canSelect,
         ReasoningChoice choices, Action<string?> update, CodeCapabilities? capabilities = null)
@@ -59,7 +59,7 @@ public sealed partial class ModelMenu : UserControl
         updating = false;
     }
 
-    private void OpeningSettings(object sender, object args)
+    private void OpeningSettings(object _, object __)
     {
         Search.Text = "";
         Sheet.ChangeView(null, 0, null, true);
@@ -74,7 +74,7 @@ public sealed partial class ModelMenu : UserControl
         if (!updating) FilterModels();
     }
 
-    private void ClosedSettings(object sender, object args) => Search.Text = "";
+    private void ClosedSettings(object _, object __) => this.Search.Text = "";
 
     private void SearchKeyDown(object sender, KeyRoutedEventArgs args)
     {
@@ -112,7 +112,7 @@ public sealed partial class ModelMenu : UserControl
         UpdateEfforts();
     }
 
-    private void ModelMarkLoaded(object sender, RoutedEventArgs args) => ShowSelection((FontIcon)sender, Models);
+    private void ModelMarkLoaded(object sender, RoutedEventArgs args) => ShowSelection((FontIcon)sender, this.Models);
 
     private void MediaLoaded(object sender, RoutedEventArgs args)
     {
@@ -141,7 +141,7 @@ public sealed partial class ModelMenu : UserControl
         label.Visibility = Visibility.Visible;
     }
 
-    private void EffortMarkLoaded(object sender, RoutedEventArgs args) => ShowSelection((FontIcon)sender, Levels);
+    private void EffortMarkLoaded(object sender, RoutedEventArgs args) => ShowSelection((FontIcon)sender, this.Levels);
 
     private static void ShowSelection(FontIcon marker, ListView list) =>
         marker.Opacity = Equals(marker.DataContext, list.SelectedItem) ? 1 : 0;
@@ -208,7 +208,7 @@ public sealed partial class ModelMenu : UserControl
 
     private void EffortClicked(object sender, ItemClickEventArgs args)
     {
-        Levels.SelectedItem = args.ClickedItem;
-        Settings.Hide();
+        this.Levels.SelectedItem = args.ClickedItem;
+        this.Settings.Hide();
     }
 }

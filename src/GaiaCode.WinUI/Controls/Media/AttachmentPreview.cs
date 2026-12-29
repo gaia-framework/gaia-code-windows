@@ -23,7 +23,9 @@ internal static class AttachmentPreview
             Stream buffer = file.Kind == "image" ? new MemoryStream(file.Size) : TemporaryMedia();
             try
             {
-                for (int retry = 0; ; retry++)
+                const int maxRetries = 5;
+                int retry = 0;
+                while (true)
                 {
                     try
                     {
@@ -31,10 +33,11 @@ internal static class AttachmentPreview
                         break;
                     }
                     catch (GaiaApiException error) when (error.StatusCode == HttpStatusCode.Conflict &&
-                        buffer.Length == 0 && retry < 5)
+                        buffer.Length == 0 && retry < maxRetries)
                     {
                         // Turn metadata may arrive before a new attachment is ready. Retry only this read.
                         await Task.Delay(TimeSpan.FromMilliseconds(250 << retry), token).ConfigureAwait(false);
+                        retry++;
                     }
                 }
 
@@ -127,12 +130,13 @@ internal static class AttachmentPreview
         try
         {
             root.Changed += Fit;
-            var close = dialog.ShowAsync().AsTask();
+            // Cancellation must hide the dialog on its dispatcher. Wait for the actual close
+            // before releasing media, even when the owner is already going away.
+            var close = dialog.ShowAsync().AsTask(CancellationToken.None);
             using var dismissed = owner.Register(() => viewport.DispatcherQueue.TryEnqueue(dialog.Hide));
             var loading = LoadPreviewAsync(item, viewport, close, showing.Token);
             await close;
-            showing.Cancel();
-            await loading;
+            await Task.WhenAll(showing.CancelAsync(), loading);
         }
         catch (Exception error) when (Unavailable(error))
         {

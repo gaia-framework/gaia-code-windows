@@ -45,7 +45,8 @@ public sealed class ReasoningChoice
         if (!Options.Select(choice => choice.Value).Skip(1).SequenceEqual(levels))
             Options = [new(null), .. levels.Select(level => new ReasoningOption(level))];
 
-        var value = pending.TryGetValue(model, out var choice) ? choice : source.Model == model ? source.Level : null;
+        if (!pending.TryGetValue(model, out var value))
+            value = source.Model == model ? source.Level : null;
         Current = Options.FirstOrDefault(option => option.Value == value) ?? Options[0];
         if (value != Current.Value) pending.Remove(model);
     }

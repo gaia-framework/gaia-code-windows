@@ -13,6 +13,7 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private const string DebugOperation = "debug";
     private string[] appEntries = [];
     private string? appCapture;
     private string? renderedCapture;
@@ -26,7 +27,7 @@ public sealed partial class Workbench
     private LiveAppViewModel Browser => new(shell);
     private bool AppReady => !closed && !dirty && !busy && !sending && !uncertain && !requiresRefresh &&
         SupportsShell && detail != null && connection != null;
-    private bool LiveRefresh => View.SelectedItem == AppTab && AppAuto.IsChecked == true &&
+    private bool LiveRefresh => View.SelectedItem == AppTab && AppAuto.IsChecked is true &&
         Browser.Running && !requiresRefresh;
     private bool StartingApp => View.SelectedItem == AppTab && Browser.Open && shell?.Debug?.State == "starting";
     private bool PanelVisible => paneOpen && !closed && Body.Visibility == Visibility.Visible && Visible &&
@@ -93,7 +94,7 @@ public sealed partial class Workbench
         resizingApp = true;
         try
         {
-            pendingFrame = ConsoleOperationAsync("debug", debug: resize, automatic: true);
+            pendingFrame = ConsoleOperationAsync(DebugOperation, debug: resize, automatic: true);
             await pendingFrame;
         }
         finally
@@ -225,9 +226,9 @@ public sealed partial class Workbench
         if (request == null) return;
         attemptedViewport = null;
         AppAuto.IsChecked = true;
-        await ConsoleOperationAsync("debug", debug: request);
+        await ConsoleOperationAsync(DebugOperation, debug: request);
         if (AppReady && View.SelectedItem == AppTab && Browser.Running && string.IsNullOrEmpty(shell?.Debug?.Screenshot))
-            await ConsoleOperationAsync("debug", debug: new("capture"));
+            await ConsoleOperationAsync(DebugOperation, debug: new("capture"));
     }
 
     private void UpdateApp()
@@ -243,6 +244,16 @@ public sealed partial class Workbench
         var model = Browser;
         var debug = shell?.Debug;
         UpdateAppHeight();
+        UpdateBrowserControls(model);
+        if (!model.Open) AppText.Text = "";
+        AppStatus.Text = AppMessage(model);
+        RenderAppFrame(!uncertain && model.Open ? debug?.Screenshot : null);
+        if (uncertain) viewportTimer.Stop();
+        QueueAppResize();
+    }
+
+    private void UpdateBrowserControls(LiveAppViewModel model)
+    {
         AppRecovery.Visibility = Show(uncertain);
         AppRecoveryMessage.Text = uncertain ? ShellState.Text : "";
         AppReconnect.IsEnabled = !busy && !sending;
@@ -253,24 +264,25 @@ public sealed partial class Workbench
         RunApp.IsEnabled = CanStartApp();
         AppToolbar.Visibility = AppCanvas.Visibility = Show(!uncertain && (model.Open || measuringApp));
         AppHistory.Visibility = AppInput.Visibility = Show(!uncertain && (model.Input || measuringApp));
+        UpdateBrowserInput(model);
+    }
+
+    private void UpdateBrowserInput(LiveAppViewModel model)
+    {
+        var debug = shell?.Debug;
         AppSendKey.IsEnabled = AppReady && model.Input;
         AppZoom.Visibility = Show(measuringApp || model.Responsive);
         AppStop.IsEnabled = AppReady;
-        ToolTipService.SetToolTip(AppStop, shell?.DebugOnly == true
+        ToolTipService.SetToolTip(AppStop, shell?.DebugOnly is true
             ? "Stop the app and end its isolated debugger copy"
             : "Stop the app and keep the shell open");
         AppRefresh.IsEnabled = AppAuto.IsEnabled = AppReady && !StartingApp;
         foreach (var button in AppHistory.Children.OfType<Button>())
             button.IsEnabled = AppReady;
-        AppPath.Text = model.Open ? $"Entry · {debug!.Path}" : "";
-        ToolTipService.SetToolTip(AppPath, model.Open ? $"Entry file · {debug!.Path}" : null);
+        AppPath.Text = model.Open ? $"Entry · {debug?.Path}" : "";
+        ToolTipService.SetToolTip(AppPath, model.Open ? $"Entry file · {debug?.Path}" : null);
         SendAppText.IsEnabled = AppReady && model.Input && CodeDebugRequest.ValidBrowserText(AppText.Text);
         AppText.IsEnabled = !uncertain;
-        if (!model.Open) AppText.Text = "";
-        AppStatus.Text = AppMessage(model);
-        RenderAppFrame(!uncertain && model.Open ? debug?.Screenshot : null);
-        if (uncertain) viewportTimer.Stop();
-        QueueAppResize();
     }
 
     private string AppMessage(LiveAppViewModel model)
@@ -282,23 +294,30 @@ public sealed partial class Workbench
         if (shell == null) return "Run saved HTML with JavaScript in an isolated copy. No external network.";
         if (!model.Available) return "This host has no browser adapter. Static previews are available in Files.";
 
-        var stamp = $"Snapshot {shell.Revision[..Math.Min(10, shell.Revision.Length)]}";
+        return SnapshotStatus(model, shell);
+    }
+
+    private string SnapshotStatus(LiveAppViewModel model, CodeShell snapshot)
+    {
+        var stamp = $"Snapshot {snapshot.Revision[..Math.Min(10, snapshot.Revision.Length)]}";
         if (model.Open)
         {
             if (StartingApp) return $"{stamp} · Starting the isolated browser…";
-            if (!model.Running) return $"{stamp} · {shell.Debug!.State}. Use {TerminalTab.Header} for debugger controls.";
+            if (!model.Running) return $"{stamp} · {snapshot.Debug?.State}. Use {TerminalTab.Header} for debugger controls.";
             return model.Input
                 ? $"{stamp} · Click or scroll the page. Use test data only."
                 : $"{stamp} · This host supports clicking and capture only.";
         }
 
-        if (shell.Debug is { Runtime: "browser", State: "error" })
+        if (snapshot.Debug is { Runtime: "browser", State: "error" })
             return $"App launch failed. Check the entry file and {TerminalTab.Header} output.";
-
         return $"{stamp} · Reuses this shell copy. End it in {TerminalTab.Header} to load newer edits.";
     }
 
-    private async void RenderAppFrame(string? jpeg)
+    private void RenderAppFrame(string? jpeg) =>
+        Observe(RenderAppFrameAsync(jpeg), "Couldn’t display the live app preview.");
+
+    private async Task RenderAppFrameAsync(string? jpeg)
     {
         if (jpeg == appCapture)
         {
@@ -332,21 +351,22 @@ public sealed partial class Workbench
     private void ToggleAppRefresh(object sender, RoutedEventArgs args) => UpdateTerminal();
 
     private async void RefreshApp(object sender, RoutedEventArgs args) =>
-        await ConsoleOperationAsync("debug", debug: new("capture"));
+        await ConsoleOperationAsync(DebugOperation, debug: new("capture"));
 
     private async void StopBrowser(object sender, RoutedEventArgs args)
     {
         if (!Browser.Open) return;
         if (shell is not { DebugOnly: true } copy)
         {
-            await ConsoleOperationAsync("debug", debug: new("stop"));
+            await ConsoleOperationAsync(DebugOperation, debug: new("stop"));
             return;
         }
 
         // A dedicated debugger copy has no user shell to preserve. Release it so a new run
         // sees the latest edits and Terminal can immediately open a command session.
         var session = detail;
-        var path = copy.Debug!.Path;
+        if (copy.Debug is not { } debug) return;
+        var path = debug.Path;
         await ConsoleOperationAsync("close");
         if (shell != null || session != detail || !AppReady || View.SelectedItem != AppTab) return;
         AppEntry.Text = path;
@@ -356,7 +376,7 @@ public sealed partial class Workbench
     private async void NavigateApp(object sender, RoutedEventArgs args)
     {
         if (AppReady && AppVisible && Browser.Input && sender is Button { Tag: string operation })
-            await ConsoleOperationAsync("debug", debug: new("browserInput") { Operation = operation });
+            await ConsoleOperationAsync(DebugOperation, debug: new("browserInput") { Operation = operation });
     }
 
     private CodeDebugRequest? AppPoint(double x, double y) =>
@@ -371,7 +391,7 @@ public sealed partial class Workbench
         var point = args.GetPosition(AppFrame);
         if (AppPoint(point.X, point.Y) is not { } request) return;
         args.Handled = true;
-        await ConsoleOperationAsync("debug", debug: request);
+        await ConsoleOperationAsync(DebugOperation, debug: request);
     }
 
     private async void ScrollApp(object sender, PointerRoutedEventArgs args)
@@ -382,7 +402,7 @@ public sealed partial class Workbench
             return;
 
         args.Handled = true;
-        await ConsoleOperationAsync("debug", debug: request);
+        await ConsoleOperationAsync(DebugOperation, debug: request);
     }
 
     private void AppTextChanged(object sender, TextChangedEventArgs args)
@@ -405,12 +425,12 @@ public sealed partial class Workbench
     {
         var text = AppText.Text;
         if (!AppReady || !AppVisible || !Browser.Input || !CodeDebugRequest.ValidBrowserText(text)) return;
-        await ConsoleOperationAsync("debug", debug: new("browserInput") { Operation = "text", Text = text });
+        await ConsoleOperationAsync(DebugOperation, debug: new("browserInput") { Operation = "text", Text = text });
     }
 
     private async Task SendAppKeyAsync(string key)
     {
         if (AppReady && AppVisible && Browser.Input && CodeDebugRequest.ValidBrowserKey(key))
-            await ConsoleOperationAsync("debug", debug: new("browserInput") { Operation = "key", Key = key });
+            await ConsoleOperationAsync(DebugOperation, debug: new("browserInput") { Operation = "key", Key = key });
     }
 }

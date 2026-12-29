@@ -126,7 +126,7 @@ public sealed class QuestionGroupTests
         Assert.Equal(2, group.Index);
         Assert.False(group.HasLocalChanges);
         group.Edit("My own format");
-        var revised = voice with { Items = [.. voice.Items![..2], items[2] with { Draft = "12 hour" }] };
+        var revised = voice with { Items = [.. voice.Items[..2], items[2] with { Draft = "12 hour" }] };
         Assert.True(group.Merge(revised));
         Assert.True(group.CanUseVoice);
         Assert.Equal("My own format", group.Text);
@@ -183,6 +183,7 @@ public sealed class QuestionGroupTests
         var duplicate = Request with { Items = [items[0], items[0]] };
         Assert.Null(QuestionGroup.Open(Request with { Items = null }));
         Assert.Null(QuestionGroup.Open(Request with { Items = [items[0]] }));
+        Assert.Null(QuestionGroup.Open(Request with { Items = [items[0], items[1] with { Text = " " }] }));
         Assert.Null(QuestionGroup.Open(duplicate));
         var group = QuestionGroup.Open(Request)!;
         group.Edit("My answer");

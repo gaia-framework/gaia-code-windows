@@ -56,17 +56,7 @@ public sealed class AgentTranscript(string activityId, Specialist agent, ReadAge
         try
         {
             var page = await read(activityId, agent.Agent.Id, cursor, lifetime.Token);
-            if (disposed) return;
-            var lines = page.Messages.DistinctBy(item => item.Id, StringComparer.Ordinal)
-                .Select(item => new AgentLine(item, agent.Name)).ToArray();
-            if (cursor == null)
-                MergeLatest(lines, page.Before);
-            else
-                Prepend(lines, cursor, page.Before);
-
-            if (Messages.Count == 0)
-                Notice = (active ?? agent.Active) ? "No conversation messages are available yet." :
-                    "No saved conversation is available for this assignment.";
+            ApplyPage(page, cursor, active);
         }
         catch (OperationCanceledException) when (disposed)
         {
@@ -85,6 +75,21 @@ public sealed class AgentTranscript(string activityId, Specialist agent, ReadAge
         {
             Loading = false;
         }
+    }
+
+    private void ApplyPage(CodeAgentPage page, string? cursor, bool? active)
+    {
+        if (disposed) return;
+        var lines = page.Messages.DistinctBy(item => item.Id, StringComparer.Ordinal)
+            .Select(item => new AgentLine(item, agent.Name)).ToArray();
+        if (cursor == null)
+            MergeLatest(lines, page.Before);
+        else
+            Prepend(lines, cursor, page.Before);
+
+        if (Messages.Count == 0)
+            Notice = (active ?? agent.Active) ? "No conversation messages are available yet." :
+                "No saved conversation is available for this assignment.";
     }
 
     private void Prepend(AgentLine[] lines, string cursor, string? previous)

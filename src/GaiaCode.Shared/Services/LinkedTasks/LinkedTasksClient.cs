@@ -56,6 +56,6 @@ public sealed class LinkedTasksClient(CodeSessionsClient client) : ICheckGroupCl
         return operation.Instructions == null
             ? client.ActAsync(operation.RequestId, destination, "rerun", cancellationToken: token)
             : client.SubmitTurnAsync(destination.Id, operation.RequestId, destination.Version,
-                operation.Instructions, operation.Model, null, operation.Reasoning, false, token);
+                operation.Instructions, new CodeTurnOptions(operation.Model, operation.Reasoning), cancellationToken: token);
     }
 }

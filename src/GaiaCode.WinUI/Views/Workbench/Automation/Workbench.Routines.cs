@@ -24,7 +24,7 @@ public sealed partial class Workbench
 
     private async void HostedChecksClick(object sender, RoutedEventArgs args)
     {
-        if (detail is not { } selected || access?.CanInspectCi(selected) != true || connection == null) return;
+        if (detail is not { } selected || access?.CanInspectCi(selected) is not true || connection == null) return;
         await GuardedAsync(async () =>
         {
             var result = await connection.Sessions.HostedChecksAsync(selected);
@@ -42,115 +42,129 @@ public sealed partial class Workbench
 
     private async void RoutinesClick(object sender, RoutedEventArgs args)
     {
-        if (connection == null || requiresRefresh || access is not { CanRunRoutines: true } approved) return;
-        await GuardedAsync(async () =>
-        {
-            var result = await connection.Sessions.RoutinesAsync();
-            var available = result.Where(item => item.Target(approved) != null).ToArray();
-            if (available.Length == 0)
-            {
-                Warn("No approved routines for your repositories.");
-                return;
-            }
-            var content = new StackPanel { Spacing = 12, Margin = new Thickness(4) };
-            var picker = new ComboBox
-            {
-                Header = "Approved routine",
-                ItemsSource = available,
-                DisplayMemberPath = nameof(CodeRoutine.Name),
-                HorizontalAlignment = HorizontalAlignment.Stretch
-            };
-            var info = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
-            var dialog = ReadDialog("Routines", content);
-            CodeRoutineRun? picked = null;
-            var recent = new StackPanel { Spacing = 6 };
-            void ShowRuns(CodeRoutine item)
-            {
-                recent.Children.Clear();
-                if (item.RecentRuns is not { Length: > 0 } history) return;
-                recent.Children.Add(new TextBlock { Text = "Recent runs", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
-                foreach (var run in history)
-                {
-                    var description = new StackPanel { Spacing = 2 };
-                    description.Children.Add(new TextBlock
-                    {
-                        Text = run.Heading,
-                        TextWrapping = TextWrapping.Wrap
-                    });
-                    description.Children.Add(new TextBlock
-                    {
-                        Text = run.CheckSummary,
-                        Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                        TextWrapping = TextWrapping.Wrap
-                    });
-                    var runPanel = new Grid { ColumnSpacing = 12 };
-                    runPanel.ColumnDefinitions.Add(new ColumnDefinition());
-                    runPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                    var next = new FontIcon { Glyph = "\uE76C", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-                    Grid.SetColumn(next, 1);
-                    runPanel.Children.Add(description);
-                    runPanel.Children.Add(next);
-                    var row = new Button
-                    {
-                        Content = runPanel,
-                        HorizontalAlignment = HorizontalAlignment.Stretch,
-                        HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                        IsEnabled = approved.CanReview
-                    };
-                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row, $"Open run · {run.Summary}");
-                    row.Click += (_, _) =>
-                    {
-                        picked = run;
-                        dialog.Hide();
-                    };
-                    recent.Children.Add(row);
-                }
-            }
-            picker.SelectionChanged += (_, _) =>
-            {
-                if (picker.SelectedItem is not CodeRoutine item) return;
-                info.Text = item.Describe(approved);
-                dialog.IsPrimaryButtonEnabled = item.CanRunNow;
-                ShowRuns(item);
-            };
-            picker.SelectedIndex = 0;
-            content.Children.Add(picker);
-            content.Children.Add(info);
-            content.Children.Add(new TextBlock
-            {
-                Text = "Run once in a new session. Manage schedules in GAIA Assistant.",
-                TextWrapping = TextWrapping.Wrap
-            });
-            content.Children.Add(recent);
-            dialog.DefaultButton = ContentDialogButton.None;
-            dialog.PrimaryButtonText = "Run once";
-            if (approved.Workflows && approved.CanReview) dialog.SecondaryButtonText = "Workflows";
-            dialog.CloseButtonText = "Cancel";
-            var choice = await dialog.ShowAsync();
-            if (closed) return;
-            if (choice == ContentDialogResult.Secondary && approved.Workflows && approved.CanReview)
-            {
-                await ManageWorkflowsAsync(approved, available);
-                return;
-            }
-            if (picked != null)
-            {
-                if (picked.Id != detail?.Id && await MayLeaveAsync()) await OpenAsync(picked.Id);
-                return;
-            }
-            if (choice != ContentDialogResult.Primary || picker.SelectedItem is not CodeRoutine { CanRunNow: true } item ||
-                !await MayLeaveAsync()) return;
+        if (connection is not { } peer || requiresRefresh || access is not { CanRunRoutines: true } approved) return;
+        await GuardedAsync(() => ChooseRoutineAsync(peer, approved));
+    }
 
-            var id = lastRoutine is { } last && last.Id == item.Id && last.Revision == item.Revision
-                ? last.Key : Guid.NewGuid();
-            lastRoutine = (item.Id, item.Revision, id);
-            var started = await connection.Sessions.RunRoutineAsync(item, id);
-            lastRoutine = null;
-            await ReleaseShellAsync();
-            ResetWorkspace();
-            SelectAllSessions();
-            Accept(started);
-            if (narrow) Workspace.IsPaneOpen = false;
+    private async Task ChooseRoutineAsync(CodeConnection peer, CodeCapabilities approved)
+    {
+        var result = await peer.Sessions.RoutinesAsync();
+        var available = result.Where(item => item.Target(approved) != null).ToArray();
+        if (available.Length == 0)
+        {
+            Warn("No approved routines for your repositories.");
+            return;
+        }
+        var (choice, picked, selection) = await ShowRoutinesAsync(approved, available);
+        if (closed || peer != connection) return;
+        if (choice == ContentDialogResult.Secondary && approved.Workflows && approved.CanReview)
+        {
+            await ManageWorkflowsAsync(approved, available);
+            return;
+        }
+        if (picked != null)
+        {
+            if (picked.Id != detail?.Id && await MayLeaveAsync()) await OpenAsync(picked.Id);
+            return;
+        }
+        if (choice != ContentDialogResult.Primary || selection is not { CanRunNow: true } item ||
+            !await MayLeaveAsync()) return;
+
+        await StartRoutineAsync(peer, item);
+    }
+
+    private async Task<(ContentDialogResult Choice, CodeRoutineRun? Picked, CodeRoutine? Selection)>
+        ShowRoutinesAsync(CodeCapabilities approved, CodeRoutine[] available)
+    {
+        var content = new StackPanel { Spacing = 12, Margin = new Thickness(4) };
+        var picker = new ComboBox
+        {
+            Header = "Approved routine",
+            ItemsSource = available,
+            DisplayMemberPath = nameof(CodeRoutine.Name),
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        var info = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+        var dialog = ReadDialog("Routines", content);
+        CodeRoutineRun? picked = null;
+        var recent = new StackPanel { Spacing = 6 };
+        void ShowRuns(CodeRoutine item)
+        {
+            recent.Children.Clear();
+            if (item.RecentRuns is not { Length: > 0 } history) return;
+            recent.Children.Add(new TextBlock { Text = "Recent runs", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
+            foreach (var run in history)
+            {
+                var description = new StackPanel { Spacing = 2 };
+                description.Children.Add(new TextBlock
+                {
+                    Text = run.Heading,
+                    TextWrapping = TextWrapping.Wrap
+                });
+                description.Children.Add(new TextBlock
+                {
+                    Text = run.CheckSummary,
+                    Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+                    TextWrapping = TextWrapping.Wrap
+                });
+                var runPanel = new Grid { ColumnSpacing = 12 };
+                runPanel.ColumnDefinitions.Add(new ColumnDefinition());
+                runPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var next = new FontIcon { Glyph = "\uE76C", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(next, 1);
+                runPanel.Children.Add(description);
+                runPanel.Children.Add(next);
+                var row = new Button
+                {
+                    Content = runPanel,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    IsEnabled = approved.CanReview
+                };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row, $"Open run · {run.Summary}");
+                row.Click += (_, _) =>
+                {
+                    picked = run;
+                    dialog.Hide();
+                };
+                recent.Children.Add(row);
+            }
+        }
+        picker.SelectionChanged += (_, _) =>
+        {
+            if (picker.SelectedItem is not CodeRoutine item) return;
+            info.Text = item.Describe(approved);
+            dialog.IsPrimaryButtonEnabled = item.CanRunNow;
+            ShowRuns(item);
+        };
+        picker.SelectedIndex = 0;
+        content.Children.Add(picker);
+        content.Children.Add(info);
+        content.Children.Add(new TextBlock
+        {
+            Text = "Run once in a new session. Manage schedules in GAIA Assistant.",
+            TextWrapping = TextWrapping.Wrap
         });
+        content.Children.Add(recent);
+        dialog.DefaultButton = ContentDialogButton.None;
+        dialog.PrimaryButtonText = "Run once";
+        if (approved.Workflows && approved.CanReview) dialog.SecondaryButtonText = "Workflows";
+        dialog.CloseButtonText = "Cancel";
+        var choice = await dialog.ShowAsync();
+        return (choice, picked, picker.SelectedItem as CodeRoutine);
+    }
+
+    private async Task StartRoutineAsync(CodeConnection peer, CodeRoutine item)
+    {
+        var id = lastRoutine is { } last && last.Id == item.Id && last.Revision == item.Revision
+            ? last.Key : Guid.NewGuid();
+        lastRoutine = (item.Id, item.Revision, id);
+        var started = await peer.Sessions.RunRoutineAsync(item, id);
+        lastRoutine = null;
+        await ReleaseShellAsync();
+        ResetWorkspace();
+        SelectAllSessions();
+        Accept(started);
+        if (narrow) Workspace.IsPaneOpen = false;
     }
 }

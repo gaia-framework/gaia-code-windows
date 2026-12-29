@@ -24,12 +24,12 @@ public sealed partial class Workbench
         async Task CheckAsync()
         {
             await ActAsync("rerun");
-            for (var i = 0; i < 80 && detail!.InProgress; i++)
+            for (var i = 0; i < 80 && detail.InProgress; i++)
             {
                 await Task.Delay(500);
                 Accept(await api.GetAsync(detail.Id));
             }
-            Ensure(detail!.ReadyToPublish);
+            Ensure(detail.ReadyToPublish);
         }
 
         async Task InspectAsync(ContentDialog dialog, string name, ElementTheme theme)
@@ -44,7 +44,7 @@ public sealed partial class Workbench
         }
 
         await CheckAsync();
-        Ensure(detail!.Review?.Files?.Any(f => f.Path == "docs/task.txt") == true);
+        Ensure(detail.Review?.Files?.Any(f => f.Path == "docs/task.txt") == true);
         Ensure(detail.Review?.Files?.Any(f => f.Path == "asset.bin") == true);
         Accept(await api.ActAsync(Guid.NewGuid(), detail, "commit", "First synthetic conflict"));
         Ensure(detail.CommitSha != null);
@@ -57,8 +57,8 @@ public sealed partial class Workbench
         await SaveFileAsync();
         Ensure(!dirty);
         await CheckAsync();
-        Accept(await api.ActAsync(Guid.NewGuid(), detail!, "commit", "Second synthetic change"));
-        var current = detail!;
+        Accept(await api.ActAsync(Guid.NewGuid(), detail, "commit", "Second synthetic change"));
+        var current = detail;
         Ensure(access?.CanRebase(current) == true && current.CommitSha != first);
         var preview = await api.PreviewRebaseAsync(access!, current);
         Ensure(preview.Commits == 2 && preview.Base != preview.Target && !preview.Ready);

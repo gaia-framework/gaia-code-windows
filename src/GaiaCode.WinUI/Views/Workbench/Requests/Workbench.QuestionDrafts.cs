@@ -7,7 +7,7 @@ namespace GaiaCode.Views;
 public sealed partial class Workbench
 {
     private readonly Dictionary<(string Id, string? Target), QuestionGroup> windowGroups = [];
-    private CancellationTokenSource? writingGroup;
+    private readonly WorkbenchOperation writingGroup = new();
 
     private EditorFile? GroupFile => detail == null ? null : AccountScope?.Questions(detail.Id, detail.TargetId);
 
@@ -19,8 +19,12 @@ public sealed partial class Workbench
 
     private async Task<bool> StoreGroupAsync(bool debounce)
     {
-        writingGroup?.Cancel();
-        if (group is not { } current || detail is not { } task) return true;
+        var cancellation = writingGroup.CancelAsync();
+        if (group is not { } current || detail is not { } task)
+        {
+            await cancellation;
+            return true;
+        }
 
         var file = GroupFile;
         if (file == null)
@@ -28,13 +32,15 @@ public sealed partial class Workbench
             // Older servers provide no account draft scope. Keep answers only in this paired window.
             if (current.HasLocalChanges)
                 windowGroups[(task.Id, task.TargetId)] = current;
+            await cancellation;
             return !current.HasLocalChanges;
         }
 
-        using var pending = new CancellationTokenSource();
-        writingGroup = pending;
+        using var pending = writingGroup.Start();
         try
         {
+            await cancellation;
+            pending.Token.ThrowIfCancellationRequested();
             if (debounce)
                 await Task.Delay(300, pending.Token);
 
@@ -49,7 +55,7 @@ public sealed partial class Workbench
             windowGroups.Remove((task.Id, task.TargetId));
             return true;
         }
-        catch (OperationCanceledException) when (pending.IsCancellationRequested)
+        catch (OperationCanceledException) when (pending.Token.IsCancellationRequested)
         {
             return false;
         }
@@ -62,10 +68,6 @@ public sealed partial class Workbench
             }
 
             return false;
-        }
-        finally
-        {
-            if (writingGroup == pending) writingGroup = null;
         }
     }
 
@@ -88,7 +90,7 @@ public sealed partial class Workbench
         try
         {
             var saved = await drafts.ReadAsync(file, DateTimeOffset.UtcNow);
-            if (saved == null || closed || !ReferenceEquals(task, detail) || current != group || current?.HasUserInput == true)
+            if (saved == null || closed || !ReferenceEquals(task, detail) || current != group || current?.HasUserInput is true)
                 return;
 
             if (current != null && current.Restore(saved))
@@ -110,13 +112,11 @@ public sealed partial class Workbench
 
     private async Task EndGroupAsync(EditorFile? file, string session, string? target)
     {
-        writingGroup?.Cancel();
         windowGroups.Remove((session, target));
-        if (file == null) return;
-
         try
         {
-            await drafts.RemoveAsync(file);
+            await Task.WhenAll(writingGroup.CancelAsync(),
+                file == null ? Task.CompletedTask : drafts.RemoveAsync(file));
         }
         catch (Exception error) when (StorageFailure(error))
         {

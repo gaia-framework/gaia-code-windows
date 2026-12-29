@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Gaia.Sdk.Code;
 using GaiaCode.Models;
+using GaiaCode.Services;
 using Microsoft.UI.Xaml;
 using Windows.Security.Cryptography;
 using Windows.Security.Cryptography.DataProtection;
@@ -11,25 +12,29 @@ namespace GaiaCode.Controls;
 
 public sealed partial class DebuggerView
 {
+    private static string SetupDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GAIA Code", "Launch");
+
     private static string SetupFile(string key)
     {
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "GAIA Code", "Launch", id + ".bin");
+        return Path.Combine(SetupDirectory, id + ".bin");
     }
 
     private static bool SetupUnavailable(Exception error) => error is JsonException or IOException or
         ArgumentException or UnauthorizedAccessException or CryptographicException or
         System.Runtime.InteropServices.COMException or InvalidOperationException;
 
-    private async void RestoreSetup(CodeShell shell)
+    private void RestoreSetup(CodeShell shell)
     {
-        if (setupKey == null)
+        if (setupKey is not { } key)
             return;
 
-        try
+        bool Current() => leaseId == shell.Id && setupKey == key;
+
+        async Task LoadSetupAsync()
         {
-            string file = SetupFile(setupKey);
+            string file = SetupFile(key);
             if (!File.Exists(file) || new FileInfo(file).Length > 16384)
                 return;
 
@@ -37,7 +42,7 @@ public sealed partial class DebuggerView
             var data = await new DataProtectionProvider().UnprotectAsync(CryptographicBuffer.CreateFromByteArray(bytes));
             CryptographicBuffer.CopyToByteArray(data, out var plain);
             var launch = JsonSerializer.Deserialize<DebugLaunch>(plain);
-            if (leaseId != shell.Id || Model.Snapshot != null || Model.Script != "" || Model.Lines != "" ||
+            if (!Current() || Model.Snapshot != null || Model.Script != "" || Model.Lines != "" ||
                 launch is not { Lines: not null })
                 return;
 
@@ -46,11 +51,12 @@ public sealed partial class DebuggerView
             if (Model.Script == launch.Path)
                 SaveStatus.Text = "Saved setup restored. Review before starting.";
         }
-        catch (Exception error) when (SetupUnavailable(error))
+
+        _ = UiOperation.ObserveAsync(LoadSetupAsync(), () =>
         {
-            if (leaseId == shell.Id)
+            if (Current())
                 SaveStatus.Text = "Could not restore the saved setup.";
-        }
+        });
     }
 
     private async void SaveSetup(object sender, RoutedEventArgs args)
@@ -67,7 +73,7 @@ public sealed partial class DebuggerView
             var plain = CryptographicBuffer.CreateFromByteArray(JsonSerializer.SerializeToUtf8Bytes(launch));
             var data = await new DataProtectionProvider("LOCAL=user").ProtectAsync(plain);
             CryptographicBuffer.CopyToByteArray(data, out var bytes);
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            Directory.CreateDirectory(SetupDirectory);
             await File.WriteAllBytesAsync(temp, bytes);
             File.Move(temp, file, true);
             if (lease == leaseId)
@@ -81,7 +87,11 @@ public sealed partial class DebuggerView
         finally
         {
             try { File.Delete(temp); }
-            catch (Exception error) when (SetupUnavailable(error)) { }
+            catch (Exception error) when (SetupUnavailable(error))
+            {
+                if (lease == leaseId)
+                    SaveStatus.Text += " Windows could not remove the temporary setup file.";
+            }
         }
     }
 }

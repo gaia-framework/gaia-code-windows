@@ -21,7 +21,7 @@ public sealed class WinUiDebugSession(WinUiBuild build, string archive) : IAsync
 {
     private Process? owned;
     private DebugProtocol? protocol;
-    private readonly object shutdownGate = new();
+    private readonly System.Threading.Lock shutdownGate = new();
     private Task shutdown = Task.CompletedTask;
     private bool attached;
     private bool disposed;

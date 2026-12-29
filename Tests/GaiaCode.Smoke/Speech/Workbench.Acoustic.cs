@@ -124,7 +124,7 @@ public sealed partial class Workbench
         var match = Correlation(captured, chirp);
         var control = Correlation(captured, chirp.Reverse().ToArray());
         var status = match > 0.08 && match > 2 * control ? "PASS" : "INCONCLUSIVE";
-        return FormattableString.Invariant(
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"{status} {stage} · correlation {match:F4} · reversed control {control:F4}");
     }
 

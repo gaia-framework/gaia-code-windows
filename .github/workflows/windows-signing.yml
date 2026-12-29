@@ -62,7 +62,7 @@ jobs:
               $lines += "Approved SHA-256 $env:APPROVED_HASH"
           }
           $lines += if ($env:OPERATION -eq 'Sign') { '**Requests billable publisher signatures.**' } else { 'No signature will be requested.' }
-          ($lines -join "`n`n") | Set-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          ($lines -join ([Environment]::NewLine * 2)) | Set-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
 
   release:
     needs: review
@@ -123,7 +123,7 @@ jobs:
               Sign = $env:OPERATION -ceq 'Sign'
           }
           ./eng/Signing/Invoke-ReviewedSigning.ps1 @batch
-      - name: Retain verified output privately
+      - name: Retain verified output for seven days
         if: success() && inputs.operation == 'Sign'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

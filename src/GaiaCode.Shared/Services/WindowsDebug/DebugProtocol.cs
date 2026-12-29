@@ -18,6 +18,7 @@ internal sealed class DebugProtocol : IAsyncDisposable
     private readonly Channel<JsonElement> events = Channel.CreateBounded<JsonElement>(128);
     private readonly CancellationTokenSource lifetime = new();
     private readonly Task read;
+    private readonly Task drain;
     private int sequence;
 
     public ChannelReader<JsonElement> Events => events.Reader;
@@ -30,7 +31,7 @@ internal sealed class DebugProtocol : IAsyncDisposable
             adapter = Process.Start(NetCoreAdapter.StartInfo(tools)) ?? throw new IOException("Debugger unavailable.");
             output = adapter.StandardOutput.BaseStream;
             input = adapter.StandardInput.BaseStream;
-            _ = adapter.StandardError.BaseStream.CopyToAsync(Stream.Null);
+            drain = DrainErrorsAsync(adapter.StandardError.BaseStream, lifetime.Token);
             read = ReadAsync();
         }
         catch
@@ -71,6 +72,22 @@ internal sealed class DebugProtocol : IAsyncDisposable
         }
     }
 
+    private static async Task DrainErrorsAsync(Stream errors, CancellationToken token)
+    {
+        try
+        {
+            await errors.CopyToAsync(Stream.Null, token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // The transport closed while waiting for the next diagnostic.
+        }
+        catch (IOException) when (token.IsCancellationRequested)
+        {
+            // The adapter may close its end of the pipe during shutdown.
+        }
+    }
+
     private async Task ReadAsync()
     {
         Exception? failure = null;
@@ -79,43 +96,8 @@ internal sealed class DebugProtocol : IAsyncDisposable
             var header = new byte[512];
             while (!lifetime.IsCancellationRequested)
             {
-                int length = 0;
-                do
-                {
-                    if (length >= header.Length)
-                        throw new InvalidDataException("Oversized debugger header.");
-
-                    await output.ReadExactlyAsync(header.AsMemory(length++, 1), lifetime.Token).ConfigureAwait(false);
-                } while (!header.AsSpan(0, length).EndsWith("\r\n\r\n"u8));
-
-                var body = new byte[PacketSize(Encoding.ASCII.GetString(header, 0, length))];
-                await output.ReadExactlyAsync(body, lifetime.Token).ConfigureAwait(false);
-                var message = JsonSerializer.Deserialize<JsonElement>(body);
-
-                switch (message.GetProperty("type").GetString())
-                {
-                    case "event":
-                        var name = message.GetProperty("event").GetString();
-                        if (name == "output")
-                            events.Writer.TryWrite(message);
-                        else if (name is "stopped" or "terminated" or "exited" or "continued")
-                            await events.Writer.WriteAsync(message, lifetime.Token).ConfigureAwait(false);
-                        break;
-
-                    case "response":
-                        if (pending.TryRemove(message.GetProperty("request_seq").GetInt32(), out var completion))
-                        {
-                            if (message.GetProperty("success").GetBoolean())
-                                completion.TrySetResult(message.TryGetProperty("body", out var value) ? value : default);
-                            else
-                                completion.TrySetException(new InvalidOperationException(
-                                    message.TryGetProperty("message", out var reason) ? reason.ToString() : "Debugger request failed."));
-                        }
-                        break;
-
-                    default:
-                        throw new InvalidDataException("Reverse debugger requests are unsupported.");
-                }
+                var message = await ReadPacketAsync(header).ConfigureAwait(false);
+                await DispatchAsync(message).ConfigureAwait(false);
             }
         }
         catch (Exception error)
@@ -128,7 +110,56 @@ internal sealed class DebugProtocol : IAsyncDisposable
             foreach (var item in pending.Values)
                 item.TrySetException(failure ?? new EndOfStreamException());
 
-            lifetime.Cancel();
+            await lifetime.CancelAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async Task<JsonElement> ReadPacketAsync(byte[] header)
+    {
+        int length = 0;
+        do
+        {
+            if (length >= header.Length)
+                throw new InvalidDataException("Oversized debugger header.");
+
+            await output.ReadExactlyAsync(header.AsMemory(length++, 1), lifetime.Token).ConfigureAwait(false);
+        } while (!header.AsSpan(0, length).EndsWith("\r\n\r\n"u8));
+
+        var body = new byte[PacketSize(Encoding.ASCII.GetString(header, 0, length))];
+        await output.ReadExactlyAsync(body, lifetime.Token).ConfigureAwait(false);
+        return JsonSerializer.Deserialize<JsonElement>(body);
+    }
+
+    private async Task DispatchAsync(JsonElement message)
+    {
+        switch (message.GetProperty("type").GetString())
+        {
+            case "event":
+                var name = message.GetProperty("event").GetString();
+                if (name == "output")
+                    events.Writer.TryWrite(message);
+                else if (name is "stopped" or "terminated" or "exited" or "continued")
+                    await events.Writer.WriteAsync(message, lifetime.Token).ConfigureAwait(false);
+                break;
+
+            case "response":
+                CompleteRequest(message);
+                break;
+
+            default:
+                throw new InvalidDataException("Reverse debugger requests are unsupported.");
+        }
+    }
+
+    private void CompleteRequest(JsonElement message)
+    {
+        if (pending.TryRemove(message.GetProperty("request_seq").GetInt32(), out var completion))
+        {
+            if (message.GetProperty("success").GetBoolean())
+                completion.TrySetResult(message.TryGetProperty("body", out var value) ? value : default);
+            else
+                completion.TrySetException(new InvalidOperationException(
+                    message.TryGetProperty("message", out var reason) ? reason.ToString() : "Debugger request failed."));
         }
     }
 
@@ -146,8 +177,8 @@ internal sealed class DebugProtocol : IAsyncDisposable
     {
         try
         {
-            lifetime.Cancel();
-            input.Close();
+            await lifetime.CancelAsync().ConfigureAwait(false);
+            await input.DisposeAsync().ConfigureAwait(false);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
             try
             {
@@ -158,10 +189,12 @@ internal sealed class DebugProtocol : IAsyncDisposable
                 if (!adapter.HasExited)
                     adapter.Kill();
 
-                await adapter.WaitForExitAsync().ConfigureAwait(false);
+                // The graceful exit deadline has already expired. Bound the forced exit separately.
+                using var forcedExit = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                await adapter.WaitForExitAsync(forcedExit.Token).ConfigureAwait(false);
             }
 
-            await read.ConfigureAwait(false);
+            await Task.WhenAll(read, drain).ConfigureAwait(false);
         }
         finally
         {

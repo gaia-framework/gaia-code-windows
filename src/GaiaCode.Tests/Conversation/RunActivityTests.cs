@@ -64,7 +64,7 @@ public sealed class RunActivityTests
         {
             Entries =
             [
-                .. activity.Entries!,
+                .. activity.Entries,
                 new("reasoning", " ", Start.AddSeconds(14)),
                 new("progress", "Checking the result", Start.AddSeconds(15)),
                 new("reasoning", "The smaller viewport now fits.", Start.AddSeconds(18))
@@ -172,7 +172,7 @@ public sealed class RunActivityTests
         var copy = earlier with
         {
             Activity = Example with { Entries = [.. Example.Entries] },
-            Clarifications = [.. earlier.Clarifications!]
+            Clarifications = [.. earlier.Clarifications]
         };
         model.Accept(session with { Version = 7, History = [copy, next with { Summary = "Passed" }] });
         Assert.Same(prior, model.Conversation.History);
@@ -187,6 +187,9 @@ public sealed class RunActivityTests
     public void LegacyAndIncompleteTurnsDoNotInventTimesOrUsage()
     {
         Assert.Null(RunActivityViewModel.FromTurn(new("Task", "Done")));
+        Assert.Null(RunActivityViewModel.FromTurn(Turn with { Activity = Example with { Id = "" } }));
+        Assert.Null(RunActivityViewModel.FromTurn(Turn with { Activity = Example with { Status = "unknown" } }));
+
         var activity = Example with { Status = "completed", InputTokens = -1, Entries = [] };
         var run = RunActivityViewModel.FromTurn(Turn with { Activity = activity })!;
         Assert.Equal("Completed", run.Heading(Start.AddDays(10)));

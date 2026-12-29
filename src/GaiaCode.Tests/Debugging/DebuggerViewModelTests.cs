@@ -46,6 +46,24 @@ public sealed class DebuggerViewModelTests
     private static readonly CodeDebugAdapter Browser =
         new("browser", "Chromium", [".tsx"], ["conditional", "watches", "browser"], ["run"]);
 
+    [Theory]
+    [InlineData(null, "src/util.ts")]
+    [InlineData("  ", "src/util.ts")]
+    [InlineData(" App.tsx ", "App.tsx")]
+    public void AdvancedLaunchUsesTheFirstBreakpointUnlessAFileWasChosen(string? initial, string expected)
+    {
+        var model = new DebuggerViewModel();
+        model.Bind(new CodeShell("lease", "r2", 1, "") { Dap = true, Adapters = [Browser] });
+        model.InitialFile = initial!;
+
+        model.Update(new("paused", "browser", "App.tsx", "", [4], [], [])
+        {
+            Points = [new("src/util.ts", 2), new("App.tsx", 4)]
+        });
+
+        Assert.Equal(expected, model.BreakpointPath);
+    }
+
     [Fact]
     public void OnlyAdvertisedLaunchChoicesAreRestored()
     {

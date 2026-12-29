@@ -27,11 +27,17 @@ public sealed partial class WindowsDebugger
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
         });
 
+        var (title, action) = (attach, run) switch
+        {
+            (true, _) => ("Attach debugger?", "Attach"),
+            (_, true) => ("Run without debugger?", "Run app"),
+            _ => ("Debug on this PC?", "Start debugging")
+        };
         return new ContentDialog
         {
             XamlRoot = Surface.XamlRoot,
-            Title = attach ? "Attach debugger?" : run ? "Run without debugger?" : "Debug on this PC?",
-            PrimaryButtonText = attach ? "Attach" : run ? "Run app" : "Start debugging",
+            Title = title,
+            PrimaryButtonText = action,
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
             Content = new ScrollViewer { Content = fields, MaxHeight = 360 }
@@ -72,7 +78,7 @@ public sealed partial class WindowsDebugger
 
         attached = attach;
         Report(attach ? "Attaching" : "Starting debugger", "Waiting for the local adapter.");
-        await session.ConnectAsync(attach, model.Source!, model.Lines, model.OtherPoints());
+        await session.ConnectAsync(attach, model.Source!, model.CurrentPoints(), model.OtherPoints());
         if (model.Paused == null)
             Report("Running", "Waiting for a breakpoint. You can pause at any time.");
     }

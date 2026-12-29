@@ -9,18 +9,18 @@ public sealed class RunActivityViewModel
 {
     private readonly CodeRunActivity activity;
     private readonly string? model;
-
     private readonly string? effort;
 
-    private RunActivityViewModel(CodeRunActivity activity, CodeTurn turn, RunActivityViewModel? prior)
+    internal RunActivityViewModel(CodeRunActivity activity, CodeTurn turn, RunActivityViewModel? prior)
     {
         this.activity = activity;
         model = turn.Model;
         effort = turn.ReasoningEffort;
         Context = ContextUsage.From(activity.Context);
-        Agents = prior?.Id == Id && AgentGroup.SameMembers(prior.activity.Agents, activity.Agents)
+
+        Agents = prior is not null && AgentGroup.SameMembers(prior.activity.Agents, activity.Agents)
             ? prior.Agents : AgentGroup.From(activity.Agents);
-        if (prior?.Id == Id && (prior.activity.Entries ?? []).SequenceEqual(activity.Entries ?? []))
+        if (prior is not null && (prior.activity.Entries ?? []).SequenceEqual(activity.Entries ?? []))
         {
             Updates = prior.Updates;
             Timeline = prior.Timeline;
@@ -30,7 +30,7 @@ public sealed class RunActivityViewModel
         }
 
         var entries = (activity.Entries ?? []).Where(entry => entry != null && !string.IsNullOrWhiteSpace(entry.Text)).ToArray();
-        Timeline = RunUpdate.Group(entries, prior?.Id == Id ? prior.Timeline : []);
+        Timeline = RunUpdate.Group(entries, prior?.Timeline ?? []);
         Updates = Timeline.Where(entry => !entry.IsReasoning && !entry.IsCompaction).ToArray();
         Reasoning = Timeline.Where(entry => entry.IsReasoning).ToArray();
         Compactions = Timeline.Where(entry => entry.IsCompaction).ToArray();
@@ -41,13 +41,16 @@ public sealed class RunActivityViewModel
         if (turn?.Activity is not { Id.Length: > 0, Status: "running" or "completed" or "failed" or "stopped" } snapshot)
             return null;
 
+        if (prior?.Id != snapshot.Id)
+            prior = null;
+
         if (prior != null && prior.model == turn.Model && prior.effort == turn.ReasoningEffort &&
             prior.activity == snapshot with { Entries = prior.activity.Entries, Agents = prior.activity.Agents } &&
             AgentGroup.SameMembers(prior.activity.Agents, snapshot.Agents) &&
             (prior.activity.Entries ?? []).SequenceEqual(snapshot.Entries ?? []))
             return prior;
 
-        return new(snapshot, turn, prior);
+        return new RunActivityViewModel(snapshot, turn, prior);
     }
 
     public string Id => activity.Id;

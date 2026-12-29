@@ -51,7 +51,7 @@ public sealed class FilePageTests
         var second = await first.LoadAsync("", 1, Fetch);
         Assert.Equal("docs/a/000250.md", second.Files[0]);
         var found = await second.LoadAsync("PHOTO + color", 0, Fetch);
-        Assert.Equal(paths.Last(), Assert.Single(found.Files));
+        Assert.Equal(paths[^1], Assert.Single(found.Files));
         Assert.Empty(found.Roots);
         var hit = Assert.Single(found.Matches);
         Assert.Equal("Photo + Color.cs", hit.Name);
