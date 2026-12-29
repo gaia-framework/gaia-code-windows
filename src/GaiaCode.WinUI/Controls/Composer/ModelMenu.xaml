@@ -1,0 +1,95 @@
+<UserControl x:Class="GaiaCode.Controls.ModelMenu"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:GaiaCode.ViewModels"
+    HorizontalAlignment="Left" VerticalAlignment="Center">
+    <Grid>
+        <Button x:Name="Picker" Padding="7,4" Height="34" MaxWidth="400"
+                Style="{StaticResource SubtleButtonStyle}" HorizontalContentAlignment="Stretch">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <TextBlock x:Name="NameLabel" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <TextBlock x:Name="EffortLabel" Grid.Column="1" VerticalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <FontIcon Grid.Column="2" Glyph="&#xE70D;" FontSize="11"/>
+            </Grid>
+            <Button.Flyout>
+                <Flyout x:Name="Settings" Placement="TopEdgeAlignedLeft" Opening="OpeningSettings" Closed="ClosedSettings">
+                    <Flyout.FlyoutPresenterStyle>
+                        <Style TargetType="FlyoutPresenter">
+                            <Setter Property="Padding" Value="0"/>
+                        </Style>
+                    </Flyout.FlyoutPresenterStyle>
+                    <ScrollViewer x:Name="Sheet" Width="302" MaxHeight="450" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                                  HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Padding="8" Spacing="4">
+                            <StackPanel.Resources>
+                                <Style x:Key="SelectionMark" TargetType="FontIcon">
+                                    <Setter Property="Glyph" Value="&#xE73E;"/>
+                                    <Setter Property="FontSize" Value="14"/>
+                                    <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                    <Setter Property="Opacity" Value="0"/>
+                                    <Setter Property="AutomationProperties.AccessibilityView" Value="Raw"/>
+                                </Style>
+                                <Style x:Key="Option" TargetType="ListViewItem">
+                                    <Setter Property="MinHeight" Value="34"/>
+                                    <Setter Property="Padding" Value="12,5"/>
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                </Style>
+                            </StackPanel.Resources>
+                            <TextBlock Text="Model" Margin="10,5,10,0" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                            <TextBlock x:Name="Fixed" Margin="10,4,10,8" TextWrapping="Wrap"/>
+                            <TextBox x:Name="Search" PlaceholderText="Search models" AutomationProperties.Name="Search models"
+                                     Margin="4,2" TextChanged="SearchChanged" KeyDown="SearchKeyDown"
+                                     IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
+                            <TextBlock x:Name="NoMatches" Text="No matching models" Visibility="Collapsed"
+                                       Margin="10,6,10,8" AutomationProperties.LiveSetting="Polite"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <ListView x:Name="Models" MaxHeight="176" AutomationProperties.Name="Model"
+                                      IsItemClickEnabled="True" ItemClick="ModelClicked" SelectionChanged="SelectedModel"
+                                      ItemContainerStyle="{StaticResource Option}">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+                                                <TextBlock x:Name="Capabilities" Visibility="Collapsed"
+                                                           Loaded="MediaLoaded" DataContextChanged="MediaChanged"
+                                                           TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            </StackPanel>
+                                            <FontIcon x:Name="Mark" Grid.Column="1" Style="{StaticResource SelectionMark}"
+                                                      Loaded="ModelMarkLoaded"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                            <StackPanel x:Name="LevelSection" Padding="0,9,0,0" Margin="0,4,0,0" Spacing="4"
+                                        BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                                <TextBlock x:Name="ReasoningHeading" Text="Reasoning effort" Margin="10,0"
+                                           TextWrapping="Wrap" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                <TextBlock Text="Auto uses the model’s default." Margin="10,0" TextWrapping="Wrap"
+                                           Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <ListView x:Name="Levels" AutomationProperties.Name="Reasoning effort" MaxHeight="245"
+                                          ItemContainerStyle="{StaticResource Option}"
+                                          SelectionChanged="SelectedEffort" IsItemClickEnabled="True" ItemClick="EffortClicked">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ReasoningOption">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap"/>
+                                                <FontIcon x:Name="Mark" Grid.Column="1" Style="{StaticResource SelectionMark}"
+                                                          Loaded="EffortMarkLoaded"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Flyout>
+            </Button.Flyout>
+        </Button>
+        <TextBlock x:Name="ReadOnly" Visibility="Collapsed" Style="{ThemeResource CaptionTextBlockStyle}"
+                   Margin="6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+    </Grid>
+</UserControl>

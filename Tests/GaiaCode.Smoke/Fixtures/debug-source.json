@@ -1,0 +1,231 @@
+{
+  "extra/browser/App.jsx": [
+    "import React from \"react\";",
+    "export default function App() {",
+    "  const n = 3;",
+    "  return <button onClick={e => e.currentTarget.textContent = \"Fixed\"}>{n}</button>",
+    "}"
+  ],
+  "extra/browser/demo.js": [
+    "const button = document.createElement(\"button\");",
+    "const n = 3;",
+    "button.textContent = String(n);",
+    "button.onclick = () => { button.textContent = \"Fixed\" };",
+    "document.body.appendChild(button);"
+  ],
+  "project/Probe.csproj": [
+    "<Project Sdk=\"Microsoft.NET.Sdk\">",
+    "  <PropertyGroup>",
+    "    <OutputType>Exe</OutputType>",
+    "    <TargetFramework>net10.0</TargetFramework>",
+    "    <ImplicitUsings>enable</ImplicitUsings>",
+    "  </PropertyGroup>",
+    "</Project>"
+  ],
+  "extra/cpp/demo.c": [
+    "#include <stdio.h>",
+    "int main() {",
+    "    int n = 3;",
+    "    printf(\"%d\", n);",
+    "}"
+  ],
+  "extra/typescript/demo.cts": [
+    "const n: number = 3;",
+    "console.log(n);"
+  ],
+  "extra/typescript/demo.mts": [
+    "const n: number = 3;",
+    "console.log(n);"
+  ],
+  "extra/typescript/demo.tsx": [
+    "const n: number = 3;",
+    "console.log(n);"
+  ],
+  "frontend/index.html": [
+    "<div id=\"root\"></div><script type=\"module\" src=\"./src/main.tsx\"></script>"
+  ],
+  "frontend/src/App.tsx": [
+    "import React from \"react\";",
+    "export default function App() {",
+    "  const n: number = 3;",
+    "  return <button onClick={e => e.currentTarget.textContent = \"Fixed\"}>{n}</button>",
+    "}"
+  ],
+  "frontend/src/main.tsx": [
+    "import { createRoot } from \"react-dom/client\";",
+    "import App from \"./App\";",
+    "createRoot(document.getElementById(\"root\")!).render(<App />);"
+  ],
+  "function.js": [
+    "const amount = 30;",
+    "function plusThree(value) {",
+    "  return value + 3;",
+    "}",
+    "const result = plusThree(amount);",
+    "console.log(result);"
+  ],
+  "function.py": [
+    "amount = 30",
+    "def plusThree(value):",
+    "    return value + 3",
+    "",
+    "result = plusThree(amount)",
+    "print(result)"
+  ],
+  "lib/Data.cs": [
+    "public static class Data {",
+    "    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]",
+    "    public static int Count() {",
+    "        int n = System.Int32.Parse(\"3\");",
+    "        System.Console.WriteLine(n);",
+    "        return n;",
+    "    }",
+    "}"
+  ],
+  "lib/Data.csproj": [
+    "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>"
+  ],
+  "loop.js": [
+    "let n = 0;",
+    "const end = Date.now() + 20000;",
+    "while (Date.now() < end) n++;"
+  ],
+  "loop.py": [
+    "import time",
+    "end = time.monotonic() + 20",
+    "while time.monotonic() < end:",
+    "    time.sleep(0.05)"
+  ],
+  "maths.py": [
+    "def verify(payload):",
+    "    n = payload[\"count\"]",
+    "    raise ValueError(n)"
+  ],
+  "run/browser/App.tsx": [
+    "import React from \"react\";",
+    "export default function App() {",
+    "  const n: number = 3;",
+    "  return <button onClick={e => e.currentTarget.textContent = \"Fixed\"}>{n}</button>",
+    "}"
+  ],
+  "run/cpp/demo.cpp": [
+    "#include <cstdio>",
+    "int main() {",
+    "    int n = 3;",
+    "    printf(\"%d\", n);",
+    "}"
+  ],
+  "run/dotnet-release/Program.cs": [
+    "Console.WriteLine(\"entry\");",
+    "Console.WriteLine(\"done\");"
+  ],
+  "run/dotnet/Program.cs": [
+    "int n = 3;",
+    "Console.WriteLine(n);"
+  ],
+  "run/go/demo.go": [
+    "package main",
+    "func main() {",
+    "\tn := 3",
+    "\tprintln(n)",
+    "}"
+  ],
+  "run/java/Demo.java": [
+    "package run.java; class Demo {",
+    "    public static void main(String[] args) {",
+    "        int n = 3;",
+    "        System.out.println(n);",
+    "    }",
+    "}"
+  ],
+  "run/node/demo.js": [
+    "const n = 3;",
+    "console.log(n);"
+  ],
+  "run/python/demo.py": [
+    "n = 3",
+    "print(n)"
+  ],
+  "run/rust/demo.rs": [
+    "fn main() {",
+    "    let n = 3;",
+    "    println!(\"{}\", n);",
+    "}"
+  ],
+  "run/typescript/demo.ts": [
+    "const n: number = 3;",
+    "console.log(n);"
+  ],
+  "scenario.py": [
+    "from maths import verify",
+    "outer = 10",
+    "verify({\"count\":3})"
+  ],
+  "server/Program.cs": [
+    "var builder=WebApplication.CreateBuilder(args);",
+    "var app=builder.Build();",
+    "int count=Data.Count();",
+    "app.MapGet(\"/\",()=> count);",
+    "app.Run();"
+  ],
+  "server/Server.csproj": [
+    "<Project Sdk=\"Microsoft.NET.Sdk.Web\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><ProjectReference Include=\"../lib/Data.csproj\" /></ItemGroup></Project>"
+  ],
+  "src/checkout.js": [
+    "const subtotal = 30;",
+    "const discount = 5;",
+    "const total = subtotal - discount;",
+    "console.log(total);"
+  ],
+  "test/__init__.py": [
+    "# Disposable tests package"
+  ],
+  "test/dotnet/Example.cs": [
+    "using Microsoft.VisualStudio.TestTools.UnitTesting;",
+    "[TestClass] public class Example {",
+    "    [TestMethod] public void Add() {",
+    "        int n = 3;",
+    "        Assert.AreEqual(3, n);",
+    "    }",
+    "}"
+  ],
+  "test/go/sample_test.go": [
+    "package example",
+    "import \"testing\"",
+    "func TestExample(t *testing.T) {",
+    "\tn := 3",
+    "\tt.Log(n)",
+    "}"
+  ],
+  "test/node/example.test.js": [
+    "const test = require(\"node:test\");",
+    "test(\"works\", () => {",
+    "  const n = 3;",
+    "  console.log(n);",
+    "});"
+  ],
+  "test/python/__init__.py": [
+    "# Python tests package"
+  ],
+  "test/python/example_test.py": [
+    "import unittest",
+    "class Example(unittest.TestCase):",
+    "    def test_one(self):",
+    "        n = 3",
+    "        self.assertEqual(n, 3)"
+  ],
+  "test/rust/example.rs": [
+    "#[test]",
+    "fn add() {",
+    "    let n = 3;",
+    "    assert_eq!(n, 3);",
+    "}"
+  ],
+  "test/typescript/example.test.ts": [
+    "const test = require(\"node:test\");",
+    "test(\"works\", () => {",
+    "  const n: number = 3;",
+    "  console.log(n);",
+    "});"
+  ]
+}

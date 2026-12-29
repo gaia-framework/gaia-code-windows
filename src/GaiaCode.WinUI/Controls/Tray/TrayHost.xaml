@@ -1,0 +1,17 @@
+<UserControl x:Class="GaiaCode.Controls.TrayHost"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:notify="using:H.NotifyIcon">
+    <notify:TaskbarIcon x:Name="Icon" IconSource="/Assets/Gaia.ico" ToolTipText="GAIA Code"
+                        ContextMenuMode="PopupMenu" MenuActivation="RightClick"
+                        NoLeftClickDelay="True">
+        <notify:TaskbarIcon.ContextFlyout>
+            <MenuFlyout>
+                <MenuFlyoutItem x:Name="Open" Text="Open GAIA Code"/>
+                <MenuFlyoutItem x:Name="Hide" Text="Hide in system tray"/>
+                <MenuFlyoutSeparator/>
+                <MenuFlyoutItem x:Name="Quit" Text="Quit GAIA Code"/>
+            </MenuFlyout>
+        </notify:TaskbarIcon.ContextFlyout>
+    </notify:TaskbarIcon>
+</UserControl>

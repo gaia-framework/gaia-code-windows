@@ -15,6 +15,14 @@
           <RemoveFolder Id="RemoveApp" On="uninstall"/>
           <?include Payload.wxi?>
         </Component>
+        <Directory Id="BrandFolder" Name="Assets">
+          <Component Id="BrandAssets" Guid="768527C0-D595-426C-A9AC-475639312098">
+            <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Brand" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+            <RemoveFolder Id="RemoveBrand" On="uninstall"/>
+            <File Source="$(var.CodeDirectory)\Assets\Gaia.png"/>
+            <File Source="$(var.CodeDirectory)\Assets\Gaia.ico"/>
+          </Component>
+        </Directory>
         <Directory Id="WinUI" Name="Microsoft.UI.Xaml">
           <Directory Id="WinUIAssets" Name="Assets">
             <Component Id="Assets" Guid="BA650993-2589-4CAE-B178-0DFA82B07DEF">
@@ -27,13 +35,121 @@
           </Directory>
         </Directory>
         <?include Languages.wxi?>
+        <Directory Id="WindowViews" Name="Views">
+          <Directory Id="WorkbenchFolder" Name="Workbench">
+            <Component Id="WorkbenchView" Guid="1C6F18D8-1A9D-4FEF-B463-DC66CD10E018">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Workbench" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveWorkbench" On="uninstall"/>
+              <RemoveFolder Id="RemoveWindowViews" Directory="WindowViews" On="uninstall"/>
+              <File Source="$(var.CodeDirectory)\Views\Workbench\Workbench.xbf"/>
+            </Component>
+          </Directory>
+          <Directory Id="WindowsDebugFolder" Name="WindowsDebug">
+            <Component Id="WindowsDebugView" Guid="A23AE4D7-CB76-4A81-B221-7D06E19D8D64">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="WindowsDebugger" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveWindowsDebugger" On="uninstall"/>
+              <File Source="$(var.CodeDirectory)\Views\WindowsDebug\WindowsDebugger.xbf"/>
+            </Component>
+          </Directory>
+          <Directory Id="OfflineFolder" Name="Offline">
+            <Component Id="OfflineView" Guid="D7B2D567-FF65-403D-865F-A1A5FBE7E71F">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Offline" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveOffline" On="uninstall"/>
+              <File Source="$(var.CodeDirectory)\Views\Offline\ReviewWindow.xbf"/>
+            </Component>
+          </Directory>
+        </Directory>
         <Directory Id="Controls" Name="Controls">
-          <Component Id="Views" Guid="83E1D107-6949-4F11-8BB7-02B5DF2A80D1">
-            <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Controls" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
-            <RemoveFolder Id="RemoveControls" On="uninstall"/>
-            <File Id="Changes" Source="$(var.CodeDirectory)\Controls\ChangesView.xbf"/>
-            <File Id="Repository" Source="$(var.CodeDirectory)\Controls\RepositoryAccess.xbf"/>
-          </Component>
+          <Directory Id="AutomationFolder" Name="Automation">
+            <Component Id="AutomationViews" Guid="831ED8EB-1528-439C-9F73-0E215CFB0B85">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="AutomationControls" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveAutomationControls" On="uninstall"/>
+              <File Id="WorkflowView" Source="$(var.CodeDirectory)\Controls\Automation\WorkflowView.xbf"/>
+            </Component>
+          </Directory>
+          <Directory Id="ComposerFolder" Name="Composer">
+            <Component Id="ComposerViews" Guid="49959769-B852-4B20-AB16-C5B6849EF75F">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="ComposerControls" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveComposerControls" On="uninstall"/>
+              <File Id="ModelMenu" Source="$(var.CodeDirectory)\Controls\Composer\ModelMenu.xbf"/>
+            </Component>
+          </Directory>
+          <Directory Id="ConversationFolder" Name="Conversation">
+            <Component Id="ConversationViews" Guid="72E57380-8589-47B1-85C2-F5A5C4F4632B">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="ConversationControls" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveConversationControls" On="uninstall"/>
+              <File Id="ReplyActions" Source="$(var.CodeDirectory)\Controls\Conversation\ReplyActions.xbf"/>
+              <File Id="RunActivityView" Source="$(var.CodeDirectory)\Controls\Conversation\RunActivityView.xbf"/>
+            </Component>
+          </Directory>
+          <Directory Id="DebuggingFolder" Name="Debugging">
+            <Component Id="DebuggingViews" Guid="EE922D63-AA38-4CAF-88F3-9BB359179D55">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="DebuggingControls" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveDebuggingControls" On="uninstall"/>
+              <File Id="DebuggerView" Source="$(var.CodeDirectory)\Controls\Debugging\DebuggerView.xbf"/>
+            </Component>
+          </Directory>
+          <Directory Id="LinkedTasksFolder" Name="LinkedTasks">
+            <Component Id="LinkedTasksViews" Guid="FB96C432-D80C-4191-9807-AB78685FAB87">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="LinkedTasksControls" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveLinkedTasksControls" On="uninstall"/>
+              <File Id="LinkedTasks" Source="$(var.CodeDirectory)\Controls\LinkedTasks\LinkedTasksView.xbf"/>
+            </Component>
+          </Directory>
+          <Directory Id="ReviewFolder" Name="Review">
+            <Component Id="ReviewViews" Guid="E487B7E8-CE27-43A8-B96A-7B9BC1FAAEB8">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="ReviewControls" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveReviewControls" On="uninstall"/>
+              <File Id="Changes" Source="$(var.CodeDirectory)\Controls\Review\ChangesView.xbf"/>
+            </Component>
+          </Directory>
+          <Directory Id="SpeechFolder" Name="Speech">
+            <Component Id="SpeechViews" Guid="19B758A6-EA0B-4945-A748-F8976C08A8C7">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="SpeechControls" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveSpeechControls" On="uninstall"/>
+              <File Id="SpeechSettingsPanel" Source="$(var.CodeDirectory)\Controls\Speech\SpeechSettingsPanel.xbf"/>
+              <File Id="VoicePanel" Source="$(var.CodeDirectory)\Controls\Speech\VoicePanel.xbf"/>
+            </Component>
+          </Directory>
+          <Directory Id="TrayFolder" Name="Tray">
+            <Component Id="TrayViews" Guid="A1E1B6ED-CAF1-43E1-9AD1-D5E7E29C4A84">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="TrayControls" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveTrayControls" On="uninstall"/>
+              <File Id="TrayHost" Source="$(var.CodeDirectory)\Controls\Tray\TrayHost.xbf"/>
+            </Component>
+          </Directory>
+          <Directory Id="WorkspaceFolder" Name="Workspace">
+            <Component Id="WorkspaceViews" Guid="A998EEB3-CD54-4A14-BDB9-01EA951210BA">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="WorkspaceControls" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveWorkspaceControls" On="uninstall"/>
+              <RemoveFolder Id="RemoveControls" Directory="Controls" On="uninstall"/>
+              <File Id="PaneDivider" Source="$(var.CodeDirectory)\Controls\Workspace\PaneDivider.xbf"/>
+              <File Id="WorkspaceTabs" Source="$(var.CodeDirectory)\Controls\Workspace\WorkspaceTabs.xbf"/>
+              <File Id="Repository" Source="$(var.CodeDirectory)\Controls\Workspace\RepositoryAccess.xbf"/>
+            </Component>
+          </Directory>
+          <Directory Id="AgentsFolder" Name="Agents">
+            <Component Id="AgentViews" Guid="06987AE8-0047-4AB8-ACF8-E9A083AED6DE">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Agents" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveAgents" On="uninstall"/>
+              <File Id="AgentPage" Source="$(var.CodeDirectory)\Controls\Agents\AgentPage.xbf"/>
+              <File Id="AgentSheet" Source="$(var.CodeDirectory)\Controls\Agents\AgentSheet.xbf"/>
+            </Component>
+          </Directory>
+          <Directory Id="BrowserFolder" Name="Browser">
+            <Component Id="BrowserViews" Guid="261D5CAE-F24F-4C76-9799-F00A894930B3">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Browser" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveBrowser" On="uninstall"/>
+              <File Id="SharedBrowser" Source="$(var.CodeDirectory)\Controls\Browser\SharedBrowser.xbf"/>
+            </Component>
+          </Directory>
+          <Directory Id="ContextFolder" Name="Context">
+            <Component Id="ContextViews" Guid="4B0CCFE1-36BF-49E8-9332-F273EFC6F46C">
+              <RegistryValue Root="HKCU" Key="Software\GAIA\CodePreview" Name="Context" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveContext" On="uninstall"/>
+              <File Id="ContextButton" Source="$(var.CodeDirectory)\Controls\Context\ContextButton.xbf"/>
+            </Component>
+          </Directory>
         </Directory>
       </Directory>
     </StandardDirectory>
@@ -46,8 +162,23 @@
     <Feature Id="GaiaCode" Title="GAIA Code Preview">
       <ComponentRef Id="Shortcut"/>
       <ComponentRef Id="Application"/>
-      <ComponentRef Id="Views"/>
+      <ComponentRef Id="AutomationViews"/>
+      <ComponentRef Id="ComposerViews"/>
+      <ComponentRef Id="ConversationViews"/>
+      <ComponentRef Id="DebuggingViews"/>
+      <ComponentRef Id="LinkedTasksViews"/>
+      <ComponentRef Id="ReviewViews"/>
+      <ComponentRef Id="SpeechViews"/>
+      <ComponentRef Id="TrayViews"/>
+      <ComponentRef Id="WorkspaceViews"/>
+      <ComponentRef Id="AgentViews"/>
+      <ComponentRef Id="BrowserViews"/>
+      <ComponentRef Id="ContextViews"/>
       <ComponentRef Id="Assets"/>
+      <ComponentRef Id="BrandAssets"/>
+      <ComponentRef Id="WorkbenchView"/>
+      <ComponentRef Id="WindowsDebugView"/>
+      <ComponentRef Id="OfflineView"/>
     </Feature>
   </Package>
 </Wix>

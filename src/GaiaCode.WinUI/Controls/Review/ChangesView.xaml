@@ -1,0 +1,129 @@
+<UserControl x:Class="GaiaCode.Controls.ChangesView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:GaiaCode.Controls">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="AddedWord" Color="#6941B96D"/>
+                    <SolidColorBrush x:Key="RemovedWord" Color="#69DE5454"/>
+                    <SolidColorBrush x:Key="AddedLine" Color="#343EA461"/>
+                    <SolidColorBrush x:Key="RemovedLine" Color="#40DE5454"/>
+                    <SolidColorBrush x:Key="AddedText" Color="#87DBA4"/>
+                    <SolidColorBrush x:Key="RemovedText" Color="#FFA29A"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="AddedWord" Color="#6941B96D"/>
+                    <SolidColorBrush x:Key="RemovedWord" Color="#69DE5454"/>
+                    <SolidColorBrush x:Key="AddedLine" Color="#DDF6E5"/>
+                    <SolidColorBrush x:Key="RemovedLine" Color="#FFE3E0"/>
+                    <SolidColorBrush x:Key="AddedText" Color="#136837"/>
+                    <SolidColorBrush x:Key="RemovedText" Color="#AB2923"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="AddedWord" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <SolidColorBrush x:Key="RemovedWord" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <SolidColorBrush x:Key="AddedLine" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <SolidColorBrush x:Key="RemovedLine" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <SolidColorBrush x:Key="AddedText" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                    <SolidColorBrush x:Key="RemovedText" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+            <Style x:Key="Gutter" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Consolas"/>
+                <Setter Property="TextAlignment" Value="Right"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="Padding" Value="0,3,5,2"/>
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+            </Style>
+            <DataTemplate x:Key="FileRow">
+                <Grid Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Padding="4,4,8,4"
+                      ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="4">
+                    <Button Click="ToggleFile" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Style="{StaticResource SubtleButtonStyle}" Padding="6,5" ToolTipService.ToolTip="{Binding File.Label}">
+                        <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="7">
+                            <FontIcon FontSize="11" Glyph="{Binding Glyph}"/>
+                            <FontIcon Grid.Column="1" Glyph="&#xE8A5;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <TextBlock Grid.Column="2" Text="{Binding File.Label}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                        </Grid>
+                    </Button>
+                    <TextBlock Grid.Column="1" Text="{Binding File.Added}" VerticalAlignment="Center" Foreground="{ThemeResource AddedText}"/>
+                    <TextBlock Grid.Column="2" Text="{Binding File.Removed}" VerticalAlignment="Center" Foreground="{ThemeResource RemovedText}"/>
+                    <local:CopyTextButton Grid.Column="3" TextToCopy="{Binding File.Path}"
+                                          Style="{StaticResource SubtleButtonStyle}"/>
+                    <Button Grid.Column="4" Click="Annotate" Visibility="{Binding CanComment}" Padding="6"
+                            Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="Comment on file or line"
+                            ToolTipService.ToolTip="Comment on file or line">
+                        <FontIcon Glyph="&#xE90A;" FontSize="14"/>
+                    </Button>
+                    <Button Grid.Column="5" Click="ApplyAction" Visibility="{Binding ActionVisibility}" Content="{Binding Action}" FontSize="12" Padding="7,3"/>
+                </Grid>
+            </DataTemplate>
+            <DataTemplate x:Key="HunkRow">
+                <Grid Background="{ThemeResource SubtleFillColorSecondaryBrush}" ColumnDefinitions="*,Auto"
+                      ColumnSpacing="8" Padding="12,5,8,5">
+                    <TextBlock Text="{Binding Text}" FontFamily="Consolas" FontSize="13" TextWrapping="Wrap"
+                               VerticalAlignment="Center" IsTextSelectionEnabled="True"/>
+                    <Button Grid.Column="1" Click="ApplyAction" Content="{Binding Label}"
+                            AutomationProperties.Name="{Binding Name}" ToolTipService.ToolTip="{Binding Name}"
+                            FontSize="12" Padding="8,4"/>
+                </Grid>
+            </DataTemplate>
+            <DataTemplate x:Key="SourceRow">
+                <Grid ColumnDefinitions="Auto,Auto,18,*" MinHeight="21">
+                    <Border Grid.ColumnSpan="4" Background="{ThemeResource AddedLine}" Visibility="{Binding Added}"/>
+                    <Border Grid.ColumnSpan="4" Background="{ThemeResource RemovedLine}" Visibility="{Binding Removed}"/>
+                    <Border Grid.ColumnSpan="4" Background="{ThemeResource SubtleFillColorSecondaryBrush}" Visibility="{Binding Header}"/>
+                    <TextBlock MinWidth="36" Visibility="{Binding Before}" Text="{Binding Line.Before}" Style="{StaticResource Gutter}"/>
+                    <TextBlock Grid.Column="1" MinWidth="36" Visibility="{Binding After}" Text="{Binding Line.After}" Style="{StaticResource Gutter}"/>
+                    <TextBlock Grid.Column="2" Text="{Binding Line.Marker}" FontFamily="Consolas" FontSize="13" HorizontalAlignment="Center" Padding="0,2,0,0"/>
+                    <ScrollViewer Grid.Column="3" HorizontalScrollMode="{Binding Scrolling}" HorizontalScrollBarVisibility="{Binding Scrollbar}"
+                                  VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" IsTabStop="False">
+                        <TextBlock Text="{Binding Line.Text}" FontFamily="Consolas" DataContextChanged="Highlight" ActualThemeChanged="RefreshHighlight"
+                                   TextWrapping="{Binding Wrapping}" Padding="0,2,8,2" FontSize="13" IsTextSelectionEnabled="True"/>
+                    </ScrollViewer>
+                </Grid>
+            </DataTemplate>
+            <DataTemplate x:Key="SplitRow">
+                <Grid ColumnDefinitions="*,1,*">
+                    <Grid Grid.Column="0" ColumnDefinitions="36,16,*" MinHeight="21">
+                        <Border Grid.ColumnSpan="3" Background="{ThemeResource RemovedLine}" Visibility="{Binding Left.Removed}"/>
+                        <TextBlock Text="{Binding Left.Line.Before}" Style="{StaticResource Gutter}"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Left.Line.Marker}" FontFamily="Consolas" FontSize="13" Padding="0,2,0,0" HorizontalAlignment="Center"/>
+                        <ScrollViewer Grid.Column="2" HorizontalScrollMode="{Binding Left.Scrolling}" HorizontalScrollBarVisibility="{Binding Left.Scrollbar}"
+                                      VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" IsTabStop="False">
+                            <TextBlock DataContext="{Binding Left}" Text="{Binding Line.Text}" FontFamily="Consolas" DataContextChanged="Highlight" ActualThemeChanged="RefreshHighlight"
+                                       TextWrapping="{Binding Wrapping}" Padding="0,2,6,2" FontSize="13" IsTextSelectionEnabled="True"/>
+                        </ScrollViewer>
+                    </Grid>
+                    <Border Grid.Column="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                    <Grid Grid.Column="2" ColumnDefinitions="36,16,*" MinHeight="21">
+                        <Border Grid.ColumnSpan="3" Background="{ThemeResource AddedLine}" Visibility="{Binding Right.Added}"/>
+                        <TextBlock Text="{Binding Right.Line.After}" Style="{StaticResource Gutter}"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Right.Line.Marker}" FontFamily="Consolas" FontSize="13" Padding="0,2,0,0" HorizontalAlignment="Center"/>
+                        <ScrollViewer Grid.Column="2" HorizontalScrollMode="{Binding Right.Scrolling}" HorizontalScrollBarVisibility="{Binding Right.Scrollbar}"
+                                      VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" IsTabStop="False">
+                            <TextBlock DataContext="{Binding Right}" Text="{Binding Line.Text}" FontFamily="Consolas" DataContextChanged="Highlight" ActualThemeChanged="RefreshHighlight"
+                                       TextWrapping="{Binding Wrapping}" Padding="0,2,6,2" FontSize="13" IsTextSelectionEnabled="True"/>
+                        </ScrollViewer>
+                    </Grid>
+                </Grid>
+            </DataTemplate>
+            <local:RowSelector x:Key="RowSelector" Split="{StaticResource SplitRow}" File="{StaticResource FileRow}" Hunk="{StaticResource HunkRow}" Source="{StaticResource SourceRow}"/>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Grid>
+        <ListView x:Name="Rows" SelectionMode="None" IsItemClickEnabled="False" ItemTemplateSelector="{StaticResource RowSelector}"
+                  AutomationProperties.Name="Changed files with old and new line numbers" Padding="0,0,0,16">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="Padding" Value="0"/>
+                    <Setter Property="Margin" Value="0"/>
+                    <Setter Property="MinHeight" Value="0"/>
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                </Style>
+            </ListView.ItemContainerStyle>
+        </ListView>
+        <TextBlock x:Name="Empty" TextWrapping="Wrap" Margin="18" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+    </Grid>
+</UserControl>

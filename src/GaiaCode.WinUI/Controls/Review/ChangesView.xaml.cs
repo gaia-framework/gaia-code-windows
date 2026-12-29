@@ -1,0 +1,228 @@
+using Gaia.Sdk.Code;
+using GaiaCode.ViewModels;
+using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace GaiaCode.Controls;
+
+public sealed record HeaderRow(CodeDiffFile File, int Index, bool Expanded, string? Action)
+{
+    public Visibility CanComment { get; init; }
+
+    public string Glyph => Expanded ? "\uE70D" : "\uE76C";
+
+    public Visibility ActionVisibility => Action == null ? Visibility.Collapsed : Visibility.Visible;
+}
+
+public sealed record HunkRow(CodeDiffFile File, string Action, string Range, string Text)
+{
+    public string Label => $"{Action} hunk";
+    public string Name => $"{Label} in {File.Label} · {Range}";
+}
+
+public sealed record SplitRow(ContentRow Left, ContentRow Right)
+{
+    public static readonly ContentRow Blank = new(new(null, null, " ", ""), CodeGutters.Both);
+}
+
+public sealed record ContentRow(CodeDiffLine Line, CodeGutters Gutters, bool Wrap = true, ChangedSpan[]? Highlights = null)
+{
+    public TextWrapping Wrapping => Wrap ? TextWrapping.Wrap : TextWrapping.NoWrap;
+    public ScrollMode Scrolling => Wrap ? ScrollMode.Disabled : ScrollMode.Enabled;
+    public ScrollBarVisibility Scrollbar => Wrap ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+    public Visibility Before => Gutters == CodeGutters.After ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility After => Gutters == CodeGutters.Before ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility Added => Line.Marker == "+" ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility Removed => Line.Marker == "-" ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility Header => Line.Marker == "" ? Visibility.Visible : Visibility.Collapsed;
+}
+
+public sealed partial class RowSelector : DataTemplateSelector
+{
+    public DataTemplate Split { get; set; } = null!;
+    public DataTemplate File { get; set; } = null!;
+    public DataTemplate Source { get; set; } = null!;
+    public DataTemplate Hunk { get; set; } = null!;
+    protected override DataTemplate SelectTemplateCore(object item) => item switch
+    {
+        SplitRow => Split,
+        HeaderRow => File,
+        HunkRow => Hunk,
+        _ => Source
+    };
+    protected override DataTemplate SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
+}
+
+public sealed partial class ChangesView : UserControl
+{
+    private readonly HashSet<int> folded = [];
+    private readonly System.Collections.ObjectModel.ObservableCollection<object> lines = [];
+    private CodeDiffFile[] files = [];
+    private string? action;
+    private bool stageHunks;
+    private bool inline;
+    private Func<CodeDiffFile, bool>? canAnnotate;
+    public event Action<CodeDiffFile>? CommentRequested;
+    public event Action<bool>? FoldChanged;
+    public event Action<CodeDiffFile, string, string?>? StageRequested;
+
+    public ChangesView()
+    {
+        InitializeComponent();
+        Rows.ItemsSource = lines;
+    }
+
+    private DiffOptions options = new();
+
+    public int RowCount => lines.Count;
+    public int SplitCount => lines.OfType<SplitRow>().Count();
+
+    public void Configure(DiffOptions value)
+    {
+        if (value == options) return;
+        options = value;
+        Fill();
+    }
+
+    private void Highlight(FrameworkElement sender, DataContextChangedEventArgs args)
+    {
+        if (sender is TextBlock text) SetHighlights(text, args.NewValue);
+    }
+
+    private void RefreshHighlight(FrameworkElement sender, object args)
+    {
+        // TextHighlighter retains its original foreground when the containing window changes theme.
+        if (sender is TextBlock text && text.TextHighlighters.Count != 0)
+            DispatcherQueue.TryEnqueue(() => SetHighlights(text, text.DataContext));
+    }
+
+    private void SetHighlights(TextBlock text, object? value)
+    {
+        text.TextHighlighters.Clear();
+        if (value is not ContentRow { Highlights.Length: > 0 } row) return;
+
+        var highlight = new TextHighlighter
+        {
+            Foreground = text.Foreground,
+            Background = (Brush)Resources[row.Line.Marker == "-" ? "RemovedWord" : "AddedWord"]
+        };
+        foreach (var span in row.Highlights)
+            highlight.Ranges.Add(new TextRange { StartIndex = span.Start, Length = span.Length });
+        text.TextHighlighters.Add(highlight);
+    }
+
+    private void AddContent(CodeDiffFile file)
+    {
+        var insertions = new List<ContentRow>();
+        bool split = options.Split && file.Gutters == CodeGutters.Both;
+        foreach (var pair in DiffPresentation.Align(file.Lines, options))
+        {
+            if (ReferenceEquals(pair.Old, pair.New) && pair.Old is { } line)
+            {
+                foreach (var added in insertions) lines.Add(added);
+                insertions.Clear();
+                if (stageHunks && !options.Filtered && action != null && line.HunkRange is { } range)
+                {
+                    lines.Add(new HunkRow(file, action, range, line.Text));
+                    continue;
+                }
+                if (!split || line.Marker != " ")
+                {
+                    lines.Add(new ContentRow(line, file.Gutters, options.Wrap));
+                    continue;
+                }
+            }
+
+            var spans = options.Words ? DiffPresentation.Highlights(pair) : default;
+            var left = pair.Old == null ? null : new ContentRow(pair.Old,
+                split ? CodeGutters.Before : file.Gutters, options.Wrap, spans.Old);
+            var right = pair.New == null ? null : new ContentRow(pair.New,
+                split ? CodeGutters.After : file.Gutters, options.Wrap, spans.New);
+            if (split)
+                lines.Add(new SplitRow(left ?? SplitRow.Blank, right ?? SplitRow.Blank));
+            else
+            {
+                if (left != null) lines.Add(left);
+                if (right != null) insertions.Add(right);
+            }
+        }
+        foreach (var added in insertions) lines.Add(added);
+    }
+
+    public void LoadFiles(CodeDiffFile[] changes, string? fileAction, string? reason = null, bool hunks = false,
+        Func<CodeDiffFile, bool>? allowComment = null, bool inline = false)
+    {
+        folded.Clear();
+        files = changes;
+        action = fileAction;
+        stageHunks = hunks;
+        this.inline = inline;
+        canAnnotate = allowComment;
+        Fill();
+        Empty.Text = files.Length > 0 ? "" : reason ?? "No changes in this view.";
+    }
+
+    public void FoldAll(bool value)
+    {
+        folded.Clear();
+        if (value) folded.UnionWith(Enumerable.Range(0, files.Length));
+        Fill();
+    }
+
+    private void Fill()
+    {
+        lines.Clear();
+        if (inline && files.Length == 1)
+        {
+            AddContent(files[0]);
+            return;
+        }
+
+        for (var i = 0; i < files.Length; i++)
+        {
+            var file = files[i];
+            var isOpen = !folded.Contains(i);
+            lines.Add(new HeaderRow(file, i, isOpen, file.Path.Length > 0 && !options.Filtered ? action : null)
+            {
+                CanComment = canAnnotate?.Invoke(file) == true ? Visibility.Visible : Visibility.Collapsed
+            });
+            if (isOpen) AddContent(file);
+        }
+    }
+
+    private void ToggleFile(object sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: HeaderRow row }) return;
+        if (!folded.Add(row.Index)) folded.Remove(row.Index);
+        Fill();
+        FoldChanged?.Invoke(folded.Count == files.Length);
+        Rows.ScrollIntoView(lines.OfType<HeaderRow>().First(item => item.Index == row.Index));
+    }
+
+    public void Reveal(CodeDiffFile file)
+    {
+        int index = Array.IndexOf(files, file);
+        if (index < 0) return;
+        if (folded.Remove(index)) Fill();
+        FoldChanged?.Invoke(false);
+        Rows.ScrollIntoView(lines.OfType<HeaderRow>().First(row => row.Index == index), ScrollIntoViewAlignment.Leading);
+    }
+
+    private void Annotate(object sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: HeaderRow row })
+            CommentRequested?.Invoke(row.File);
+    }
+
+    private void ApplyAction(object sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: HeaderRow { Action: { } name } row })
+            StageRequested?.Invoke(row.File, name, null);
+        else if (sender is Button { DataContext: HunkRow hunk })
+            StageRequested?.Invoke(hunk.File, hunk.Action, hunk.Range);
+    }
+}

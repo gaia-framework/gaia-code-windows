@@ -1,0 +1,18 @@
+{
+   "id": "calendar",
+   "title": "Fix the timezone test",
+   "repository": "Calendar",
+   "branch": "develop",
+   "host": "Offline fixture",
+   "model": "example",
+   "state": "review",
+   "version": 4,
+   "updatedAt": "2026-01-01T00:00:00Z",
+   "message": "The timezone test passed.",
+   "review": {
+      "revision": "test-revision",
+      "diff": "diff --git a/day.js b/day.js\n--- a/day.js\n+++ b/day.js\n@@ -1 +1 @@\n-const zone = 'UTC';\n+const zone = 'America/New_York';",
+      "truncated": false,
+      "checks": [{ "name": "New York calendar days", "status": "passed", "output": "CHECK=passed" }]
+   }
+}
