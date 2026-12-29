@@ -79,19 +79,25 @@ jobs:
           if ($LASTEXITCODE) { throw 'Signing guards failed.' }
           ./Installer/test/Lifecycle/Test-LifecycleGuards.ps1
 
-      - name: Build, run unit tests and verify the extracted MSI
+      - name: Build the release and run unit tests
         env:
           GaiaCodeVersion: ${{ steps.plan.outputs.version }}
-          PRODUCT_VERSION: ${{ steps.plan.outputs.product_version }}
         run: |
           $env:NUGET_PACKAGES = Join-Path $PWD 'artifacts/nuget-packages'
           ./eng/Build-Preview.ps1 -WindowsRepository ../sdk -Configuration Release
-          ./eng/Test-PreviewPackage.ps1 -ProductVersion $env:PRODUCT_VERSION
 
       - name: Compile native smoke checks separately from the release
         run: |
           $env:NUGET_PACKAGES = Join-Path $PWD 'artifacts/nuget-packages'
           dotnet build src/GaiaCode.WinUI/GaiaCode.WinUI.csproj -c Debug -p:GaiaSmoke=true -warnaserror
+
+      - name: Verify the extracted release MSI after the smoke build
+        env:
+          GaiaCodeVersion: ${{ steps.plan.outputs.version }}
+          PRODUCT_VERSION: ${{ steps.plan.outputs.product_version }}
+        run: |
+          $env:NUGET_PACKAGES = Join-Path $PWD 'artifacts/nuget-packages'
+          ./eng/Test-PreviewPackage.ps1 -ProductVersion $env:PRODUCT_VERSION
 
   release:
     needs: build
