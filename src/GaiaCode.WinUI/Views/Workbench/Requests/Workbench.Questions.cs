@@ -200,7 +200,13 @@ public sealed partial class Workbench
         KeepReplyInView();
     }
 
-    private void ReplyFocused(object sender, RoutedEventArgs args) => KeepReplyInView();
+    private void ReplyFocused(object sender, RoutedEventArgs args)
+    {
+        ReplyFocusRing.Visibility = Visibility.Visible;
+        KeepReplyInView();
+    }
+
+    private void ReplyUnfocused(object sender, RoutedEventArgs args) => ReplyFocusRing.Visibility = Visibility.Collapsed;
 
     private void KeepReplyInView()
     {

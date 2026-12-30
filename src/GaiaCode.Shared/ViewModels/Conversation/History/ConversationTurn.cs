@@ -7,7 +7,7 @@ public sealed record ConversationTurn(CodeTurn Turn, int Index = 0)
     public string Prompt => Turn.Prompt;
     public CodeAttachment[]? Attachments => Turn.Attachments;
     public string Summary => Turn.Summary;
-    public CodeClarification[]? Clarifications => Turn.Clarifications;
+    public CodeClarification[]? Clarifications => Run == null ? Turn.Clarifications : null;
     public SteeringMessage[] Steering { get; } = SteeringMessage.From(Turn.Steering);
     public RunActivityViewModel? Run { get; } = RunActivityViewModel.FromTurn(Turn);
 

@@ -108,15 +108,16 @@ public sealed partial class Workbench
             UpdateControls();
             Ensure(CheckHeading.Text == expected && OutputHeading.Text == expected && CheckCard.Visibility == Visibility.Visible);
         }
-        ShowResult("Checks passed", new CodeCheck("Layout", "passed", "12 passed"));
+        ShowResult("Workspace checks passed", new CodeCheck("Layout", "passed", "12 passed"));
         Ensure(CheckAdvice.Visibility == Visibility.Collapsed);
+        await VerifyRevisionActionsAsync();
         task = task with { Version = task.Version + 1, Review = task.Review! with { Truncated = true } };
         Accept(task);
         UpdateControls();
         Ensure(CheckAdvice.Visibility == Visibility.Visible);
-        ShowResult("Checks incomplete", new CodeCheck("Layout", "unknown", null));
+        ShowResult("Workspace checks incomplete", new CodeCheck("Layout", "unknown", null));
         Ensure(CheckAdvice.Visibility == Visibility.Visible);
-        ShowResult("Checks failed", new CodeCheck("Unit", "passed", "12 passed"), new CodeCheck("Layout", "failed", "Phone layout overflows by 32px"));
+        ShowResult("Workspace checks failed", new CodeCheck("Unit", "passed", "12 passed"), new CodeCheck("Layout", "failed", "Phone layout overflows by 32px"));
         await Task.Delay(400);
         OpenCheckOutput(ViewOutput, new RoutedEventArgs());
         await CaptureAsync("checks-failed", ElementTheme.Dark);
@@ -407,9 +408,9 @@ public sealed partial class Workbench
 
         var proof = "";
         var snapshot = await connection!.RepositoryStatusAsync(localTarget.Id);
-        Ensure(DescribeBranch(localTarget, snapshot, access.Model, null).Contains(snapshot.Base));
-        Ensure(DescribeBranch(localTarget, snapshot, access.Model, "isolated")
-            .Contains(AgentWorkspaceChoice.From("isolated").Explain(true)));
+        Ensure(DescribeBranch(localTarget, snapshot, access.Model, null, null).Contains(snapshot.Base));
+        var named = DescribeBranch(localTarget, snapshot, access.Model, "isolated", "feature/example");
+        Ensure(named.Contains("feature/example") && named.Contains(AgentWorkspaceChoice.From("isolated").Explain(true)));
         Ensure(FilesTab.Visibility == Visibility.Visible && TerminalTab.Visibility == Visibility.Collapsed);
         Ensure(!CanUseTerminal && !SupportsShell);
         Ensure(HasLocalWorktree && Worktree.Visibility == Visibility.Visible);

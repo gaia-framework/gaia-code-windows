@@ -279,14 +279,22 @@ public sealed partial class Workbench
             return null;
         }
 
+        if (!TryTaskBranch(target, out var branchName)) return null;
+        var checkout = Checkout.Value;
+        if (checkout.AccessMode == "full")
+        {
+            Warn("Full access requires a typed task. Choose workspace or read-only access for voice.");
+            return null;
+        }
         string? expected = null;
         var workspace = RequestedAgentWorkspace;
         if (target.Local)
         {
             await GuardedAsync(async () =>
             {
-                var snapshot = await peer.RepositoryStatusAsync(target.Id);
-                var description = DescribeBranch(target, snapshot, model, workspace);
+                var snapshot = await peer.RepositoryStatusForBranchAsync(target.Id, checkout.BaseBranch);
+                var description = DescribeBranch(target with { Branch = checkout.BaseBranch ?? target.Branch },
+                    snapshot, model, workspace, branchName);
                 if (await ConfirmAsync("Use a new worktree for voice tasks?", description, "Continue"))
                     expected = snapshot.Base;
             }, submitting: true);
@@ -294,11 +302,11 @@ public sealed partial class Workbench
                 return null;
         }
 
-        if (access == null || peer != connection || closed || detail != null) return null;
+        if (access == null || peer != connection || closed || detail != null || checkout != Checkout.Value) return null;
 
         return new(target.Id, model, ViewModel.Reasoning.ForRequest(access, model), RequestedPermissions(),
             CurrentProject?.Id, expected)
-        { Delegation = RequestedDelegation, AgentWorkspace = workspace };
+        { Delegation = RequestedDelegation, AgentWorkspace = workspace, BranchName = branchName, Checkout = checkout };
     }
 
     private string VoiceTaskDescription(CodeVoiceTask? task)
@@ -309,6 +317,8 @@ public sealed partial class Workbench
         string debugging = grants?.Debug is true ? "Debugging on" : "Debugging off";
         string repository = session?.Repository ?? (Target.SelectedItem as CodeTarget)?.Name ?? "New session";
         string description = $"{repository} · {task?.Model ?? session?.Model}\n{policy} · {debugging}";
+        if (task?.BranchName is { } branchName)
+            description += $"\nTask branch  {branchName}";
         if (DelegationMode.For(task?.Delegation ?? session?.Delegation) is { } delegation)
         {
             var workspace = session == null ? AgentWorkspaceChoice.From(task?.AgentWorkspace)
@@ -545,7 +555,11 @@ public sealed partial class Workbench
             return;
 
         Recovered();
-        if (created) ShowNewVoiceSession();
+        if (created)
+        {
+            TaskBranch.Text = "";
+            ShowNewVoiceSession();
+        }
 
         await ApplyVoiceSnapshotAsync(next, created);
         if (created && access?.Projects is true && task is { ProjectId.Length: > 0 })

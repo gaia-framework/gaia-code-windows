@@ -22,9 +22,9 @@ public sealed class ReviewChecks
         };
         Heading = Outcome switch
         {
-            CheckOutcome.Failed => "Checks failed",
-            CheckOutcome.Incomplete => "Checks incomplete",
-            CheckOutcome.Passed => "Checks passed",
+            CheckOutcome.Failed => "Workspace checks failed",
+            CheckOutcome.Incomplete => "Workspace checks incomplete",
+            CheckOutcome.Passed => "Workspace checks passed",
             _ => "No test results"
         };
         Revision = review?.Revision is { Length: > 0 } revision

@@ -6,6 +6,8 @@ For the native control smoke test, run `dotnet build $app -p:GaiaSmoke=true`. Th
 
 ## Local fixtures
 
+Set `GAIA_SMOKE_PUBLICATION=1` to exercise the new-session branch field and GitHub action confirmations in an offscreen WinUI window. A synthetic loopback peer verifies Local Agent and managed creation requests, then receives the confirmed push, draft and ready requests. The test checks the destination and commit, draft title, exact branch confirmation and cancellation. It never connects to GitHub or sends a merge.
+
 Combine `GAIA_SMOKE_CHECKS=1` and `GAIA_SMOKE_GUTTERS=1` for an isolated WinUI comparison of unified and split diffs. It checks line numbers, selectable indented text, added and removed files, and file navigation.
 
 Set `GAIA_SMOKE_STOP=1` to invoke the native Stop button against the local HTTP fixture. It checks attempt targeting, recovery after a successful stop with a lost response, an interrupted status read, and a replacement run that must stay active. It also checks the chat and workspace at eight window sizes. Use a separate invocation with `GAIA_SMOKE_ENDPOINT`, `GAIA_SMOKE_PIPE` and `GAIA_SMOKE_STOP_SESSION` only to stop a designated disposable loopback task. This mode sends a real stop request and confirms the same attempt with a fresh read. Never supply production data.

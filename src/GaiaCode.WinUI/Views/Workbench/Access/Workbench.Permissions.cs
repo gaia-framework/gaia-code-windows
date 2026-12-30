@@ -13,9 +13,13 @@ public sealed partial class Workbench
     private (string? Session, long? Version, string? Target, bool? Local, CodePermissions? Permissions,
         bool Debug, bool Paired, string Eligible)? permissionOwner;
 
-    private bool CanChoosePermissions => access?.CanCreate is true && (detail == null || detail.CanContinue);
+    private string? SessionAccess => detail == null ? Checkout.Value.AccessMode : detail.AccessMode;
 
-    private string? RequestedDelegation => detail == null && DelegationPicker.SelectedItem is DelegationMode mode
+    private bool CanChoosePermissions => access?.CanCreate is true && SessionAccess != "read" &&
+        (detail == null || detail.CanContinue);
+
+    private string? RequestedDelegation => detail == null && SessionAccess != "read" &&
+        DelegationPicker.SelectedItem is DelegationMode mode
         && access?.SupportsDelegation(mode.Id) is true ? mode.Id : null;
 
     private bool configuringWorkspace;
@@ -83,6 +87,7 @@ public sealed partial class Workbench
     private void UpdatePermissions()
     {
         var target = PermissionTarget;
+        if (detail == null) Checkout.Select(target);
         var paired = access?.SessionPermissions is true;
         var names = paired ? EligibleNames(target) : [];
         var eligible = string.Join(", ", names);
@@ -106,8 +111,61 @@ public sealed partial class Workbench
         SessionDebug.Visibility = Show(paired);
         Revoke.Visibility = Show(HasSavedPermissions);
         var offered = UpdateDelegationChoices();
-        Permissions.Visibility = Show(offered || HasSavedPermissions || adjustable && (debug || names.Length > 0));
+        var advanced = offered || HasSavedPermissions || adjustable && (debug || names.Length > 0);
+        AdvancedOptions.Visibility = Show(advanced);
+        DisplayAccessLevels(target);
+        Permissions.Visibility = Show(advanced || AccessLevels.Visibility == Visibility.Visible);
         DescribePermission();
+    }
+
+    private bool settingAccess;
+
+    private void DisplayAccessLevels(CodeTarget? target)
+    {
+        settingAccess = true;
+        try
+        {
+            var mode = SessionAccess;
+            var choices = target?.AccessModes ?? [];
+            var editable = detail == null && access?.CanCreate is true;
+            var shown = false;
+            foreach (var radio in new[] { ReadMode, WorkspaceMode, FullMode })
+            {
+                var value = (string)radio.Tag;
+                var offered = editable ? choices.Contains(value) && (value != "full" || target?.Local is true) : value == mode;
+                radio.Visibility = Show(offered);
+                radio.IsEnabled = editable;
+                radio.IsChecked = offered && mode == value;
+                shown |= offered;
+            }
+            AccessLevels.Visibility = Show(shown);
+            if (shown) OptionsHeading.Text = "Permissions";
+            ModeExplanation.Text = mode switch
+            {
+                "read" => "Explore approved files without editing or running commands.",
+                "full" => CheckoutSettings.FullWarning,
+                _ => "Work in approved repositories and run configured checks."
+            };
+            GitHubSettings.NavigateUri = CheckoutSettings.GitHubSettings(pairedEndpoint);
+            GitHubSettings.Visibility = Show(GitHubSettings.NavigateUri != null);
+        }
+        finally { settingAccess = false; }
+    }
+
+    private void AccessLevelChanged(object sender, RoutedEventArgs args)
+    {
+        if (settingAccess || detail != null || sender is not RadioButton { Tag: string mode } ||
+            PermissionTarget?.AccessModes?.Contains(mode) != true) return;
+        Checkout.SetAccess(mode);
+        DebugOff.IsChecked = AskRequired.IsChecked = true;
+        UpdatePermissions();
+        RefreshBranchOptions();
+    }
+
+    private void ManageApprovedFolders(object sender, RoutedEventArgs args)
+    {
+        PermissionFlyout.Hide();
+        ManageRepository(sender, args);
     }
 
     private void ResetPermissionChoices(bool paired, bool debug, bool hasTools)
@@ -126,7 +184,7 @@ public sealed partial class Workbench
     private bool UpdateDelegationChoices()
     {
         var modes = DelegationMode.Choices(access, detail);
-        var offered = modes.Length > 0;
+        var offered = modes.Length > 0 && SessionAccess != "read";
         var before = DelegationPicker.ItemsSource as DelegationMode[];
         if (before == null || !before.SequenceEqual(modes))
         {
@@ -145,9 +203,10 @@ public sealed partial class Workbench
 
     private void FitPermissions(object _, object __)
     {
+        AdvancedOptions.IsExpanded = AccessLevels.Visibility == Visibility.Collapsed || HasSavedPermissions;
         PermissionSheet.Width = Math.Clamp(Frame.ActualWidth - 42, 200, 330);
         PermissionViewport.MaxHeight = Math.Clamp(Frame.ActualHeight - 92, 120, 660);
-        DebugChoices.Orientation = PermissionSheet.Width < 305 ? Orientation.Vertical : Orientation.Horizontal;
+        DebugChoices.Orientation = Orientation.Vertical;
         DebugChoices.Spacing = DebugChoices.Orientation == Orientation.Horizontal ? 10 : 4;
     }
 
@@ -178,7 +237,8 @@ public sealed partial class Workbench
         if (delegation != null && !granted)
             PermissionText.Text = delegation.Id == null ? "Task options" : delegation.Name;
 
-        PermissionDot.Visibility = Show(granted || HasSavedPermissions || delegation?.Id != null);
+        if (SessionAccess != null) PermissionText.Text = CheckoutSettings.Describe(SessionAccess);
+        PermissionDot.Visibility = Show(SessionAccess == "full" || granted || HasSavedPermissions || delegation?.Id != null);
         DescribePermissionScope(delegation, workspace, mode, debugging, saved);
     }
 
@@ -207,6 +267,7 @@ public sealed partial class Workbench
         if (delegation != null)
             label += $" · Delegation: {delegation.Name}";
         if (delegation?.Id != null) label += $" · {workspace.Name}";
+        if (SessionAccess != null) label = CheckoutSettings.Describe(SessionAccess) + " · " + label;
         ToolTipService.SetToolTip(Permissions, label);
         AutomationProperties.SetName(Permissions, label);
 
@@ -221,7 +282,9 @@ public sealed partial class Workbench
             (_, true) => "Changes apply when you send. Queued messages use saved session permissions.",
             _ => "This turns off after you send."
         };
-        if (!permissionsOffered)
+        if (SessionAccess == "read")
+            hint = detail == null ? "Choose access before you start. Follow-ups keep the same access." : "This session is read only.";
+        else if (!permissionsOffered)
             hint = detail == null
                 ? "Choose how agents work before starting this task. Follow-ups keep the same settings."
                 : "This task keeps the settings chosen when it started.";

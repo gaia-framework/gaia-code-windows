@@ -25,7 +25,8 @@ public sealed partial class Workbench
     private sealed record Resume(string Endpoint, EditorScope Scope, string? Id, string? Target,
         string Prompt, string? Model, ReasoningOption? Effort, string Comment, string? Revision, CodeFile? File, EditorDraft? Fallback,
         string? QuestionId, string Answer, QuestionGroup? Group, SteeringRequest? PendingSteer,
-        PromptAttachment[] Attachments, string? Delegation, string? AgentWorkspace, bool? LocalTarget);
+        PromptAttachment[] Attachments, string? Delegation, string? AgentWorkspace, bool? LocalTarget, string? BranchName,
+        CodeCheckoutOptions? Checkout = null);
     private Resume? resume;
 
     private void OnWindowActivated(object sender, WindowActivatedEventArgs args) =>
@@ -133,7 +134,8 @@ public sealed partial class Workbench
         if (connection == null) return;
         // A second outage can interrupt reauthorization after the session opens
         // but before the editor loads. Keep the original, complete draft.
-        if (resume == null && AccountScope is { } scope && (detail != null || Prompt.Text.Length > 0 || ViewModel.Attachments.HasItems))
+        if (resume == null && AccountScope is { } scope && (detail != null || Prompt.Text.Length > 0 ||
+            TaskBranch.Text.Length > 0 || ViewModel.Attachments.HasItems))
         {
             EditorDraft? fallback = null;
             if (dirty && CurrentDraft is { } file && !await PersistDraftAsync(file, debounce: false) &&
@@ -144,7 +146,8 @@ public sealed partial class Workbench
             resume = new(pairedEndpoint, scope, detail?.Id, target, Prompt.Text,
                 ActiveModel, ViewModel.Reasoning.Current, Comment.Text, detail?.Review?.Revision, dirty ? opened : null, fallback,
                 displayedQuestion?.Id, AgentAnswer.Text, group, pendingSteer, ViewModel.Attachments.Items,
-                RequestedDelegation, RequestedAgentWorkspace, PermissionTarget?.Local);
+                RequestedDelegation, RequestedAgentWorkspace, PermissionTarget?.Local, detail == null ? TaskBranch.Text : null,
+                detail == null ? Checkout.Value : null);
         }
 
         Workspace.Visibility = Visibility.Collapsed;
@@ -163,6 +166,13 @@ public sealed partial class Workbench
         if (prior.Id == null)
         {
             Target.SelectedItem = access?.Targets?.FirstOrDefault(target => target.Id == prior.Target);
+            if (Target.SelectedItem is CodeTarget target && prior.Checkout is { } checkout)
+            {
+                Checkout.Restore(target, checkout);
+                UpdatePermissions();
+            }
+            TaskBranch.Text = prior.BranchName ?? "";
+            RefreshBranchOptions();
             if (Target.SelectedItem == null) Warn("Choose a repository for your restored draft.");
         }
         else
@@ -217,7 +227,11 @@ public sealed partial class Workbench
                 AgentAnswer.Text = prior.Answer;
         }
         if (session.Review?.Revision == prior.Revision && access?.Allows(session, "comment") is true)
+        {
             Comment.Text = prior.Comment;
+            ToggleComment.IsChecked = !string.IsNullOrWhiteSpace(prior.Comment);
+            UpdateCommentEditor();
+        }
     }
 
     private void Poll(object? sender, object args) => PollWorkspace();
@@ -297,7 +311,7 @@ public sealed partial class Workbench
     {
         if (current.State == "review" && next.State != "review") ResetFiles();
         Accept(next);
-        if (HasLocalWorktree && access?.WorktreeStatus is true)
+        if (CanVerifyWorktree)
         {
             stale = agentOffline = true;
             CheckWorkspace.Content = "Verifying…";

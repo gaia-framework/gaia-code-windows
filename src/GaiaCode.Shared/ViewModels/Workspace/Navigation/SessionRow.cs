@@ -5,6 +5,7 @@ namespace GaiaCode.ViewModels;
 public sealed record SessionRow(CodeSession Session, bool Pinned, string? Project)
 {
     public string? Reference { get; init; }
+    public int RepositoryCount { get; init; } = 1;
     public string SidebarStamp => Reference ?? Updated;
     public string Repository => Session.Repository;
     public string Title => Session.Title;
@@ -31,6 +32,7 @@ public sealed record SessionRow(CodeSession Session, bool Pinned, string? Projec
             if (prefix.Length > 0) return prefix + Repository;
             if (HasQueue) return $"Follow-up queued · {Repository}";
             var state = SessionStatus.Label(Session);
+            if (RepositoryCount > 1) return $"{RepositoryCount} repositories · {state}";
             return Reference == null ? $"{Repository} · {state}" : $"{state} · {Repository}";
         }
     }

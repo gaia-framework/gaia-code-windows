@@ -32,6 +32,23 @@ public sealed class Navigator
 
     public bool IsArchived(CodeSession item) => Find(item.Id)?.ArchivedVersion == item.Version;
 
+    // Fold only into a visible top-level conversation. Search, filters, pinned
+    // tasks and work requiring attention always retain a direct route.
+    public static IEnumerable<SessionRow> GroupConversations(SessionRow[] rows, string? selected)
+    {
+        var roots = rows.Where(row => string.IsNullOrEmpty(row.Session.ParentTaskId))
+            .Select(row => row.Session.Id).ToHashSet(StringComparer.Ordinal);
+        var children = rows.Where(row => row.Session.ParentTaskId is { } parent && roots.Contains(parent))
+            .ToLookup(row => row.Session.ParentTaskId!, StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            if (row.Session.ParentTaskId is { } id && roots.Contains(id) && !row.Pinned &&
+                !row.NeedsAttention && row.Session.State != "failed" && row.Session.Id != selected) continue;
+            var count = children[row.Session.Id].Count();
+            yield return count == 0 ? row : row with { RepositoryCount = count + 1 };
+        }
+    }
+
     // Compare the leading text that fits in a typical two-line sidebar title.
     // Only visible tasks compete for a label. An ordinary row keeps its timestamp.
     public static SessionRow[] DistinguishTitles(IEnumerable<SessionRow> rows)

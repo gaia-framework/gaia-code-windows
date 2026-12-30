@@ -242,6 +242,16 @@ public partial class App
             }
             finally { workspace.Close(); }
         }
+        else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_PUBLICATION") == "1")
+        {
+            var workspace = new Workbench("publication");
+            try
+            {
+                await workspace.VerifyPublicationAsync();
+                await File.WriteAllTextAsync(path, "PASS WinUI named branch, hosted permissions, publication dialogs and cancellation");
+            }
+            finally { workspace.Close(); }
+        }
         else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_CHECKS") == "1")
         {
             var status = new Workbench();

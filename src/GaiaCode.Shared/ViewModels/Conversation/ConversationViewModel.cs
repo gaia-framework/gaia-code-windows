@@ -37,7 +37,8 @@ public sealed class ConversationViewModel
         Title = turns.LastOrDefault()?.Prompt ?? session?.Title ?? "";
         var files = turns.LastOrDefault()?.Attachments;
         Attachments = prior != null && (files ?? []).SequenceEqual(prior.Attachments ?? []) ? prior.Attachments : files;
-        Clarifications = turns.LastOrDefault()?.Clarifications ?? [];
+        // Only legacy turns without a run need the standalone reply list.
+        Clarifications = Run == null ? turns.LastOrDefault()?.Clarifications ?? [] : [];
         Steering = SteeringMessage.From(session?.Steering ?? turns.LastOrDefault()?.Steering, prior?.Steering);
         Checks = new(session?.Review);
         var latest = turns.LastOrDefault()?.Summary;

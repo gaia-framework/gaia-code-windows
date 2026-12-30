@@ -19,6 +19,8 @@ public sealed partial class SpeechSettingsPanel : UserControl
         InitializeComponent();
         AccountName.Text = string.IsNullOrWhiteSpace(catalog.Account) ? "Paired account" : catalog.Account;
         Server.Text = endpoint;
+        GitHubSettings.NavigateUri = CheckoutSettings.GitHubSettings(endpoint);
+        GitHubSettings.Visibility = GitHubSettings.NavigateUri == null ? Visibility.Collapsed : Visibility.Visible;
         Scope.Text = note;
         ThemePicker.SelectedIndex = settings.Theme;
         ThemePicker.SelectionChanged += (_, _) => settings.Theme = ThemePicker.SelectedIndex;

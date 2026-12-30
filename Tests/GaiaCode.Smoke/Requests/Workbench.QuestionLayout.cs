@@ -116,6 +116,7 @@ public sealed partial class Workbench
         AgentAnswer.Focus(FocusState.Keyboard);
         AgentAnswer.Text = "Keep my filters and add a reset option.";
         await CaptureAsync("question-custom-reply", ElementTheme.Dark);
+        Ensure(ReplyFocusRing.Visibility == Visibility.Visible);
         CheckReplyRow();
         Ensure(SendAnswer.IsEnabled && replies.All(button => button.Tag as string != AgentAnswer.Text));
         Ensure(fixture.Replies == 0 && fixture.Decisions.Count == 0);

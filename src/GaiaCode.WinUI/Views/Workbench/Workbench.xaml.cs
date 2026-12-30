@@ -525,11 +525,11 @@ public sealed partial class Workbench : Window
             RangeTo.SelectedItem is SavedRevision end && start.Value != end.Value;
         Merge.Visibility = Show(access?.MergePreview is true && CanUseTerminal && opened != null && detail?.Review != null);
         Merge.IsEnabled = discoverable && !stale;
-        LinkedButton.IsEnabled = discoverable;
+        LinkedButton.IsEnabled = RelatedRows.IsEnabled = RepositoryListButton.IsEnabled = discoverable;
         bool interactive = Interactive;
         Stop.IsEnabled = discoverable && detail?.CanStop is true;
-        Permissions.IsEnabled = Rerun.IsEnabled = Target.IsEnabled =
-            Generation.IsEnabled = Comment.IsEnabled =
+        Permissions.IsEnabled = Rerun.IsEnabled = Target.IsEnabled = BranchOptions.IsEnabled = TaskBranch.IsEnabled =
+            Generation.IsEnabled = ToggleComment.IsEnabled = Comment.IsEnabled =
             Commit.IsEnabled = Push.IsEnabled = ShowReview.IsEnabled = discoverable;
         Prompt.IsEnabled = discoverable && !awaitingSteerReceipt;
         RefreshFollowUpActions();
@@ -687,7 +687,8 @@ public sealed partial class Workbench : Window
         var selectedTarget = (Target.SelectedItem as CodeTarget)?.Id;
         Target.ItemsSource = next.Targets;
         var previous = next.Targets?.FirstOrDefault(item => item.Id == selectedTarget);
-        if (previous == null && detail == null && (!string.IsNullOrWhiteSpace(Prompt.Text) || ViewModel.Attachments.HasItems))
+        if (previous == null && detail == null && (!string.IsNullOrWhiteSpace(Prompt.Text) ||
+            !string.IsNullOrWhiteSpace(TaskBranch.Text) || ViewModel.Attachments.HasItems))
         {
             Target.SelectedItem = null;
             Warn("The selected repository is no longer available. Choose a repository for your draft.");
@@ -729,6 +730,8 @@ public sealed partial class Workbench : Window
 
     private void TargetChanged(object sender, SelectionChangedEventArgs args)
     {
+        if (BranchFlyout?.IsOpen == true) BranchFlyout.Hide();
+        RefreshBranchOptions();
         UpdateSubmitButtons();
         if (AgentDebug != null && detail == null) UpdatePermissions();
 
@@ -776,6 +779,8 @@ public sealed partial class Workbench : Window
 
     private void ResetWorkspace()
     {
+        branchRequest.Reset();
+        BranchFlyout.Hide();
         BrowserView.Disconnect();
         applyNewTaskDefault = true;
         StopSpeech();
@@ -796,6 +801,7 @@ public sealed partial class Workbench : Window
         dirty = false;
         requiresRefresh = false;
         Output.Text = Command.Text = Prompt.Text = Comment.Text = Source.Text = FileStatus.Text = ShellState.Text = "";
+        TaskBranch.Text = "";
         ClearListing();
         sideRequest++;
         sidePending = false;
@@ -815,7 +821,11 @@ public sealed partial class Workbench : Window
         bool switched = detail?.Id != snapshot.Id;
         var followLatest = switched || FollowingConversation;
         if (switched)
+        {
+            ToggleComment.IsChecked = false;
+            RelatedGroup.IsExpanded = false;
             CancelPage();
+        }
         var previousTurns = turns.Total;
         var changed = detail == null || snapshot.Id != detail.Id || detail.Version != snapshot.Version;
         var keepThread = !switched && detail?.InProgress is true && !snapshot.InProgress &&
@@ -899,11 +909,15 @@ public sealed partial class Workbench : Window
         SyncSpeech();
         var queued = live?.QueuedPrompt != null && live.InProgress;
         ConfigureGeneration(live, queued);
-        CheckWorkspace.Visibility = Show(HasLocalWorktree && access?.WorktreeStatus is true);
+        CheckWorkspace.Visibility = Show(CanVerifyWorktree);
         Queued.Visibility = Show(queued);
         QueuedAttachments.Connect(connection, live?.Id, queued ? live?.QueuedAttachments : null);
         LatestAttachments.Connect(connection, live?.Id, conversation.Attachments);
-        ShowReview.Visibility = Show(WorkspaceAvailable);
+        ShowReview.Visibility = Show(WorkspaceAvailable && !ViewModel.Related.Visible);
+        var scope = ViewModel.Related.Visible ? $"Workspace actions for {live?.Repository}" : "Workspace actions";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(RepositoryMenu, scope);
+        ToolTipService.SetToolTip(RepositoryMenu, scope);
+        BackToConversation.Visibility = Show(VisibleParent() != null);
         WorktreeActions.Visibility = Worktree.Visibility = Show(HasLocalWorktree);
         UpdatePermissions();
         Observe(RenderEvidenceAsync(live), "Couldn’t display the browser captures.");
@@ -914,15 +928,11 @@ public sealed partial class Workbench : Window
         RenderSessionActions(live, create);
         RenderWorkspaceTabs(live, interactive);
         Discussion.Visibility = Show(conversation.Discussion.Length > 0);
-        CommentForm.Visibility = Show(access?.Allows(live, "comment") is true);
         InspectRetained.Visibility = Show(access?.Allows(live, "snapshot") is true);
         Recover.Visibility = Show(access?.Allows(live, "recover") is true);
-        Rerun.Visibility = Show(access?.Allows(live, "rerun") is true);
+        UpdateRevisionActions(live);
+        RefreshBranchOptions();
         UpdateReviewChecks();
-        Commit.Visibility = Show(access?.Allows(live, "commit") is true);
-        Push.Visibility = Show(live?.Github is not true && access?.Allows(live, "push") is true);
-        ReviewActions.Visibility = Show(Rerun.Visibility == Visibility.Visible || Commit.Visibility == Visibility.Visible ||
-            Push.Visibility == Visibility.Visible);
         RenderComposer(live, create);
         rendering = false;
         UpdateSubmitButtons();

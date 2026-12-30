@@ -106,7 +106,11 @@ approved process and requires no action on a normal pull request.
 
 ## Open a pull request
 
-Target `develop`. Describe the behavior before and after the change, how to
+GitHub opens `main` by default. For feature PRs, select
+`develop` as the base before opening the PR. Maintainers cut
+`release/*` from `develop` and target `main` for the release.
+
+Describe the behavior before and after the change, how to
 reproduce it, the tests you ran and any unverified cases. Call out SDK or
 installer changes and link related work. Update user and developer guidance
 alongside the code. Check the branch build and the pull request build.

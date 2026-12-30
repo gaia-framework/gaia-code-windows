@@ -51,6 +51,8 @@ public sealed partial class Workbench
         IEnumerable<SessionRow> filtered = matches;
         if (active) filtered = matches.Where(row => row.Session.InProgress);
         if (attention) filtered = matches.Where(row => row.NeedsAttention);
+        if (!active && !attention && !archived && CurrentProject?.Id != "" && string.IsNullOrWhiteSpace(Search.Text))
+            filtered = Navigator.GroupConversations(matches, detail?.Id);
 
         var items = Navigator.DistinguishTitles(filtered);
         if (!revealSelection)

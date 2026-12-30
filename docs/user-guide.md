@@ -7,10 +7,71 @@ Start with [desktop pairing](#pair-your-desktop), [browser sharing](shared-brows
 1. On the web, open GAIA Assistant and choose **Code → Devices → Pair GAIA Code**. In Windows Assistant, choose **Code → Pair GAIA Code**.
 2. In the Windows app enter the API endpoint ending in `/api/v1` and the one-time code. Use HTTPS for remote endpoints. Plain HTTP is accepted only on loopback.
 3. Choose a session or start one against a repository offered by the server. When multiple models are configured, the model picker starts on the server default. Follow-ups use the session model by default. On servers offering `turnModels` and multiple models, choose a different model beside the next message. Refreshing keeps the draft and model choice. Narrow windows use a collapsible session list.
-4. Review the changes and checks. Add a comment, rerun checks or send a follow-up when available. Commit and push require separate confirmations and a server-advertised action. Push also requires a reviewed commit ID and a destination.
+4. Review the changes and checks. Add a **Session note**, rerun checks or send a follow-up when available. Session notes stay in GAIA and never post a GitHub review. The **Commit** and **Push** buttons require separate confirmations and server permission. A push also requires a reviewed commit ID and a destination.
 5. Choose **Disconnect** to revoke the session. A failed revocation is reported. The app keeps the Code token in memory only. Never enter an Assistant token or a model credential.
 
 The server sets a time limit on each pairing. When renewal is available, the workbench checks on activation, while you are actively working in the foreground and before a message or answer is submitted. A temporary outage delays the next renewal attempt. A poll and a submission share the same pending renewal. The app never replays your message on reconnect. Closing the window ends local access. If access expires, pair again with the same account and server to restore an unsent message, including a new task draft on servers that provide an account scope.
+
+### Choose a task branch and publish changes
+
+**Managed Docker** uses a server-managed checkout and runs commands in Docker. **Local Agent** uses the approved computer’s repository and a separate worktree pinned to the base commit you confirm. Neither option publishes changes just because the task finished.
+
+Select **…** beside the repository picker to open **Workspace settings**. The available choices depend on the selected host.
+
+- **Starting branch** is the base for your work. Opening workspace settings refreshes the available branches on either host. Open the dropdown and type part of a branch name to filter longer lists. Select a result, or press Escape to keep your current branch. On older servers, Windows uses the configured choices. Local Agent normally offers only its approved default. To include other local branches, enable **Use other local branches** when connecting that computer. Review the selected branch and commit before creating the worktree.
+- **New task branch** is where the edits land. Leave it blank for `gaia/<session-id>` or enter a new name such as `feature/calendar`. **Use automatic** resets the name. Keep it distinct from the base and existing branches. Use up to 128 ASCII letters, digits, hyphens, underscores, periods and slashes. Start each part with a letter or digit. The server validates the name. Follow-ups continue on the same branch.
+- **Additional repositories** controls what this session can delegate. For a narrower scope, clear **Allow all eligible repositories** and select individual repositories. Select none to limit the conversation to the primary repository.
+
+Ask for the work in one conversation. For example, “Update the calendar in the API and widgets, run the tests and open draft PRs. Leave both unmerged.” Review your scope before sending. When the server enables publishing in chat, an explicit request can authorize publishing after workspace checks pass.
+
+Select the repository count below a multi-repository answer to inspect all the work in the Changes panel. The highlighted first row represents your current session. Each row shows its host, branch, progress and available file and check details. Open a row to inspect its diff, choose **View checks** for results or follow the PR link to GitHub. For larger groups, search by repository, branch, host or PR number. Use **Return to parent conversation** from a linked task. The sidebar groups delegated work when the parent is visible. Search, pinned items and requests needing attention keep individual entries reachable.
+
+For manual operations, use **…** beside **Review changes** or the repository count to open **Workspace actions**. Each action applies only to the current repository. To act on a linked repository, open its row first.
+
+For a local checkout, **Verify worktree** compares the files with the saved review. If GAIA reports that the files changed, the last review and its checks remain available as history. Rerun checks and review the new changes before publishing. If the agent was unavailable, reconnect it and choose **Verify again**.
+
+1. Review the files and the results of the configured checks. Resolve failed or missing checks and verify any stale local worktree before continuing.
+2. Choose **Commit** and confirm the revision and message. The commit stays in the task checkout until you separately approve a push.
+3. When GitHub publishing is enabled for this repository and pairing, choose **Push to GitHub**. Check the destination, branch and full commit ID. A repository with an approved plain Git remote may show **Push** instead.
+4. After pushing, choose **Create draft PR** and enter a title. Review the destination and base branch. Reopen **Workspace actions** to see **Open on GitHub**, GitHub checks and the next available action. **Open on GitHub** opens the pull request in your browser when its link matches the approved repository.
+5. To request review, choose **Mark ready** and confirm. To merge, check the GitHub status, choose **Merge PR** and type the exact task branch. This updates the base branch. You can stop at any step.
+
+When your administrator enables draft creation from chat on the target and permits paired clients, explicitly requesting a draft in a direct message can authorize a commit, push and draft PR after passing workspace checks. Ask for edits only if you want to review the patch before publishing. The session shows which operations succeeded.
+
+**Workspace checks** cover the saved revision on your selected host. **GitHub checks**
+show hosted CI for the pushed commit when available. Passing workspace checks
+does not guarantee that hosted CI passed.
+
+Actions appear only when the server offers them for that session and the saved review has passing checks. GitHub permissions and repository rules still apply. A paired app never needs your GitHub token. If an operation loses its connection, refresh and inspect the branch or pull request on GitHub before trying again.
+
+#### Follow up on a draft in chat
+
+After opening a draft on **Managed Docker** or **Local Agent**, use the
+main task conversation to ask whether GitHub checks passed for the
+pushed commit. If GitHub reports no checks, the result is unknown.
+
+When an administrator enables GitHub publishing in chat, you can ask
+the coding agent in your own words to mark the linked draft ready for
+review. This can notify reviewers. To merge the pull request into its base
+branch, authorize the agent to merge in a separate chat request. You can
+also use **Workspace actions** for either operation.
+
+The agent uses typed tools bound to the task’s repository and pull request.
+Availability depends on the host grant, paired client permissions, reviewed
+revision, branch and checks. GitHub’s required approvals and branch
+protections still apply.
+
+### Permissions and GitHub
+
+Open **Settings → Manage GitHub connection** to use the paired server’s GitHub integration. The same link is available in the permissions menu beside the model. These links open the Assistant’s `/integrations/github` page on the paired server in your browser. Sign in there if necessary. No device credential is included.
+
+Choose the session access level beside the model before starting a conversation. The menu shows only levels offered by your host.
+
+- **Read only** lets the agent inspect approved files without editing them or running commands.
+- **Workspace access** permits work in approved repositories and configured checks.
+- **Full access** permits commands as your Windows user, including access to other files, credentials and signed-in developer tools. Use only with a trusted server. The server must explicitly allow this mode, and the host operator must choose it in **GAIA Local Agent → Connect → Review Code access**, read the separate warning and confirm. The tray never saves that choice for reconnect. Starting a full-access session requires a typed request and entering `FULL` in the confirmation. Canceling restores the default access level and keeps the selected branch and repository scope. Voice cannot start one. Disconnect the Local Agent to end access.
+
+An approved GitHub export and full access are separate decisions. Removing an export grant does not restrict OS-level access to tools such as the GitHub CLI in a full-access session.
 
 ### Listen and work by voice
 
@@ -205,9 +266,9 @@ hunk. Large generated lines omit token highlighting to keep review responsive.
 
 In **Changes**, choose the file list to jump to a changed file. With several
 files, filter the list by path. Selecting a folded file opens it. The file
-header's comment button offers the whole file and numbered lines on the new
+header's session note button offers the whole file and numbered lines on the new
 side of an eligible current review. Historical comparisons are read-only.
-A new review invalidates an open comment target.
+A new review invalidates the previous note location.
 
 ### System tray
 
@@ -224,14 +285,29 @@ This preference applies to the current Windows account on this PC.
 
 ## Local Agent repositories
 
+GitHub export is off by default. To enable it, use a compatible Local Agent and expand **Docker check and GitHub**. Supply a check, a pinned image and **GitHub export destination** in `owner/repo` form. The CLI equivalent adds `--github-repository owner/repo`. Verify the exact destination in the confirmation. This authorizes sending reviewed Git history, including intermediate commits, to the server. Inspect that history for sensitive data. Configure the same destination and `github.paired` on the backend. The device never needs the server’s GitHub token. Follow [the Framework grant and publication guide](https://github.com/gaia-framework/gaia-framework/blob/develop/docs/docs/using-gaia/gaia-code/server.md#work-on-a-repository-through-a-paired-local-agent).
+
 1. Open **Local repositories** on the connection screen or below the sessions list. Select **Grant access** and choose a trusted GAIA Local Agent executable that supports Code. The preview app can detect a per-user installation. Verify the path and publisher before confirming.
 2. Choose a private configuration folder. The agent can create `gaia-code.json` in it. Enter an opaque repository handle and an existing base branch. Choose the Git root and a separate private worktree folder. Keep the executable and configuration outside both folders. Restrict the configuration folder and generated key files to the agent's account.
 3. Optionally configure a check and an image pinned by SHA-256. Keep secrets out of check commands. Review the paths and permissions before granting access. Granting gives the configured agent access to source and isolated worktrees. Source excerpts and check output can reach the selected model.
-4. The administrator must register the device, handle, revision and key file securely with GAIA. Do not paste keys into chat or the app. Start the dedicated paired agent using its regular pairing configuration plus `--code-config <absolute-config-path> --allow-root <repository> --allow-root <worktrees>`. This mode offers signed Code operations only. Alternatively choose **Connect device → Choose grant file** from the Windows Local Agent preview tray. Check the displayed repository, branch, worktrees and Docker access. The tray needs one grant per file and a compatible bundled agent. The tray uses a dedicated device key. Keep that key separate from the Code app’s one-time pairing code.
+4. For an individual grant the administrator must register the device, handle, revision and key file securely with GAIA. Do not paste signing keys into chat or the client. Choose **Connect device → Choose grant file** from the Windows Local Agent tray. Check the displayed repository, branch, worktrees and Docker access. Use a separate file per individual grant. The tray uses a dedicated device key. Keep that key separate from the Code app’s one-time pairing code.
 5. Refresh GAIA Code and choose the approved repository under **New session**. Check the Local Agent name, branch and model. On **Start**, review the base commit, original checkout changes and availability of a check. The new worktree is pinned to that commit. Uncommitted changes stay in the original checkout. Availability of file edits depends on the grant. Only the configured check can run, so the terminal is hidden. During review choose **Worktree location** on an interactive grant to see the path on the agent’s computer. Copying is explicit and never launches a process. Where the server advertises `worktreeStatus`, opening or refreshing a local review compares the current tree against the review. A stale or offline warning blocks editing and approval. Reconnect the agent or rerun checks as appropriate and verify again. No recurring filesystem scan runs while idle.
 6. To remove a grant, select **Revoke** and specify the same configuration and handle. Review active work first. Remove the matching backend target as well. Revocation does not erase prior worktrees, previously generated keys or conversation history.
 
 To check for a Local Agent update, allow status access in the tray, open **Local Agent** in the client and enter the tray process ID. **Check for updates** appears only for authorized clients on a pinned build with a configured release folder. The tray owns verification, confirmation and installation.
+
+### Review a parent folder
+
+In **Local repositories**, choose **Grant access** and set **Access scope** to **Repositories in a parent folder**. Select a trusted Local Agent with folder support, a private configuration file, the folder to inspect and a separate worktree directory. Keep the agent, configuration and worktrees outside the chosen folder. Only set a shared Docker check if every repository can use the same command and pinned image.
+
+1. Select **Review** and confirm **Preview**. The Local Agent finds repositories in the folder and its subfolders and reports the current local branches. No grants change during this step.
+2. Inspect every available repository and branch. **Grant access** applies the reviewed selection together. If the selection changes, preview it again. For a smaller selection, choose a narrower folder or use **One repository** instead.
+3. The grant covers only the approved repositories. Existing grants are unchanged, future clones require another review and new folder grants have GitHub export turned off. Use an individual grant for publication.
+4. Keep all individual grants in separate files. In the Windows Local Agent tray, choose **Connect device → Choose grant file** and select the folder configuration you just reviewed. Check the server address, repositories, worktrees and branches. The connection shares the allowed paths with this server. Only the listed repository and private worktree directories are allowed.
+5. For a trusted server that supports automatic registration, have the administrator approve the device. Select **Register approved repositories with this server** and then **Connect and register**. This sends repository names, base branches, grant handles and revisions, path fingerprints and check availability. Grant signing keys stay on this PC. Leave registration off to use existing server links only.
+6. Refresh GAIA Code and choose the repository in **New session**. If it's missing, check the server's device approval and folder support. Reconnect after changing the approved folder set.
+
+To remove the folder grants, select **Revoke**, choose the same access scope and configuration, then select the original folder or enter its full path. Review the list and confirm. Disconnect the Local Agent and refresh the repository list. Ask the administrator to remove any manually linked server targets. Individual grants stay in place.
 
 ## Offline review
 
@@ -249,7 +325,7 @@ Close the dialog to continue other work while the server coordinates the steps u
 
 Use **Routines** in GAIA Assistant to schedule or cancel future runs. A schedule runs every 60 to 10,080 minutes for up to 30 runs. The paired app shows the next run in local time and the remaining count. Choose a row under **Recent runs** to review up to five previous sessions and their saved checks. Opening a run does not start another one.
 
-For a pushed GitHub session, open **View GitHub checks** to read the checks for that exact commit when available. Reopen to refresh. Partial or unavailable reports do not confirm success. Local test results are shown separately.
+When a pull request is linked, expand the **PR** row under the workspace checks. The row shows the PR number, its state and, when space allows, the short ID of the pushed commit. Choose **Open on GitHub** to read the PR or **GitHub checks** to inspect that exact pushed commit. Reopen the checks to refresh. Partial or unavailable reports do not confirm success. Workspace checks are shown separately.
 
 ## Browse large workspaces
 
@@ -334,9 +410,19 @@ A session grant applies when you send your next manual message. Queued messages 
 
 When the server requires a tool decision, expand **Review tool** or **Review all tools**. Read the proposed actions, then choose **Approve once** or **Reject**. The decision applies to that specific request. Questions and debugger permission are independent. If a different device already responded, the app reloads the task. A lost response requires a refresh before any further action.
 
+## Related repositories
+
+When a session starts work in other repositories, expand **Related repositories** in the conversation. The summary counts active tasks, tasks needing attention and pull requests. Each row shows the repository, host, branch and status. Refresh the parent session to pick up changes. Select a row to open the task and review its own files, checks and publication permissions.
+
+A pull request link checks the current session and GitHub destination before opening. If access changes, refresh the list. Actions in the parent do not approve publication for the other repositories.
+
 ## Linked tasks
 
-Choose **Linked tasks** in the sidebar of a paired workspace with project support. Select two active tasks, optionally in the same Code project. An archived task becomes eligible when a newer session version appears. Each card shows the task, repository, host, branch, model and saved review. Expand the last agent summary, changed files or individual check output. For long output, the card shows the last 8,000 characters. Narrow windows stack the two cards.
+Choose **Linked tasks** in the sidebar of a paired workspace with project support. Select two active tasks, optionally in the same Code project. To compare repositories, select one task from each repository. An archived task becomes eligible when a newer session version appears.
+
+Each card shows the task, repository, host, branch, model and saved review. It links to that task's verified pull request when available. Open the task to inspect its GitHub checks and available publication actions. Publishing affects only that task’s repository.
+
+Expand the last agent summary, changed files or individual check output. For long output, the card shows the last 8,000 characters. Narrow windows stack the two cards.
 
 Choose **Rerun checks** on either eligible review or **Rerun both checks** to submit two independent requests. A declined or stale task does not cancel a successful peer. If the server reply is lost, **Retry request** reuses only that task’s original request ID and inputs. **Refresh** rereads both tasks without running anything. Leaving the comparison discards unconfirmed retry requests after a warning.
 

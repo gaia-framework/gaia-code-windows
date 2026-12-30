@@ -153,6 +153,34 @@ public sealed partial class Workbench
 
         private (object Body, string Status) SessionResponse(string method, string route, bool authenticated, JsonElement payload)
         {
+            if (Publication != null && method == "GET" && route == "/api/v1/code/sessions/id/freshness")
+            {
+                Ensure(authenticated);
+                return (new { current = false, version = 11 }, "200 OK");
+            }
+            if (route == "/api/v1/code/targets/studio/branches")
+            {
+                Ensure(method == "GET" && authenticated);
+                return (new CodeBranches("main", ["main", "develop", "feature/reviews", "release/next", "release/stable",
+                    "mobile", .. Enumerable.Range(1, 250).Select(i => $"feature/calendar-{i:D3}")], false), "200 OK");
+            }
+            if (route == "/api/v1/code/targets/primary/branches")
+                return (new { }, "404 Not Found");
+            if (route == "/api/v1/code/repositories/status?target=studio&baseBranch=release%2Fnext")
+            {
+                Ensure(method == "GET" && authenticated);
+                return (new CodeRepositoryStatus(new string('a', 40), 0, [], true), "200 OK");
+            }
+            if (Publication != null && method == "GET" && route == "/api/v1/code/sessions/child")
+            {
+                Ensure(authenticated);
+                return (Publication with { Id = "child", Title = "Child session" }, "200 OK");
+            }
+            if (Publication != null && method == "POST" && route.StartsWith("/api/v1/code/sessions", StringComparison.Ordinal))
+            {
+                Ensure(authenticated);
+                return (PublicationReply(route, payload), "200 OK");
+            }
             if (HistoryFailure(method, route, authenticated) is { } failure) return failure;
             if (StopCase != null && route == "/api/v1/code/sessions/demo/stop")
             {
@@ -301,6 +329,7 @@ public sealed partial class Workbench
             Interactive: true, ReviewScopes: true, Projects: WithQuestions)
             {
                 BrowserSessions = WithBrowser,
+                CustomBranches = WithEffort,
                 DelegationModes = WithAgents ? ["standard", "team"] : null,
                 AgentEdits = WithAgents,
                 MediaInputs = WithMedia ? new()

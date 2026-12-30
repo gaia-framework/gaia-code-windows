@@ -12,6 +12,9 @@ public sealed partial class Workbench
     private bool HasLocalWorktree => Interactive && detail?.TargetId is { } id &&
         access?.Targets?.Any(item => item.Local && item.Id == id) is true;
 
+    private bool CanVerifyWorktree => HasLocalWorktree && access?.WorktreeStatus is true &&
+        detail is { State: "review", Review: not null, Version: > 0 };
+
     private bool stale;
     private bool agentOffline;
 
@@ -23,7 +26,7 @@ public sealed partial class Workbench
         stale = agentOffline = false;
         Recovered();
         WorkspaceWarning.IsOpen = false;
-        CheckWorkspace.Content = "Verify";
+        CheckWorkspace.Content = "Verify worktree";
     }
 
     private void SetWorkspaceStatus(bool? current)
@@ -37,28 +40,32 @@ public sealed partial class Workbench
             ? "Showing the last review. Retrying automatically. Check the paired device if the agent stays offline."
             : "This review no longer matches the files. Rerun checks and review the updated changes before committing.";
         WorkspaceWarning.IsOpen = stale;
-        CheckWorkspace.Content = stale ? "Retry" : $"Verified {DateTime.Now:t}";
+        CheckWorkspace.Content = stale ? "Verify again" : $"Verified {DateTime.Now:t}";
         UpdateControls();
     }
 
     private async Task VerifyLocalAsync()
     {
-        if (connection == null || !HasLocalWorktree || detail == null || access?.WorktreeStatus is not true) return;
+        if (!CanVerifyWorktree || connection is not { } peer || detail is not { } snapshot) return;
+        bool? current;
         try
         {
-            SetWorkspaceStatus(await connection.IsWorktreeCurrentAsync(detail));
+            current = await peer.IsWorktreeCurrentAsync(snapshot);
         }
         catch (GaiaApiException error) when (error.StatusCode == HttpStatusCode.ServiceUnavailable)
         {
-            SetWorkspaceStatus(null);
+            current = null;
         }
         catch (GaiaApiException error) when (error.StatusCode == HttpStatusCode.Conflict)
         {
-            SetWorkspaceStatus(false);
+            current = false;
         }
+        if (!closed && connection == peer && ReferenceEquals(detail, snapshot) && CanVerifyWorktree)
+            SetWorkspaceStatus(current);
     }
 
-    private static string DescribeBranch(CodeTarget target, CodeRepositoryStatus snapshot, string? model, string? workspace)
+    private static string DescribeBranch(CodeTarget target, CodeRepositoryStatus snapshot, string? model, string? workspace,
+        string? branchName)
     {
         var check = snapshot.Check ? "A repository check is configured." : "No repository check is configured.";
         var dirtyPaths = snapshot.Changed switch
@@ -69,7 +76,8 @@ public sealed partial class Workbench
         };
         var examples = snapshot.Paths.Length == 0 ? "" : "\n" + string.Join("\n", snapshot.Paths);
         var edits = workspace == null ? "" : $"\n\n{AgentWorkspaceChoice.From(workspace).Explain(true)}";
-        return $"{target.Name} · {target.Host}\n{target.Branch} · {model ?? "Default model"}{edits}\n\n" +
+        return $"{target.Name} · {target.Host}\nBase branch  {target.Branch} · {model ?? "Default model"}\n" +
+               $"Task branch  {branchName ?? "Automatic (gaia/…)"}{edits}\n\n" +
                $"Base commit\n{snapshot.Base}\n\n{dirtyPaths}{examples}\n\n{check}";
     }
 

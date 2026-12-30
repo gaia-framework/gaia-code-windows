@@ -20,6 +20,9 @@ public sealed class LinkedTaskCard
         Location = session == null ? "" : $"{session.Host}  /  {session.Branch}";
         State = session == null ? "" : $"{SessionStatus.Label(session)}  ·  {session.Model}";
         Title = session?.Title ?? "";
+        var pullRequest = PullRequestSummary.For(session);
+        PullRequestLink = pullRequest?.Link;
+        PullRequestTitle = pullRequest?.Title ?? "";
         var status = new ReviewChecks(review);
         Message = SessionStatus.Message(session, status.Heading);
         var summary = session?.History?.LastOrDefault()?.Summary;
@@ -55,6 +58,9 @@ public sealed class LinkedTaskCard
     public string Location { get; }
     public string State { get; }
     public string Title { get; }
+    public Uri? PullRequestLink { get; }
+    public string PullRequestTitle { get; }
+    public bool HasPullRequest => PullRequestLink != null;
     public string Message { get; }
     public string Summary { get; }
     public string Revision { get; }

@@ -45,7 +45,8 @@ public sealed partial class Workbench
 
     private void AdjustLayout(object sender, SizeChangedEventArgs args) => LayoutPanes();
 
-    private bool WaitingForReview => detail is { Review: null } && !Interactive && !SupportsShell;
+    private bool WaitingForReview => detail is { Review: null } && !Interactive && !SupportsShell &&
+        !ViewModel.Related.Visible;
     private bool BrowserAvailable => access?.OffersBrowser(detail) is true;
     private bool WorkspaceAvailable => detail != null && (!WaitingForReview || access?.SideChat is true || BrowserAvailable);
 
@@ -159,11 +160,13 @@ public sealed partial class Workbench
     private void UpdateReviewChecks()
     {
         if (CheckCard == null || RunFromChecks == null) return;
+        ViewModel.SetPrimaryWorktreeStale(stale);
+        UpdateRepositoryList();
         var status = ViewModel.Conversation.Checks;
         bool ready = detail?.State == "review";
         bool canRun = access?.Allows(detail, "rerun") is true;
         bool missing = status.Outcome == CheckOutcome.Missing;
-        CheckCard.Visibility = Show(ready);
+        CheckCard.Visibility = Show(ready && !ViewModel.Related.Visible);
         CheckFailure.Visibility = Show(status.Outcome == CheckOutcome.Failed);
         CheckSuccess.Visibility = Show(status.Outcome == CheckOutcome.Passed && !stale);
         CheckUnfinished.Visibility = Show(status.Outcome == CheckOutcome.Incomplete);
@@ -177,7 +180,7 @@ public sealed partial class Workbench
         };
         CheckAdvice.Visibility = Show(stale || status.PartialReview || status.Outcome != CheckOutcome.Passed);
         ViewOutput.Visibility = Show(!missing);
-        ViewOutput.Content = status.HasOutput ? "View check output" : "View check details";
+        ViewOutput.Content = "View checks";
         ViewOutput.IsEnabled = !busy && !dirty;
         RunFromChecks.Visibility = Show(canRun);
         RunFromChecks.IsEnabled = !dirty && !busy && !requiresRefresh;
@@ -223,6 +226,7 @@ public sealed partial class Workbench
 
     private void FitReviewControls(object sender, SizeChangedEventArgs args)
     {
+        RepositoryScroll.MaxHeight = Math.Clamp(args.NewSize.Height * 0.45, 116, 385);
         // Keep both revision selectors readable beside the full change count on narrow panes.
         bool compact = args.NewSize.Width < 430;
         Grid.SetRow(Changes, compact ? 1 : 0);
@@ -360,7 +364,7 @@ public sealed partial class Workbench
         };
         var message = new TextBox
         {
-            Header = "Comment",
+            Header = "Session note",
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
             MinHeight = 90,
@@ -370,8 +374,9 @@ public sealed partial class Workbench
         panel.Children.Add(Label(file.Path));
         panel.Children.Add(location);
         panel.Children.Add(message);
-        var dialog = ReadDialog("Review comment", panel);
-        dialog.PrimaryButtonText = "Add comment";
+        panel.Children.Add(Label("This note stays in the GAIA session. It won’t be posted to GitHub."));
+        var dialog = ReadDialog("Add session note", panel);
+        dialog.PrimaryButtonText = "Save note";
         dialog.CloseButtonText = "Cancel";
         dialog.DefaultButton = ContentDialogButton.None;
         dialog.IsPrimaryButtonEnabled = false;

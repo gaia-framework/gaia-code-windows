@@ -1,4 +1,5 @@
 using Gaia.Sdk.Code;
+using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -18,12 +19,14 @@ public sealed partial class Workbench
             MaxHeight = Math.Clamp(Frame.ActualHeight - 210, 130, 500)
         },
         XamlRoot = Frame.XamlRoot,
+        RequestedTheme = Frame.ActualTheme,
         DefaultButton = ContentDialogButton.Close,
         CloseButtonText = "Done"
     };
 
     private async void HostedChecksClick(object sender, RoutedEventArgs args)
     {
+        RevisionFlyout.Hide();
         if (detail is not { } selected || access?.CanInspectCi(selected) is not true || connection == null) return;
         await GuardedAsync(async () =>
         {
@@ -32,11 +35,14 @@ public sealed partial class Workbench
             var list = new StackPanel { Spacing = 10 };
             void Add(string text) => list.Children.Add(new TextBlock
             { Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+            if (result.Checks.Length > 0) Add($"Overall status · {result.State}");
             Add($"Pushed commit\n{result.Sha}");
             if (result.Truncated) Add("Only part of the check list is available.");
             if (result.Checks.Length == 0) Add("No checks reported for this commit.");
-            foreach (var check in result.Checks) Add($"{check.Status} · {check.Name}");
-            await ReadDialog(result.Summary, list).ShowAsync();
+            foreach (var check in result.Checks) Add($"{check.Name} · {char.ToUpperInvariant(check.Status[0])}{check.Status[1..]}");
+            var title = PublicationAction.PullRequestLink(selected) is { } link
+                ? $"GitHub checks · PR #{link.Segments[^1]}" : "GitHub checks";
+            await ReadDialog(title, list).ShowAsync();
         });
     }
 

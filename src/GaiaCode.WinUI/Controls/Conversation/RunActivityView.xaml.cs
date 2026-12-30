@@ -70,7 +70,7 @@ public sealed partial class RunActivityView : UserControl
         run = next;
         RefreshAgents(next?.Agents);
         if (!choseDisclosure)
-            updatesOpen = ShowToolsByDefault && next?.Updates.Any(step => !step.IsMessage) == true;
+            updatesOpen = ShowToolsByDefault && next?.Timeline.Any(step => !step.IsMessage || step.IsClarification) is true;
         Visibility = Show(next != null);
         if (next == null)
         {

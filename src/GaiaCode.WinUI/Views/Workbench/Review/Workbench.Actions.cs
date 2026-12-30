@@ -4,6 +4,7 @@ using Gaia.Sdk.Core;
 using Gaia.Sdk.Code;
 using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace GaiaCode.Views;
@@ -18,7 +19,8 @@ public sealed partial class Workbench
             await StoreGroupAsync(debounce: false);
 
         if (!dirty && !ViewModel.Attachments.HasItems && string.IsNullOrWhiteSpace(Comment.Text) && string.IsNullOrWhiteSpace(Prompt.Text) &&
-            string.IsNullOrWhiteSpace(Command.Text) && string.IsNullOrWhiteSpace(Question.Text) &&
+            string.IsNullOrWhiteSpace(TaskBranch.Text) && string.IsNullOrWhiteSpace(Command.Text) &&
+            string.IsNullOrWhiteSpace(Question.Text) &&
             (group != null || string.IsNullOrWhiteSpace(AgentAnswer.Text))) return true;
 
         if (!await ConfirmAsync("Discard unsaved changes?", "Any unsaved file edits or drafts will be lost.", "Discard"))
@@ -27,7 +29,7 @@ public sealed partial class Workbench
         return await RemoveDraftAsync();
     }
 
-    private async Task<bool> ConfirmAsync(string title, string text, string accept, TextBox? message = null)
+    private async Task<bool> ConfirmAsync(string title, string text, string accept, TextBox? message = null, string? exact = null)
     {
         var panel = new StackPanel { Spacing = 10 };
         panel.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
@@ -37,25 +39,46 @@ public sealed partial class Workbench
             Title = title,
             Content = new ScrollViewer { Content = panel, MaxHeight = 380 },
             XamlRoot = Frame.XamlRoot,
+            RequestedTheme = Frame.ActualTheme,
+            CornerRadius = new CornerRadius(10),
             DefaultButton = ContentDialogButton.Close,
             PrimaryButtonText = accept,
             CloseButtonText = "Cancel",
             IsPrimaryButtonEnabled = message == null
         };
         if (message != null)
-            message.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(message.Text);
+            message.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(message.Text) &&
+                (exact == null || message.Text == exact);
 
         return await dialog.ShowAsync() == ContentDialogResult.Primary && !closed;
     }
 
     private sealed record TurnRequest(string? Id, long? Version, string? Target, string? Model, CodeReasoning Reasoning,
-        string? Base, string Text, bool Debug, CodePermissions? Grants, string Media, string? Delegation, string? AgentWorkspace);
+        string? Base, string Text, bool Debug, CodePermissions? Grants, string Media, string? Delegation, string? AgentWorkspace,
+        string? BranchName, string? GithubHead, CodeCheckoutOptions? Checkout);
+
+    private bool TryTaskBranch(CodeTarget target, out string? branchName)
+    {
+        var choice = BranchSelection(target);
+        branchName = choice.Name;
+        if (Checkout.Issue(target, access) is { } issue)
+        {
+            Warn(issue);
+            return false;
+        }
+        if (choice.Issue == null) return true;
+        Warn(choice.Issue);
+        if (BranchOptions.IsLoaded && !BranchFlyout.IsOpen) BranchFlyout.ShowAt(BranchOptions);
+        return false;
+    }
 
     private async void Submit(object sender, RoutedEventArgs args)
     {
         if (access?.CanCreate is not true || connection is not { } peer || !CanSubmitDraft()) return;
         var target = detail == null ? Target.SelectedItem as CodeTarget : null;
         if (detail == null && target == null) return;
+        string? branchName = null;
+        if (target != null && !TryTaskBranch(target, out branchName)) return;
         var model = access.CanChooseModel(detail) ? Generation.Model : null;
         if (model != null && access.SelectModel(model) != model) return;
         var reasoning = ViewModel.Reasoning.ForRequest(access, ActiveModel);
@@ -67,7 +90,8 @@ public sealed partial class Workbench
         var workspace = RequestedAgentWorkspace;
         var files = ViewModel.Attachments.Items.Select(item => item.File.Id).ToArray();
         var request = new TurnRequest(detail?.Id, detail?.Version, target?.Id, model, reasoning,
-            null, prompt, debug, grants, string.Join(",", files), delegation, workspace);
+            null, prompt, debug, grants, string.Join(",", files), delegation, workspace, branchName,
+            PublicationAction.ComposerHead(detail), target == null ? null : Checkout.Value);
         await GuardedAsync(() => PrepareTurnAsync(peer, target, request, files, project), submitting: true);
     }
 
@@ -78,13 +102,30 @@ public sealed partial class Workbench
         if (!Current() || access == null) return;
         if (target?.Local is true)
         {
-            var snapshot = await peer.RepositoryStatusAsync(target.Id);
-            var description = DescribeBranch(target, snapshot, request.Model ?? access.Model, request.AgentWorkspace);
-            if (!await ConfirmAsync("Start in a new worktree?", description, "Start")) return;
+            var start = request.Checkout?.BaseBranch;
+            var snapshot = await peer.RepositoryStatusForBranchAsync(target.Id, start);
+            var description = DescribeBranch(target with { Branch = start ?? target.Branch }, snapshot,
+                request.Model ?? access.Model, request.AgentWorkspace, request.BranchName);
+            if (request.Checkout?.AccessMode == "full")
+            {
+                var input = new TextBox { Header = "Type FULL to confirm", IsSpellCheckEnabled = false };
+                if (!await ConfirmAsync("Start with full access?", CheckoutSettings.FullWarning + "\n\n" + description,
+                    "Start with full access", input, "FULL"))
+                {
+                    if (Current() && ReferenceEquals(target, Target.SelectedItem) && Checkout.Value == request.Checkout)
+                    {
+                        Checkout.ResetAccess(target);
+                        UpdatePermissions();
+                        RefreshBranchOptions();
+                    }
+                    return;
+                }
+            }
+            else if (!await ConfirmAsync("Start in a new worktree?", description, "Start")) return;
             request = request with { Base = snapshot.Base };
         }
 
-        if (!Current()) return;
+        if (!Current() || target != null && (!ReferenceEquals(target, Target.SelectedItem) || Checkout.Value != request.Checkout)) return;
         if (files.Length > 0 && !await UploadAttachmentsAsync()) return;
         if (Current()) await PostTurnAsync(peer, request, files, project);
     }
@@ -99,9 +140,14 @@ public sealed partial class Workbench
 
         var options = new CodeTurnOptions(request.Model, request.Reasoning, request.Debug, request.Grants)
         {
-            AttachmentIds = files
+            AttachmentIds = files,
+            GithubHead = request.GithubHead
         };
-        var agents = new CodeAgentOptions(request.Delegation, request.AgentWorkspace);
+        var agents = new CodeAgentOptions(request.Delegation, request.AgentWorkspace)
+        {
+            BranchName = request.BranchName,
+            Checkout = request.Checkout
+        };
         var next = detail switch
         {
             { } prior => await peer.Sessions.SubmitTurnAsync(prior.Id, key, prior.Version,
@@ -116,6 +162,7 @@ public sealed partial class Workbench
         permissionOwner = null;
         ViewModel.Attachments.Clear();
         Prompt.Text = "";
+        TaskBranch.Text = "";
         ResetFiles();
         Accept(next);
         if (request.Target == null)
@@ -155,17 +202,80 @@ public sealed partial class Workbench
 
     private async void RunChecks(object sender, RoutedEventArgs args) => await ActAsync("rerun");
 
+    private void UpdateRevisionActions(CodeSession? session)
+    {
+        ToggleComment.Visibility = Show(access?.Allows(session, "comment") is true);
+        Rerun.Visibility = Show(access?.Allows(session, "rerun") is true);
+        Commit.Visibility = Show(access?.Allows(session, "commit") is true);
+        var next = PublicationAction.For(access, session);
+        Push.Tag = next?.Action;
+        Push.Content = next == null ? "" : $"{next.Label}…";
+        Push.Visibility = Show(next != null);
+        RenderPublication(session, next);
+        UpdateCommentEditor();
+    }
+
+    private (string? Session, Uri? Link) publicationGroup;
+
+    private void RenderPublication(CodeSession? session, PublicationAction? next)
+    {
+        var pullRequest = PullRequestSummary.For(session);
+        var status = pullRequest?.Title ?? PublicationAction.Status(session);
+        var link = pullRequest?.Link;
+        if (publicationGroup != (session?.Id, link))
+        {
+            publicationGroup = (session?.Id, link);
+            RevisionFlyout.Hide();
+        }
+        PublicationStatus.Text = pullRequest?.ShortHead is { Length: > 0 } head ? $"{status} · {head}" : status;
+        PublicationStatus.Visibility = Show(status.Length > 0);
+        PublicationTarget.Text = session?.Destination ?? "";
+        PublicationTarget.Visibility = Show(PublicationTarget.Text.Length > 0);
+        OpenPullRequest.NavigateUri = link;
+        OpenPullRequest.Content = "Open on GitHub";
+        OpenPullRequest.Visibility = Show(link != null);
+        RepositoryMenu.Visibility = Show(next != null || link != null || status.Length > 0 ||
+            ReviewActions.Children.OfType<Microsoft.UI.Xaml.Controls.Primitives.ButtonBase>()
+                .Any(item => item.Visibility == Visibility.Visible));
+    }
+
+    private void UpdateCommentEditor()
+    {
+        var open = ToggleComment.Visibility == Visibility.Visible && ToggleComment.IsChecked.GetValueOrDefault();
+        CommentForm.Visibility = Show(open);
+        ToggleComment.Content = !open && !string.IsNullOrWhiteSpace(Comment.Text) ? "Edit note" : "Session note";
+    }
+
+    private void ToggleReviewComment(object sender, RoutedEventArgs args)
+    {
+        RevisionFlyout.Hide();
+        UpdateCommentEditor();
+        if (CommentForm.Visibility == Visibility.Visible)
+        {
+            Comment.Focus(FocusState.Programmatic);
+            Comment.StartBringIntoView();
+        }
+    }
+
     private async void AddComment(object sender, RoutedEventArgs args) => await ActAsync("comment");
 
     private async void CommitClick(object sender, RoutedEventArgs args) => await ActAsync("commit");
 
-    private async void PushClick(object sender, RoutedEventArgs args) => await ActAsync("push");
+    private async void PushClick(object sender, RoutedEventArgs args)
+    {
+        if (Push.Tag is string action && action == PublicationAction.For(access, detail)?.Action)
+            await ActAsync(action);
+    }
 
-    private Task ActAsync(string action) => GuardedAsync(() => ApplyReviewActionAsync(action));
+    private Task ActAsync(string action)
+    {
+        RevisionFlyout.Hide();
+        return GuardedAsync(() => ApplyReviewActionAsync(action));
+    }
 
     private async Task ApplyReviewActionAsync(string action)
     {
-        if (connection == null || detail == null || access?.Allows(detail, action) is not true || dirty) return;
+        if (connection is not { } peer || detail is not { } session || access?.Allows(session, action) is not true || dirty) return;
         string? body = null;
         if (action == "recover" &&
             !await ConfirmAsync("Verify retained checkout?", $"{detail.Repository} · {detail.Host}\n{detail.Branch}\nReview  {detail.Review?.Revision}\n\nVerify the retained files against this review. No interrupted command or queued follow-up will run again.", "Verify")) return;
@@ -175,15 +285,20 @@ public sealed partial class Workbench
             if (body.Length == 0) return;
         }
 
-        if (action is "commit" or "push")
+        if (action is "commit" or "push" or "draft" or "ready" or "merge")
         {
-            var publication = await ConfirmPublicationAsync(detail, connection, action);
-            if (!publication.Accepted) return;
+            var publication = await ConfirmPublicationAsync(session, peer, action);
+            if (!publication.Accepted || stale) return;
             body = publication.Message;
         }
 
-        var result = await connection.Sessions.ActAsync(Guid.NewGuid(), detail, action, body);
-        if (action == "comment") Comment.Text = "";
+        if (closed || connection != peer || detail != session || dirty || access?.Allows(session, action) is not true) return;
+        var result = await peer.Sessions.ActAsync(Guid.NewGuid(), session, action, body);
+        if (action == "comment")
+        {
+            Comment.Text = "";
+            ToggleComment.IsChecked = false;
+        }
         else ResetFiles();
         Accept(result);
     }
@@ -191,17 +306,10 @@ public sealed partial class Workbench
     private async Task<(bool Accepted, string? Message)> ConfirmPublicationAsync(CodeSession session,
         CodeConnection peer, string action)
     {
-        if (action == "push" && session.Github is true) return (false, null);
         await VerifyLocalAsync();
-        if (stale || detail != session || connection != peer) return (false, null);
+        if (closed || stale || !ReferenceEquals(detail, session) || connection != peer) return (false, null);
 
-        var target = session.PublicationSummary;
-        if (action == "push")
-        {
-            var approved = await ConfirmAsync("Push the reviewed commit?",
-                $"{target}\n{session.CommitSha}\nDestination: {session.Destination}", "Push");
-            return (approved, null);
-        }
+        if (action != "commit") return await ConfirmRemoteActionAsync(session, action);
 
         if (CanStage && (await peer.DiffAsync(session.Id, "staged")).Files is { Length: > 0 } &&
             (await peer.DiffAsync(session.Id, "unstaged")).Files is { Length: > 0 })
@@ -211,8 +319,29 @@ public sealed partial class Workbench
         }
         var note = new TextBox { Header = "Commit message", MaxLength = 500 };
         var commit = await ConfirmAsync("Commit all reviewed changes?",
-            $"{target}\nPushing requires separate approval.", "Commit", note);
+            $"{session.PublicationSummary}\nPushing requires separate approval.", "Commit", note);
         return (commit, note.Text.Trim());
+    }
+
+    private async Task<(bool Accepted, string? Message)> ConfirmRemoteActionAsync(CodeSession session, string action)
+    {
+        var publication = PublicationAction.For(access, session);
+        if (publication == null || publication.Action != action) return (false, null);
+        var exact = action == "merge" ? session.Branch : null;
+        var field = action switch
+        {
+            "draft" => new TextBox { Header = "Pull request title", MaxLength = 200 },
+            "merge" => new TextBox
+            {
+                Header = "Type the full task branch to confirm",
+                PlaceholderText = session.Branch,
+                IsSpellCheckEnabled = false,
+                IsTextPredictionEnabled = false
+            },
+            _ => null
+        };
+        var approved = await ConfirmAsync(publication.Prompt, publication.Details, publication.Label, field, exact);
+        return (approved && publication == PublicationAction.For(access, detail), exact ?? field?.Text.Trim());
     }
 
     private void ResetFiles()
