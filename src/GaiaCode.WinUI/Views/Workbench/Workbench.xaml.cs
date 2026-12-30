@@ -155,10 +155,15 @@ public sealed partial class Workbench : Window
     {
         // Keep the virtualized list bounded. On short windows the whole navigation area
         // can scroll while the app header and connection controls stay reachable.
-        const double minimum = 426;
-        SidebarContent.Height = Math.Max(minimum, args.NewSize.Height);
+        const double listHeight = 144;
+        var rows = SidebarContent.RowDefinitions;
+        var minimum = rows.Where(row => row.Height.IsAuto).Sum(row => row.ActualHeight)
+            + SidebarContent.RowSpacing * (rows.Count - 1)
+            + SidebarContent.Padding.Top + SidebarContent.Padding.Bottom + listHeight;
+        var available = SidebarViewport.ActualHeight;
+        SidebarContent.Height = Math.Max(minimum, available);
         SidebarViewport.VerticalScrollMode =
-            args.NewSize.Height < minimum ? ScrollMode.Enabled : ScrollMode.Disabled;
+            available < minimum ? ScrollMode.Enabled : ScrollMode.Disabled;
     }
 
     private async void InspectTray(object sender, RoutedEventArgs args)
@@ -365,7 +370,7 @@ public sealed partial class Workbench : Window
         Forget.Visibility = Visibility.Collapsed;
         access = null;
         ViewModel.Disconnect();
-        ActiveOnly.IsChecked = Archived.IsChecked = false;
+        ActiveOnly.IsChecked = AttentionOnly.IsChecked = Archived.IsChecked = false;
         SessionFilter.ItemsSource = null;
         Project.ItemsSource = null;
         ProjectList.Visibility = Visibility.Visible;
@@ -374,7 +379,6 @@ public sealed partial class Workbench : Window
         lastRoutine = null;
         Target.ItemsSource = Sessions.ItemsSource = null;
         visibleRows = [];
-        visibleGroups = [];
         ToolTipService.SetToolTip(WorkspaceTools, null);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(WorkspaceTools, "Connection and workspace tools");
         Search.Text = ServerName.Text = Ticket.Password = "";
@@ -500,7 +504,8 @@ public sealed partial class Workbench : Window
         Renew.IsEnabled = Forget.IsEnabled = Ticket.IsEnabled = ConnectButton.IsEnabled = Refresh.IsEnabled = Disconnect.IsEnabled =
             Sessions.IsEnabled = Create.IsEnabled = !value;
         AddProject.IsEnabled = ManageProject.IsEnabled = QuickPinProject.IsEnabled = !value;
-        ActiveOnly.IsEnabled = Archived.IsEnabled = SessionFilter.IsEnabled = Project.IsEnabled = Pin.IsEnabled = Move.IsEnabled = Scope.IsEnabled = Patch.IsEnabled =
+        ActiveOnly.IsEnabled = AttentionOnly.IsEnabled = Archived.IsEnabled = SessionFilter.IsEnabled = Project.IsEnabled =
+            Pin.IsEnabled = Move.IsEnabled = Scope.IsEnabled = Patch.IsEnabled =
             SidePane.IsHitTestVisible = !value;
         UpdateControls();
     }

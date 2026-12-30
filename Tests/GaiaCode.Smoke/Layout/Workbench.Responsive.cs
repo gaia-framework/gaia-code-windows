@@ -36,7 +36,7 @@ public sealed partial class Workbench
             await Task.Delay(200);
             Ensure(ProjectList.Visibility == Visibility.Collapsed && SessionFilter.IsEnabled);
             SessionFilter.SelectedIndex = 1;
-            Ensure(CurrentProject?.Id == "" && Project.SelectedIndex == -1 && visibleRows.Length == 0);
+            Ensure(CurrentProject?.Id == "" && Project.SelectedIndex == -1 && visibleRows.Count == 0);
             store = await api.PinSessionAsync(store.Version, id, true);
             navigator.Load(store);
             RefreshProjects();

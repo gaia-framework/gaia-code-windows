@@ -165,11 +165,13 @@
                             </Grid>
                             <Grid Grid.Row="1" Margin="0,0,0,3">
                                 <TextBox x:Name="Search" Padding="34,5,8,5" PlaceholderText="Search sessions"
-                                         TextChanged="Filter" AutomationProperties.Name="Filter sessions"/>
+                                         TextChanged="Filter" AutomationProperties.Name="Filter sessions"
+                                         AutomationProperties.HelpText="Find a title, project, repository, branch, host, model, status or #ID"
+                                         ToolTipService.ToolTip="Search by title, project, repository, branch, host, model, status or #ID"/>
                                 <FontIcon Glyph="&#xE721;" FontSize="14" HorizontalAlignment="Left" Margin="11,0,0,0"
                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" IsHitTestVisible="False"/>
                             </Grid>
-                            <Grid Grid.Row="2" x:Name="ProjectsBar" RowDefinitions="Auto,Auto,Auto" Visibility="Collapsed">
+                            <Grid Grid.Row="2" x:Name="ProjectsBar" RowDefinitions="Auto,Auto,Auto" Visibility="Collapsed" SizeChanged="FitSidebar">
                                 <Grid.Resources>
                                     <!-- The native item presenter draws its rounded highlight four pixels inside
                                          each edge. Offset the lists to align the fill with the search field. -->
@@ -198,11 +200,11 @@
                                     <Button x:Name="ToggleProjects" Style="{StaticResource SubtleButtonStyle}" Click="ToggleProjectList"
                                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="6,4"
                                             AutomationProperties.Name="Collapse projects">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                             <FontIcon x:Name="ProjectChevron" Glyph="&#xE70D;" FontSize="11"/>
-                                            <TextBlock x:Name="ProjectTitle" Text="Projects" FontSize="13" FontWeight="SemiBold"
+                                            <TextBlock Grid.Column="1" x:Name="ProjectTitle" Text="Projects" FontSize="13" FontWeight="SemiBold"
                                                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                        </StackPanel>
+                                        </Grid>
                                     </Button>
                                     <Button Grid.Column="1" x:Name="AddProject" Click="CreateProject" Style="{StaticResource SubtleButtonStyle}"
                                             AutomationProperties.Name="New project" ToolTipService.ToolTip="New project">
@@ -231,31 +233,30 @@
                                                Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                 </Grid>
                             </Grid>
-                            <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
-                                <TextBlock x:Name="SessionHeading" Text="Recent" Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}"/>
-                                <ToggleButton x:Name="ActiveOnly" Grid.Column="1" Visibility="Collapsed" Click="ChooseActive"
-                                              FontSize="12" Padding="8,3" ToolTipService.ToolTip="Filter to queued, running and stopping sessions"/>
-                                <ToggleButton x:Name="Archived" Grid.Column="2" Content="Archived" ToolTipService.ToolTip="Show or hide archived sessions" Click="ChooseArchive" Visibility="Collapsed" FontSize="12" Padding="8,3" AutomationProperties.Name="Show archived sessions"/>
+                            <Grid Grid.Row="3" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="6" SizeChanged="FitSidebar">
+                                <TextBlock x:Name="SessionHeading" Text="Recent" Margin="6,0,0,0" VerticalAlignment="Center"
+                                           TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}"/>
+                                <ToggleButton x:Name="Archived" Grid.Column="1" Content="Archived" ToolTipService.ToolTip="Show or hide archived sessions" Click="ChooseArchive" Visibility="Collapsed" FontSize="12" Padding="8,3" AutomationProperties.Name="Show archived sessions"/>
+                                <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                    <ToggleButton x:Name="ActiveOnly" Visibility="Collapsed" Click="ChooseActive" Margin="0,6,0,0"
+                                                  FontSize="12" Padding="8,3" ToolTipService.ToolTip="Show queued, running and stopping sessions"/>
+                                    <ToggleButton x:Name="AttentionOnly" Grid.Column="1" Visibility="Collapsed" Click="ChooseAttention" Margin="0,6,0,0"
+                                                  FontSize="12" Padding="8,3" ToolTipService.ToolTip="Show questions, approvals and blocked sessions"/>
+                                </Grid>
                             </Grid>
                             <ListView x:Name="Sessions" Grid.Row="4" Margin="-4,0" Padding="0,0,0,4" IsItemClickEnabled="True" ItemClick="OpenSession" SelectionMode="Single" AutomationProperties.Name="Sessions">
-                                <ListView.GroupStyle>
-                                    <GroupStyle>
-                                        <GroupStyle.HeaderTemplate>
-                                            <DataTemplate>
-                                                <TextBlock Text="{Binding Heading}" Margin="5,6,6,4"
-                                                           Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold"
-                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                           AutomationProperties.HeadingLevel="Level2" TextTrimming="CharacterEllipsis"/>
-                                            </DataTemplate>
-                                        </GroupStyle.HeaderTemplate>
-                                    </GroupStyle>
-                                </ListView.GroupStyle>
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="vm:SessionRow">
                                         <Grid RowDefinitions="Auto,Auto" RowSpacing="5" Padding="0,9,4,9"
                                               ToolTipService.ToolTip="{Binding Details}" AutomationProperties.Name="{Binding Details}"
                                               ContextRequested="SessionMenu">
-                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+                                                <FontIcon Grid.Column="1" Glyph="&#xE840;" FontSize="12" Margin="6,0,0,0"
+                                                          Visibility="{x:Bind Pinned}" AutomationProperties.AccessibilityView="Raw"
+                                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            </Grid>
                                             <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                                                 <FontIcon Glyph="{Binding ActivityIcon}" FontSize="12" VerticalAlignment="Center"
                                                           AutomationProperties.Name="{Binding Activity}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
@@ -269,7 +270,7 @@
                                 </ListView.ItemTemplate>
                             </ListView>
                             <Border Grid.Row="4" VerticalAlignment="Bottom" Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" IsHitTestVisible="False"/>
-                            <StackPanel Grid.Row="5" x:Name="SidebarActions" Spacing="6">
+                            <StackPanel Grid.Row="5" x:Name="SidebarActions" Spacing="6" SizeChanged="FitSidebar">
                                 <Button x:Name="LinkedButton" Click="LinkedClick" Visibility="Collapsed"
                                         AutomationProperties.Name="Linked tasks" ToolTipService.ToolTip="Linked tasks"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Style="{StaticResource SubtleButtonStyle}">

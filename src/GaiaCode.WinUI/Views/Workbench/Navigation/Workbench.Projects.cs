@@ -28,7 +28,12 @@ public sealed partial class Workbench
         }
         bool open = ProjectList.Visibility == Visibility.Visible;
         ProjectChevron.Glyph = open ? "\uE70D" : "\uE76C";
-        AutomationProperties.SetName(ToggleProjects, open ? "Collapse projects" : "Expand projects");
+        var scope = !open && CurrentProject is { Id.Length: > 0 } project ? project.Title : null;
+        ProjectTitle.Text = scope ?? "Projects";
+        var toggle = open ? "Collapse projects" : "Expand projects";
+        if (scope != null) toggle += $", filtering by {scope}";
+        AutomationProperties.SetName(ToggleProjects, toggle);
+        ToolTipService.SetToolTip(ToggleProjects, toggle);
         QuickPinProject.Visibility = ManageProject.Visibility = Show(!string.IsNullOrEmpty(CurrentProject?.Id));
         bool pinned = CurrentProject?.Pinned is true;
         ProjectPinGlyph.Glyph = pinned ? "\uE77A" : "\uE718";
@@ -97,7 +102,7 @@ public sealed partial class Workbench
 
     private void SelectAllSessions()
     {
-        ActiveOnly.IsChecked = Archived.IsChecked = false;
+        ActiveOnly.IsChecked = AttentionOnly.IsChecked = Archived.IsChecked = false;
         if (SessionFilter.Items.Count > 0) SessionFilter.SelectedIndex = 0;
         if (Search.Text.Length > 0) Search.Text = "";
         else FilterSessions();

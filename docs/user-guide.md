@@ -83,11 +83,23 @@ Use **Stop task** to interrupt the active run. **Stopping task…** means the re
 
 Select the context meter to see how much of the latest request’s usable input window was consumed, the reserved output allowance and whether the count was measured or estimated. The meter disappears when that information is unavailable. Run-wide token totals remain in **Inspect run details**.
 
-Choose **Active** in the sessions pane to focus on queued, running and stopping tasks within the current search and project. Choose it again to return to the full list. Opening **Archived** clears this filter. While the pane is open and the window has focus, GAIA Code periodically checks the status of other running tasks without opening their conversations. Use **Refresh** to check immediately or discover sessions started elsewhere.
+### Find a session
 
-For similar session titles in the same repository, a short branch or session reference replaces the time in the list. Hover over the row for the full title, branch, and timestamp.
+**All sessions** shows one **Recent** list across projects. Pinned sessions stay in that list with a pin beside their title. Choose **Pinned** to see just pinned sessions, or choose a project to see its sessions. The selected project name stays visible when you collapse **Projects**.
 
-The navigation pane loads all available pages and groups sessions into Pinned, named projects and Recent. Filter by project, host, branch or repository. Search for **Completed** to find finished tasks. Open the task to review its changes and check results. When available, **Archive** moves an inactive session into **Archived**. Choose **Restore** to return it to the main list. If the session changes on another device, its new version is active again. The Assistant session picker still includes archived tasks. When the backend offers Code projects, use **+** next to **Projects**. Select a project and use its pin button or open the menu for rename and removal. The chevron collapses the project list. A new session started with a project selected shows its destination above the repository picker. Creating the session and assigning its project are separate requests. If assignment cannot be confirmed, look in **All sessions** before retrying the move. Right-click a session to pin it or move it, or use the corresponding buttons above its conversation. **Pinned** filters the session list independently of pinned project ordering. Removing a project leaves its sessions available.
+Search within the current view by title, project, repository, branch, host, model or status. Search for **Completed** to find finished tasks. For similar titles in one repository, a short branch or session reference replaces the time. Hover over a row for its full details. Type `#` followed by part of a session ID to find it. Clearing search restores the current project and status filter without closing the conversation.
+
+- **Active** shows queued, running and stopping tasks.
+- **Needs you** shows questions, approvals and blocked tasks. A session with multiple requests appears once.
+- Select the same filter again to clear it. **Archived** clears both filters. Choose **Restore** to return an archived session to the main list. A new version on another device also brings it back. The Assistant session picker still includes archived tasks.
+
+While the pane is open and the window has focus, GAIA Code checks the status of other running tasks without opening their conversations. Rows stay in place during background updates. Choose **Refresh** to restore recent order or discover sessions started elsewhere.
+
+### Organize projects
+
+Use **+** next to **Projects** to create a project. Select a project to pin, rename or remove it. Pinning a project moves it up the project list. It leaves the pins on individual sessions unchanged. Right-click a session to pin or move it, or use the buttons above its conversation. Removing a project keeps its sessions available.
+
+When you start a session with a project selected, its destination appears above the repository picker. Starting a session and assigning its project are separate requests. If the assignment cannot be confirmed, look in **All sessions** before retrying the move.
 
 The workspace panel supports a split or expanded view. Narrow windows keep the conversation visible until you open a tool. Close the panel to return to the conversation and use **Open workspace** to reopen it.
 
