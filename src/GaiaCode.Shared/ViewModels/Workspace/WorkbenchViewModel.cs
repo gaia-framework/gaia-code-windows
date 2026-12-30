@@ -63,6 +63,30 @@ public sealed partial class WorkbenchViewModel : ObservableObject
             .OrderByDescending(item => item.UpdatedAt).ToArray();
     }
 
+    // A single summary request keeps other running tasks current. Never replace the
+    // selected conversation or resurrect a session removed by a concurrent refresh.
+    public bool UpdateBackgroundSessions(IEnumerable<CodeSession> incoming)
+    {
+        var updates = incoming.ToDictionary(session => session.Id, StringComparer.Ordinal);
+        CodeSession[]? changed = null;
+        for (var index = 0; index < Sessions.Length; index++)
+        {
+            var session = Sessions[index];
+            if (!session.InProgress || session.Id == Current?.Id ||
+                !updates.TryGetValue(session.Id, out var next) || next.Version < session.Version ||
+                next.Version == session.Version && next.UpdatedAt <= session.UpdatedAt)
+                continue;
+
+            changed ??= (CodeSession[])Sessions.Clone();
+            changed[index] = SummaryOnly(next);
+        }
+
+        if (changed == null) return false;
+
+        Sessions = changed;
+        return true;
+    }
+
     public void ClearSelection()
     {
         Attachments.Clear();

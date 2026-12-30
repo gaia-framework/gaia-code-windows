@@ -56,7 +56,16 @@ public partial class App
     }
     private static async Task<bool> TryShellChecksAsync(string path)
     {
-        if (Environment.GetEnvironmentVariable("GAIA_SMOKE_STOP") == "1")
+        if (Environment.GetEnvironmentVariable("GAIA_SMOKE_SESSIONS") == "1")
+        {
+            var workspace = new Workbench("sessions");
+            try
+            {
+                await File.WriteAllTextAsync(path, await workspace.VerifyConcurrentSessionsAsync());
+            }
+            finally { workspace.Close(); }
+        }
+        else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_STOP") == "1")
         {
             var workspace = new Workbench();
             try

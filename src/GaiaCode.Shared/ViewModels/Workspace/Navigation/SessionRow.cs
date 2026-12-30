@@ -5,6 +5,8 @@ namespace GaiaCode.ViewModels;
 public sealed record SessionRow(CodeSession Session, bool Pinned, string? Project)
 {
     public string Heading { get; init; } = "";
+    public string? Reference { get; init; }
+    public string SidebarStamp => Reference ?? Updated;
     public bool StartsGroup => Heading.Length > 0;
     public string Repository => Session.Repository;
     public string Title => Session.Title;
@@ -30,7 +32,7 @@ public sealed record SessionRow(CodeSession Session, bool Pinned, string? Projec
             if (prefix.Length > 0) return prefix + Repository;
             if (HasQueue) return $"Follow-up queued · {Repository}";
             var state = Session.State == "review" ? "Review" : Session.StateLabel;
-            return $"{Repository} · {state}";
+            return Reference == null ? $"{Repository} · {state}" : $"{state} · {Repository}";
         }
     }
     public string PinLabel => Pinned ? "Unpin session" : "Pin session";
@@ -58,6 +60,7 @@ public sealed record SessionRow(CodeSession Session, bool Pinned, string? Projec
         }
     }
 
-    public string Details => $"{Title}\n{Label}\n{Branch}\n{Status}";
+    public string Details => $"{Title}\n{Label}\n{Branch}\n{Status}" +
+        (Reference?.StartsWith('#') is true ? $"\nSession {Reference}" : "");
     public string Status => $"{Activity}  ·  {Session.UpdatedAt.ToLocalTime():G}";
 }

@@ -97,11 +97,11 @@ public sealed partial class Workbench
 
     private void SelectAllSessions()
     {
+        ActiveOnly.IsChecked = Archived.IsChecked = false;
         if (SessionFilter.Items.Count > 0) SessionFilter.SelectedIndex = 0;
-        Search.Text = "";
+        if (Search.Text.Length > 0) Search.Text = "";
+        else FilterSessions();
     }
-
-    private void ChooseArchive(object sender, RoutedEventArgs args) => FilterSessions();
 
     private async void ArchiveCurrent(object sender, RoutedEventArgs args) => await ArchiveCurrentAsync();
 

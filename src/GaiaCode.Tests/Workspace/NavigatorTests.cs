@@ -32,6 +32,79 @@ public sealed class NavigatorTests
     }
 
     [Fact]
+    public void RefreshOnlyReplacesChangedRowsAndRejectsMovedGroupBoundariesBeforeUpdating()
+    {
+        var session = new CodeSession("first", "Task", "Repo", "main", "host", "model", "running",
+            1, DateTimeOffset.UnixEpoch);
+        var pinned = new SessionRow(session, true, null) { Heading = "Pinned" };
+        var other = new SessionRow(session with { Id = "other" }, false, null) { Heading = "Recent" };
+        var groups = SessionGroup.FromRows([pinned, other]);
+        var finished = other with { Session = other.Session with { State = "review" } };
+        var raised = 0;
+        foreach (var group in groups) group.Rows.CollectionChanged += (_, _) => raised++;
+
+        Assert.True(SessionGroup.TryRefresh(groups, [pinned, finished]));
+        Assert.Same(pinned, Assert.Single(groups[0].Rows));
+        Assert.Same(finished, Assert.Single(groups[1].Rows));
+        Assert.True(SessionGroup.TryRefresh(groups, [pinned, finished]));
+        Assert.False(SessionGroup.TryRefresh(groups, [finished, pinned]));
+        Assert.False(SessionGroup.TryRefresh(groups, [pinned]));
+        Assert.Equal(1, raised);
+    }
+
+    [Fact]
+    public void KeepOrderKeepsTheFirstRowHeadingAndRejectsMembershipChanges()
+    {
+        var item = new CodeSession("item", "Task", "Repo", "main", "host", "model", "running",
+            1, DateTimeOffset.UnixEpoch);
+        var first = new SessionRow(item, false, null) { Heading = "Recent" };
+        var next = new SessionRow(item with { Id = "next" }, false, null);
+        var updated = next with { Heading = first.Heading, Session = next.Session with { Version = 2 } };
+
+        var ordered = SessionGroup.KeepOrder([first, next], [updated, first with { Heading = "" }]);
+        Assert.Equal(first, ordered[0]);
+        Assert.Equal(updated with { Heading = "" }, ordered[1]);
+
+        SessionRow[] replacement = [first, next with { Pinned = true }];
+        Assert.Same(replacement, SessionGroup.KeepOrder([first, next], replacement));
+    }
+
+    [Fact]
+    public void SameRepositoryAndLongSharedPrefixShowBranchesAndRetainFullDetails()
+    {
+        var navigator = new Navigator();
+        const string prompt = "Create a new workspace file called result.txt containing only ";
+        var first = new CodeSession("a", prompt + "one", "Calendar",
+            "gaia/17341234-0abf-4f61-b16e-262bfdcc51a1", "host", "model", "running", 1, DateTimeOffset.UtcNow);
+        var second = first with { Id = "b", Title = prompt + "two", Branch = "gaia/b1234567-0abf-4f61-b16e-262bfdcc51a1" };
+        var other = first with { Id = "c", Repository = "Other" };
+        var list = navigator.Sections([first, second, other], "", null, false).ToArray();
+
+        Assert.Equal("gaia/17341234", list[0].SidebarStamp);
+        Assert.Equal("gaia/b1234567", list[1].SidebarStamp);
+        Assert.Equal(list[2].Updated, list[2].SidebarStamp);
+        Assert.Contains(first.Title, list[0].Details);
+        Assert.Contains(first.Branch, list[0].Details);
+        Assert.Contains(list[0].Status, list[0].Details);
+        Assert.Null(Assert.Single(navigator.Sections([first, second], "only two", null, false)).Reference);
+    }
+
+    [Fact]
+    public void DuplicateTitlesOnOneBranchKeepDistinctLabelsAcrossReordering()
+    {
+        var navigator = new Navigator();
+        var first = new CodeSession("a-12345678", "Repeat", "Calendar", "main", "host", "model", "running",
+            1, DateTimeOffset.UtcNow);
+        var second = first with { Id = "b-12345678" };
+        var list = navigator.Sections([first, second], "", null, false).ToArray();
+        var reversed = navigator.Sections([second, first], "", null, false).ToArray();
+
+        Assert.NotEqual(list[0].SidebarStamp, list[1].SidebarStamp);
+        Assert.Equal(list[0].SidebarStamp, reversed[1].SidebarStamp);
+        Assert.Contains(list[0].SidebarStamp, list[0].Details);
+    }
+
+    [Fact]
     public void SearchTrimsInputAndPreservesPhrasesAcrossFields()
     {
         var nav = new Navigator();

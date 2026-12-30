@@ -61,6 +61,7 @@ public sealed class ConversationViewModel
             _ => ""
         };
         Question = OpenQuestion(session);
+        PendingActivity = DescribePendingActivity(session);
         Queued = session?.QueuedPrompt ?? "";
         QueuedLabel = session?.QueuedPrompt == null ? "" : $"Queued follow-up · {session.QueuedModel ?? session.Model}";
         if (session?.QueuedReasoningEffort is { Length: > 0 } effort && QueuedLabel.Length > 0)
@@ -68,6 +69,21 @@ public sealed class ConversationViewModel
         Results = Checks.Output;
         Discussion = string.Join("\n\n", (session?.Comments ?? []).OfType<CodeComment>()
             .Select(comment => $"{comment.Path} {comment.Line}\n{comment.Body}".Trim()));
+    }
+
+    private string DescribePendingActivity(CodeSession? session)
+    {
+        if (Run != null || Question != null || session?.Approval != null ||
+            !string.IsNullOrWhiteSpace(Summary) || !string.IsNullOrWhiteSpace(TurnSummary) ||
+            session?.Compaction?.State == "compacting")
+            return "";
+
+        return session?.State switch
+        {
+            "queued" => "Waiting to start…",
+            "running" => "Working…",
+            _ => ""
+        };
     }
 
     private static ConversationTurn[] ProjectHistory(CodeTurn[] turns, int start, ConversationTurn[] prior)
@@ -108,6 +124,7 @@ public sealed class ConversationViewModel
     public string TurnSummary { get; }
     public string Context { get; }
     public string Compaction { get; }
+    public string PendingActivity { get; }
     public CodePendingQuestion? Question { get; }
     public string Queued { get; }
     public string QueuedLabel { get; }

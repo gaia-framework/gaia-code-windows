@@ -85,6 +85,7 @@ public sealed partial class Workbench : Window
         Closed += (_, _) =>
         {
             closed = true;
+            sidebarRead.Cancel();
             BrowserView.Close();
             uploading.Cancel();
             CancelPage();
@@ -300,6 +301,7 @@ public sealed partial class Workbench : Window
             if (capabilities.Projects) navigator.Load(await candidate.ProjectsAsync());
             access = capabilities;
             ViewModel.ReplaceSessions(list);
+            ScheduleSidebarRead(list.Length);
             connection = candidate;
         }
         catch
@@ -355,13 +357,15 @@ public sealed partial class Workbench : Window
         await ReleaseShellAsync();
         var previous = connection;
         timer.Stop();
+        sidebarRead.Reset();
+        nextSidebarRead = 0;
         connection = null;
         Renewal.IsOpen = false;
         PairHeader.Text = "Connect a workspace";
         Forget.Visibility = Visibility.Collapsed;
         access = null;
         ViewModel.Disconnect();
-        Archived.IsChecked = false;
+        ActiveOnly.IsChecked = Archived.IsChecked = false;
         SessionFilter.ItemsSource = null;
         Project.ItemsSource = null;
         ProjectList.Visibility = Visibility.Visible;
@@ -370,6 +374,7 @@ public sealed partial class Workbench : Window
         lastRoutine = null;
         Target.ItemsSource = Sessions.ItemsSource = null;
         visibleRows = [];
+        visibleGroups = [];
         ToolTipService.SetToolTip(WorkspaceTools, null);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(WorkspaceTools, "Connection and workspace tools");
         Search.Text = ServerName.Text = Ticket.Password = "";
@@ -495,7 +500,7 @@ public sealed partial class Workbench : Window
         Renew.IsEnabled = Forget.IsEnabled = Ticket.IsEnabled = ConnectButton.IsEnabled = Refresh.IsEnabled = Disconnect.IsEnabled =
             Sessions.IsEnabled = Create.IsEnabled = !value;
         AddProject.IsEnabled = ManageProject.IsEnabled = QuickPinProject.IsEnabled = !value;
-        Archived.IsEnabled = SessionFilter.IsEnabled = Project.IsEnabled = Pin.IsEnabled = Move.IsEnabled = Scope.IsEnabled = Patch.IsEnabled =
+        ActiveOnly.IsEnabled = Archived.IsEnabled = SessionFilter.IsEnabled = Project.IsEnabled = Pin.IsEnabled = Move.IsEnabled = Scope.IsEnabled = Patch.IsEnabled =
             SidePane.IsHitTestVisible = !value;
         UpdateControls();
     }
@@ -634,6 +639,7 @@ public sealed partial class Workbench : Window
         if (dirty && !await ConfirmAsync("Reload the file?", "This discards unsaved file edits. Message drafts are kept.", "Reload")) return;
         if (dirty && !await RemoveDraftAsync()) return;
 
+        sidebarRead.Reset();
         var next = await connection.Sessions.RefreshCapabilitiesAsync();
         if (next?.DraftScope != access?.DraftScope)
         {
@@ -653,6 +659,7 @@ public sealed partial class Workbench : Window
         var selected = list.FirstOrDefault(item => item.Id == detail?.Id);
         access = next;
         ViewModel.ReplaceSessions(list);
+        ScheduleSidebarRead(list.Length);
         RefreshProjects();
         RefreshTargets(next);
         if (selected != null)
@@ -703,41 +710,6 @@ public sealed partial class Workbench : Window
             await LoadFilesAsync();
             if (path != null) await RestoreFileAsync(path);
         }
-    }
-
-    private void Filter(object sender, TextChangedEventArgs args) => FilterSessions();
-
-    private SessionRow[] visibleRows = [];
-
-    private void FilterSessions()
-    {
-        if (Sessions == null) return;
-        bool archived = Archived.IsChecked is true;
-        var items = navigator.Sections(sessions, Search.Text, CurrentProject?.Id, access?.Archive is true ? archived : null).ToArray();
-        SessionHeading.Text = items.Length switch
-        {
-            0 when Search.Text.Length > 0 => "No matches",
-            0 when archived => "No archived sessions",
-            0 when CurrentProject?.Id == "" => "No pinned sessions",
-            0 => "No sessions yet",
-            _ when archived => $"{items.Length} archived",
-            1 => "1 session",
-            _ => $"{items.Length} sessions"
-        };
-        if (!visibleRows.SequenceEqual(items))
-        {
-            var source = new Microsoft.UI.Xaml.Data.CollectionViewSource
-            {
-                IsSourceGrouped = true,
-                ItemsPath = new PropertyPath(nameof(SessionGroup.Rows)),
-                Source = SessionGroup.FromRows(items)
-            };
-            Sessions.ItemsSource = source.View;
-            visibleRows = items;
-        }
-        var match = Sessions.Items.OfType<SessionRow>().FirstOrDefault(row => row.Session.Id == detail?.Id);
-        Sessions.SelectedItem = match;
-        if (match != null && !closed) Sessions.ScrollIntoView(match);
     }
 
     private async void StartNew(object sender, RoutedEventArgs args)
@@ -853,7 +825,8 @@ public sealed partial class Workbench : Window
             requestedPane = false;
         }
         turns.Accept(snapshot.Id, ViewModel.Conversation, followLatest);
-        if (Archived.IsChecked is true && !navigator.IsArchived(snapshot))
+        // A status update must not pull the user out of the archive they are browsing.
+        if (switched && Archived.IsChecked.GetValueOrDefault() && !navigator.IsArchived(snapshot))
             Archived.IsChecked = false;
         if (changed)
         {
@@ -861,7 +834,7 @@ public sealed partial class Workbench : Window
         }
 
         if (switched || priorSessions != sessions)
-            FilterSessions();
+            FilterSessions(revealSelection: switched);
         Render();
         if (followLatest && !turns.HasLater) FollowConversation(snapshot.Id, previousTurns, switched);
     }

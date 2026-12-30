@@ -50,10 +50,16 @@ public sealed partial class Workbench
     private void TrackPairingActivity()
     {
         Activated += OnWindowActivated;
-        var pointer = new PointerEventHandler((_, _) => pairing.RecordInput(DateTimeOffset.UtcNow));
+        void TrackInput()
+        {
+            tailRequest++;
+            pairing.RecordInput(DateTimeOffset.UtcNow);
+        }
+
+        var pointer = new PointerEventHandler((_, _) => TrackInput());
         Frame.AddHandler(UIElement.PointerPressedEvent, pointer, true);
         Frame.AddHandler(UIElement.PointerWheelChangedEvent, pointer, true);
-        Frame.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, _) => pairing.RecordInput(DateTimeOffset.UtcNow)), true);
+        Frame.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, _) => TrackInput()), true);
     }
 
     private async Task RenewIfDueAsync(CodeConnection peer, bool active)
@@ -224,10 +230,13 @@ public sealed partial class Workbench
         polling = true;
         try
         {
-            await CheckPairingAsync(peer, foreground && Visible &&
-                AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized });
+            var interactive = foreground && Visible &&
+                AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized };
+            await CheckPairingAsync(peer, interactive);
             if (closed || busy || sending || peer != connection || peer.ExpiresAt <= DateTimeOffset.UtcNow) return;
             if (retryRead.Pending && !retryRead.Due(Environment.TickCount64)) return;
+            if (interactive && Workspace.IsPaneOpen && !retryRead.Pending)
+                Observe(RefreshActiveSessionsAsync(peer), "Couldn’t update other sessions.");
             if (pendingVoiceRead != null && !dirty)
                 await RefreshVoiceSessionAsync();
             else if (detail != null && (ShouldPollSession(detail) || agentOffline))

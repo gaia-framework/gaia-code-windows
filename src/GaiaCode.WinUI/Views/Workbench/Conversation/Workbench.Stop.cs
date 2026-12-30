@@ -125,6 +125,7 @@ public sealed partial class Workbench
     private void UpdateStopNotice()
     {
         var visible = pendingStop != null || detail?.State == "stopping";
+        PendingActivity.Visibility = Show(!visible && ViewModel.Conversation.PendingActivity.Length > 0);
         StopNotice.Visibility = Show(visible);
         StopSpinner.IsActive = visible;
         StopNoticeText.Text = visible ? "Stopping task…" : "";
