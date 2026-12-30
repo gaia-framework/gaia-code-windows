@@ -64,21 +64,26 @@ public sealed partial class Workbench
                 return;
             }
 
-            var message = command.Revoke
-                ? "The Local Agent revoked this grant. Remove the matching backend target and refresh sessions. Check any running task before continuing."
-                : "The Local Agent saved this grant. Ask your administrator to register the handle and key file privately. In the Local Agent tray, choose Connect device and select this private configuration. Refresh the repository list when the agent is online.";
-            if (command.GitHubRepository.Length > 0)
-                message += $"\n\nVerify the grant lists {command.GitHubRepository} and configure the same GitHub destination on the server.";
-            await new ContentDialog
-            {
-                XamlRoot = Frame.XamlRoot,
-                RequestedTheme = Frame.ActualTheme,
-                Title = command.Revoke ? "Grant revoked" : "Local grant saved",
-                Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
-                CloseButtonText = "Done"
-            }.ShowAsync();
+            await ShowGrantResultAsync(command);
             return;
         }
+    }
+
+    private async Task ShowGrantResultAsync(LocalGrant command)
+    {
+        var message = command.Revoke
+            ? "The Local Agent revoked this grant. Remove the matching backend target and refresh sessions. Check any running task before continuing."
+            : "The Local Agent saved this grant. Ask your administrator to register the handle and key file privately. In the Local Agent tray, choose Connect device and select this private configuration. Refresh the repository list when the agent is online.";
+        if (command.GitHubRepository.Length > 0)
+            message += $"\n\nVerify the grant lists {command.GitHubRepository} and configure the same GitHub destination on the server.";
+        await new ContentDialog
+        {
+            XamlRoot = Frame.XamlRoot,
+            RequestedTheme = Frame.ActualTheme,
+            Title = command.Revoke ? "Grant revoked" : "Local grant saved",
+            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+            CloseButtonText = "Done"
+        }.ShowAsync();
     }
 
     private static string Explain(LocalGrant value)

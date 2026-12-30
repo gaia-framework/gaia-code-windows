@@ -22,6 +22,7 @@ public sealed partial class Workbench
     private sealed partial class ToolsFixture : IDisposable
     {
         private const string ReviewModel = "Review";
+        private const string Success = "200 OK";
         private const string ServiceUnavailable = "503 Service Unavailable";
         private const string VoiceExchangeRoute = "/api/v1/code/voice/exchange";
         private const string VoiceHistoryRoute = "/api/v1/code/voice/history?";
@@ -141,7 +142,7 @@ public sealed partial class Workbench
                     Preparing--;
                     return (new { message = "Attachment is still being prepared" }, "409 Conflict");
                 }
-                return (MediaReply(route, payload), "200 OK");
+                return (MediaReply(route, payload), Success);
             }
             if (Endurance != null && route == VoiceExchangeRoute)
             {
@@ -151,36 +152,42 @@ public sealed partial class Workbench
             return SessionResponse(method, route, authenticated, payload);
         }
 
-        private (object Body, string Status) SessionResponse(string method, string route, bool authenticated, JsonElement payload)
+        private (object Body, string Status)? PublicationResponse(string method, string route, bool authenticated, JsonElement payload)
         {
             if (Publication != null && method == "GET" && route == "/api/v1/code/sessions/id/freshness")
             {
                 Ensure(authenticated);
-                return (new { current = false, version = 11 }, "200 OK");
+                return (new { current = false, version = 11 }, Success);
             }
             if (route == "/api/v1/code/targets/studio/branches")
             {
                 Ensure(method == "GET" && authenticated);
                 return (new CodeBranches("main", ["main", "develop", "feature/reviews", "release/next", "release/stable",
-                    "mobile", .. Enumerable.Range(1, 250).Select(i => $"feature/calendar-{i:D3}")], false), "200 OK");
+                    "mobile", .. Enumerable.Range(1, 250).Select(i => $"feature/calendar-{i:D3}")], false), Success);
             }
             if (route == "/api/v1/code/targets/primary/branches")
                 return (new { }, "404 Not Found");
             if (route == "/api/v1/code/repositories/status?target=studio&baseBranch=release%2Fnext")
             {
                 Ensure(method == "GET" && authenticated);
-                return (new CodeRepositoryStatus(new string('a', 40), 0, [], true), "200 OK");
+                return (new CodeRepositoryStatus(new string('a', 40), 0, [], true), Success);
             }
             if (Publication != null && method == "GET" && route == "/api/v1/code/sessions/child")
             {
                 Ensure(authenticated);
-                return (Publication with { Id = "child", Title = "Child session" }, "200 OK");
+                return (Publication with { Id = "child", Title = "Child session" }, Success);
             }
             if (Publication != null && method == "POST" && route.StartsWith("/api/v1/code/sessions", StringComparison.Ordinal))
             {
                 Ensure(authenticated);
-                return (PublicationReply(route, payload), "200 OK");
+                return (PublicationReply(route, payload), Success);
             }
+            return null;
+        }
+
+        private (object Body, string Status) SessionResponse(string method, string route, bool authenticated, JsonElement payload)
+        {
+            if (PublicationResponse(method, route, authenticated, payload) is { } publication) return publication;
             if (HistoryFailure(method, route, authenticated) is { } failure) return failure;
             if (StopCase != null && route == "/api/v1/code/sessions/demo/stop")
             {
@@ -200,7 +207,7 @@ public sealed partial class Workbench
                 FailStatusRead = false;
                 return (new { message = "Reconnect to read status." }, ServiceUnavailable);
             }
-            return (Respond(route, payload), "200 OK");
+            return (Respond(route, payload), Success);
         }
 
         private (object Body, string Status)? HistoryFailure(string method, string route, bool authenticated)

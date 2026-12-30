@@ -59,9 +59,9 @@ public sealed class RelatedRepositoryRow(CodeRelatedTask task, bool primary = fa
     public string Location => $"{task.Host} · {task.Branch}";
     public bool Active => task.State is "running" or "queued" or "stopping";
     public bool NeedsAttention => stale || task.NeedsInput || task.State is "failed" or "blocked" ||
-        FailedChecks || task.Truncated is true || IncompleteChecks;
-    private bool FailedChecks => task.Checks?.Contains("failed") is true;
-    private bool IncompleteChecks => task.State == "review" && task.Checks?.Any(check => check is not ("passed" or "failed")) is true;
+        FailedChecks || task.Truncated.GetValueOrDefault() || IncompleteChecks;
+    private bool FailedChecks => (task.Checks ?? []).Contains("failed");
+    private bool IncompleteChecks => task.State == "review" && (task.Checks ?? []).Any(check => check is not ("passed" or "failed"));
     public string Status => task.State switch
     {
         _ when stale => "Verify worktree",
@@ -74,14 +74,13 @@ public sealed class RelatedRepositoryRow(CodeRelatedTask task, bool primary = fa
     public string OpenLabel => $"{(IsCurrent ? "Current repository" : "Open repository")} · {Repository} · {Location} · {Summary}";
     public string Summary => Status + (task.ChangedFiles switch
     {
-        _ when task.Truncated is true => " · Incomplete diff",
+        _ when task.Truncated.GetValueOrDefault() => " · Incomplete diff",
         1 => " · 1 changed file",
         >= 0 => $" · {task.ChangedFiles} changed files",
         _ => ""
     }) + (!stale && task.State == "review" && HasChecks && !FailedChecks && !IncompleteChecks ? " · Checks passed" : "");
     public string PullRequestTitle { get; } = PublicationAction.PullRequestNumber(task.PullRequest) is { } number
-        ? "PR #" + number + " · " + (task.MergedSha is { Length: > 0 } ? "Merged" :
-              task.PullRequestReady is true ? "Ready for review" : "Draft") : "";
+        ? $"PR #{number} · {PullRequestSummary.State(task.MergedSha, task.PullRequestReady)}" : "";
     public bool HasPullRequest => PullRequestTitle.Length > 0;
     public string PullRequestLabel => $"Open {Repository} {PullRequestTitle} on GitHub";
     public string ChecksLabel => $"View checks for {Repository}";

@@ -129,13 +129,15 @@ public sealed partial class Workbench
             await GuardedAsync(ExpireAsync);
     }
 
+    private bool HasWorkspaceDraft => detail != null || Prompt.Text.Length > 0 ||
+        TaskBranch.Text.Length > 0 || ViewModel.Attachments.HasItems;
+
     private async Task ExpireAsync()
     {
         if (connection == null) return;
         // A second outage can interrupt reauthorization after the session opens
         // but before the editor loads. Keep the original, complete draft.
-        if (resume == null && AccountScope is { } scope && (detail != null || Prompt.Text.Length > 0 ||
-            TaskBranch.Text.Length > 0 || ViewModel.Attachments.HasItems))
+        if (resume == null && AccountScope is { } scope && HasWorkspaceDraft)
         {
             EditorDraft? fallback = null;
             if (dirty && CurrentDraft is { } file && !await PersistDraftAsync(file, debounce: false) &&

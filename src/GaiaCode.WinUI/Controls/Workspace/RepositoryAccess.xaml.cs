@@ -9,7 +9,7 @@ public sealed partial class RepositoryAccess : UserControl
 {
     private readonly Window owner;
     private bool Revoke => this.Mode.SelectedItem == this.Mode.Items[1];
-    private bool ParentScope => Scope.SelectedIndex == 1;
+    private bool ParentScope => this.Scope.SelectedIndex == 1;
 
     public RepositoryAccess(Window window)
     {

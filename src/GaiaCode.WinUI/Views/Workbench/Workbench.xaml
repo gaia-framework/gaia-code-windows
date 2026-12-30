@@ -651,9 +651,8 @@
                                         AutomationProperties.Name="Workspace settings">
                                     <FontIcon Glyph="&#xE712;" FontSize="16"/>
                                     <Button.Flyout>
-                                        <Flyout x:Name="BranchFlyout" Placement="BottomEdgeAlignedRight" Opening="PrepareWorkspaceSettings"
-                                                FlyoutPresenterStyle="{StaticResource SettingsPresenter}"
-                                                Opened="LoadStartingBranches" Closed="CloseBranchPicker">
+                                        <Flyout x:Name="BranchFlyout" Placement="BottomEdgeAlignedRight"
+                                                FlyoutPresenterStyle="{StaticResource SettingsPresenter}">
                                             <ScrollViewer x:Name="BranchScroll" MaxHeight="560" HorizontalScrollBarVisibility="Disabled">
                                             <StackPanel x:Name="BranchSheet" Width="390" Spacing="12" Padding="18" Style="{StaticResource SettingsSurface}">
                                                 <TextBlock Text="Workspace settings" Style="{ThemeResource SubtitleTextBlockStyle}"/>
@@ -673,8 +672,7 @@
                                                         </Grid>
                                                         <DropDownButton.Flyout>
                                                             <Flyout x:Name="BranchChoices" Placement="BottomEdgeAlignedLeft"
-                                                                    FlyoutPresenterStyle="{StaticResource SettingsPresenter}"
-                                                                    Opening="PrepareBranchChoices" Opened="FocusBranchChoices">
+                                                                    FlyoutPresenterStyle="{StaticResource SettingsPresenter}">
                                                                 <StackPanel x:Name="BranchList" Padding="8" Spacing="6" Style="{StaticResource SettingsSurface}">
                                                                     <TextBox x:Name="BranchSearch" TextChanged="SearchStartingBranches"
                                                                              PlaceholderText="Search branches" AutomationProperties.Name="Search starting branches"

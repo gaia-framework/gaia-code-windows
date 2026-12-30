@@ -5,39 +5,47 @@ namespace GaiaCode.ViewModels;
 /// <summary>One separately confirmed operation on the reviewed commit, never a sequence of automatic steps.</summary>
 public sealed record PublicationAction(string Action, string Label, string Prompt, string Details)
 {
+    private const string Merge = "merge";
+
     public static PublicationAction? For(CodeCapabilities? access, CodeSession? session)
     {
         if (access == null || session == null) return null;
-        var hosted = session.Github is true;
+        var hosted = session.Github.GetValueOrDefault();
 
         // An older Assistant may advertise push and draft globally. A paired Code
         // client also requires a grant on the particular GitHub session.
         bool Offered(string action) => access.Allows(session, action) &&
-            (!hosted || session.GithubActions?.Contains(action, StringComparer.Ordinal) is true) &&
-            (action is not ("ready" or "merge") || PullRequestLink(session) != null);
+            (!hosted || (session.GithubActions ?? []).Contains(action, StringComparer.Ordinal)) &&
+            (action is not ("ready" or Merge) || PullRequestLink(session) != null);
 
         (string Action, string Label, string Prompt)? next = session switch
         {
             _ when Offered("push") => ("push", hosted ? "Push to GitHub" : "Push", "Push the reviewed commit?"),
             _ when Offered("draft") => ("draft", "Create draft PR", "Open a draft pull request on GitHub?"),
             _ when Offered("ready") => ("ready", "Mark ready", "Mark the draft ready for review?"),
-            _ when Offered("merge") => ("merge", "Merge PR", "Merge the pull request on GitHub?"),
+            _ when Offered(Merge) => (Merge, "Merge PR", "Merge the pull request on GitHub?"),
             _ => null
         };
         if (next is not { } choice) return null;
 
+        return Describe(access, session, choice, hosted);
+    }
+
+    private static PublicationAction Describe(CodeCapabilities access, CodeSession session,
+        (string Action, string Label, string Prompt) choice, bool hosted)
+    {
         var target = access.Targets?.FirstOrDefault(item => item.Id == session.TargetId);
         var destination = session.Destination;
         var baseBranch = session.BaseBranch ?? target?.Branch;
         var suffix = $" / {session.Branch} → {baseBranch}";
-        if (hosted && target != null && destination?.EndsWith(suffix, StringComparison.Ordinal) == true)
+        if (hosted && target != null && destination != null && destination.EndsWith(suffix, StringComparison.Ordinal))
             destination = destination[..^suffix.Length];
         var details = $"Destination  {destination}\n";
         if (session.CommitSha != session.Review?.Revision)
             details += $"Commit  {session.CommitSha}\n";
         if (session.PullRequest is { Length: > 0 } url) details += $"Pull request  {url}\n";
         if (hosted && !string.IsNullOrWhiteSpace(baseBranch)) details += $"Base branch  {baseBranch}\n";
-        if (choice.Action == "merge") details += "This will update the pull request’s base branch.\n";
+        if (choice.Action == Merge) details += "This will update the pull request’s base branch.\n";
 
         return new(choice.Action, choice.Label, choice.Prompt, $"{details}\n{session.PublicationSummary}");
     }
@@ -54,10 +62,10 @@ public sealed record PublicationAction(string Action, string Label, string Promp
 
     public static string Status(CodeSession? session)
     {
-        if (session?.Github is not true) return "";
+        if (session is not { Github: true }) return "";
         if (session.MergedSha is { Length: > 0 }) return "Merged on GitHub";
         if (session.PullRequest != null)
-            return session.PullRequestReady is true ? "Ready for review" : "Draft pull request";
+            return session.PullRequestReady.GetValueOrDefault() ? "Ready for review" : "Draft pull request";
         if (session.HasPushTarget)
             return session.Pushed == session.CommitSha ? "Pushed to GitHub" : "Committed · Not pushed";
         return session.Pushed != null ? "Earlier commit pushed to GitHub" : "";

@@ -4,11 +4,11 @@ Run these commands from the root of this repository in PowerShell 7 on x64 Windo
 
 ## Build from source
 
-The preview uses an exact [Gaia.Sdk source revision](https://github.com/gaia-framework/gaia-windows/tree/b577578a8b90b09c3c1d6a4c4b94230c1091d7ac). Create a separate sibling checkout for that SDK. The helper packs it, restores the solution, builds the app, compares the SDK binary with the fresh build and runs the unit tests.
+The preview uses an exact [Gaia.Sdk source revision](https://github.com/gaia-framework/gaia-windows/tree/3f2cffac6ec309f000ca59a479270fd4a195fc33). Create a separate sibling checkout for that SDK. The helper packs it, restores the solution, builds the app, compares the SDK binary with the fresh build and runs the unit tests.
 
 ```powershell
 git clone https://github.com/gaia-framework/gaia-windows.git ../gaia-windows
-git -C ../gaia-windows switch --detach b577578a8b90b09c3c1d6a4c4b94230c1091d7ac
+git -C ../gaia-windows switch --detach 3f2cffac6ec309f000ca59a479270fd4a195fc33
 $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
 ./eng/Build-Preview.ps1 -WindowsRepository ../gaia-windows
 dotnet run --project $app --no-build

@@ -50,6 +50,11 @@ public sealed partial class Workbench : Window
     public Workbench()
     {
         InitializeComponent();
+        BranchFlyout.Opening += (_, _) => PrepareWorkspaceSettings();
+        BranchFlyout.Opened += async (_, _) => await LoadStartingBranchesAsync();
+        BranchFlyout.Closed += (_, _) => CloseBranchPicker();
+        BranchChoices.Opening += (_, _) => PrepareBranchChoices();
+        BranchChoices.Opened += (_, _) => FocusBranchChoices();
         SelectedMedia.RemoveRequested += RemoveAttachment;
         History.ItemsSource = turns.Rows;
         View.Changed += ChooseView;
@@ -730,7 +735,7 @@ public sealed partial class Workbench : Window
 
     private void TargetChanged(object sender, SelectionChangedEventArgs args)
     {
-        if (BranchFlyout?.IsOpen == true) BranchFlyout.Hide();
+        if (BranchFlyout is { IsOpen: true }) BranchFlyout.Hide();
         RefreshBranchOptions();
         UpdateSubmitButtons();
         if (AgentDebug != null && detail == null) UpdatePermissions();
@@ -907,11 +912,11 @@ public sealed partial class Workbench : Window
         TurnSummary.Visibility = Show(conversation.TurnSummary.Length > 0);
         Summary.Visibility = Show(!string.IsNullOrWhiteSpace(conversation.Summary));
         SyncSpeech();
-        var queued = live?.QueuedPrompt != null && live.InProgress;
-        ConfigureGeneration(live, queued);
+        var queued = live is { QueuedPrompt: not null, InProgress: true } ? live : null;
+        ConfigureGeneration(live, queued != null);
         CheckWorkspace.Visibility = Show(CanVerifyWorktree);
-        Queued.Visibility = Show(queued);
-        QueuedAttachments.Connect(connection, live?.Id, queued ? live?.QueuedAttachments : null);
+        Queued.Visibility = Show(queued != null);
+        QueuedAttachments.Connect(connection, live?.Id, queued?.QueuedAttachments);
         LatestAttachments.Connect(connection, live?.Id, conversation.Attachments);
         ShowReview.Visibility = Show(WorkspaceAvailable && !ViewModel.Related.Visible);
         var scope = ViewModel.Related.Visible ? $"Workspace actions for {live?.Repository}" : "Workspace actions";

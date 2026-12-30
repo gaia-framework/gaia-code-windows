@@ -22,7 +22,7 @@ public sealed partial class Workbench
     {
         var start = Checkout.Value.BaseBranch;
         var baseTarget = start != null && target != null ? target with { Branch = start } : target;
-        return TaskBranchSettings.For(baseTarget, access?.CustomBranches is true, TaskBranch.Text);
+        return TaskBranchSettings.For(baseTarget, access is { CustomBranches: true }, TaskBranch.Text);
     }
 
     private void RefreshBranchOptions()
@@ -32,7 +32,7 @@ public sealed partial class Workbench
         if (detail == null) Checkout.Select(target);
         var choice = BranchSelection(target);
         var options = Checkout.Value;
-        var canName = access?.CustomBranches is true || choice.Name != null;
+        var canName = access is { CustomBranches: true } || choice.Name != null;
         var visible = detail == null && (canName || target?.RelatedTargetIds?.Length > 0 ||
             target?.BaseBranches?.Length > 1 || options.BaseBranch != null || options.AdditionalTargetIds != null);
         BranchOptions.Visibility = BranchSummary.Visibility = Show(visible);
@@ -54,43 +54,57 @@ public sealed partial class Workbench
 
     private void BranchChanged(object sender, TextChangedEventArgs args) => RefreshBranchOptions();
 
-    private async void LoadStartingBranches(object sender, object args)
+    private async Task LoadStartingBranchesAsync()
     {
-        if (BranchSelector.IsEnabled) BranchSelector.Focus(FocusState.Programmatic);
-        else if (BranchDone.IsEnabled) BranchDone.Focus(FocusState.Programmatic);
-        else if (TaskBranch.Visibility == Visibility.Visible) TaskBranch.Focus(FocusState.Programmatic);
+        FocusWorkspaceOptions();
         if (Target.SelectedItem is not CodeTarget target || connection is not { } peer) return;
         using var request = branchRequest.Start(TimeSpan.FromSeconds(12));
         BranchLoading.IsActive = true;
         BranchLoading.Visibility = Visibility.Visible;
-        CodeBranches? result = null;
-        var legacy = false;
-        try
-        {
-            result = await peer.Sessions.BranchesAsync(target.Id, request.Token);
-        }
-        catch (GaiaApiException error) when (error.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
-        {
-            legacy = true;
-        }
-        catch (Exception error) when (error is HttpRequestException or GaiaApiException or JsonException or
-            OperationCanceledException or InvalidOperationException)
-        {
-            // Retain configured choices when this read fails. Never change the user's selected branch.
-        }
+        var (result, legacy) = await ReadBranchesAsync(peer, target.Id, request.Token);
         if (!request.Finish() || closed) return;
         BranchLoading.IsActive = false;
         BranchLoading.Visibility = Visibility.Collapsed;
         if (connection != peer || detail != null || Target.SelectedItem is not CodeTarget current ||
             current.Id != target.Id || current.Branch != target.Branch) return;
         var live = Checkout.UpdateBranches(current, result);
-        branchNotice = live ? (result!.Truncated ? "Only the first available branches are listed." : "") :
-            legacy ? "" : "Couldn’t refresh branches. Showing configured choices.";
+        branchNotice = (live, result, legacy) switch
+        {
+            (true, { Truncated: true }, _) => "Only the first available branches are listed.",
+            (false, _, false) => "Couldn’t refresh branches. Showing configured choices.",
+            _ => ""
+        };
         RefreshStartingBranches(current);
         RefreshBranchOptions();
     }
 
-    private void CloseBranchPicker(object sender, object args)
+    private void FocusWorkspaceOptions()
+    {
+        if (this.BranchSelector.IsEnabled) BranchSelector.Focus(FocusState.Programmatic);
+        else if (BranchDone.IsEnabled) BranchDone.Focus(FocusState.Programmatic);
+        else if (TaskBranch.Visibility == Visibility.Visible) TaskBranch.Focus(FocusState.Programmatic);
+    }
+
+    private static async Task<(CodeBranches? Branches, bool Legacy)> ReadBranchesAsync(
+        CodeConnection peer, string target, CancellationToken token)
+    {
+        try
+        {
+            return (await peer.Sessions.BranchesAsync(target, token), false);
+        }
+        catch (GaiaApiException error) when (error.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
+        {
+            return (null, true);
+        }
+        catch (Exception error) when (error is HttpRequestException or GaiaApiException or JsonException or
+            OperationCanceledException or InvalidOperationException)
+        {
+            // Retain configured choices when this read fails. Never change the user's selected branch.
+            return (null, false);
+        }
+    }
+
+    private void CloseBranchPicker()
     {
         BranchChoices.Hide();
         branchRequest.Reset();
@@ -98,7 +112,7 @@ public sealed partial class Workbench
         BranchLoading.Visibility = Visibility.Collapsed;
     }
 
-    private void PrepareBranchChoices(object sender, object args)
+    private void PrepareBranchChoices()
     {
         BranchList.Width = Math.Max(180, BranchSelector.ActualWidth - 2);
         // Use whole WinUI rows at the default text scale and keep room for the search field.
@@ -107,9 +121,9 @@ public sealed partial class Workbench
         if (Target.SelectedItem is CodeTarget target) RefreshStartingBranches(target);
     }
 
-    private void FocusBranchChoices(object sender, object args)
+    private void FocusBranchChoices()
     {
-        if (BranchSearch.Visibility == Visibility.Visible) BranchSearch.Focus(FocusState.Programmatic);
+        if (this.BranchSearch.Visibility == Visibility.Visible) BranchSearch.Focus(FocusState.Programmatic);
         else StartingBranch.Focus(FocusState.Programmatic);
     }
 
@@ -167,7 +181,7 @@ public sealed partial class Workbench
         var ids => $"{ids.Count} additional repositories"
     };
 
-    private void PrepareWorkspaceSettings(object sender, object args)
+    private void PrepareWorkspaceSettings()
     {
         if (Target.SelectedItem is not CodeTarget target) return;
         BranchSheet.Width = Math.Clamp(Frame.ActualWidth - 46, 230, 390);
@@ -185,7 +199,7 @@ public sealed partial class Workbench
             RepositoryChoices.SelectedItems.Clear();
             AllEligible.IsChecked = included == null;
             RepositoryChoices.IsEnabled = included != null;
-            foreach (var item in choices.Where(item => included?.Contains(item.Id) is true))
+            foreach (var item in choices.Where(item => (included ?? []).Contains(item.Id)))
                 RepositoryChoices.SelectedItems.Add(item);
             RepositoryScope.Text = RepositoryScopeText();
         }
@@ -213,7 +227,7 @@ public sealed partial class Workbench
     private void ChangeRepositoryScope()
     {
         if (updatingCheckout || !BranchFlyout.IsOpen || detail != null) return;
-        var pick = AllEligible.IsChecked != true;
+        var pick = !AllEligible.IsChecked.GetValueOrDefault();
         RepositoryChoices.IsEnabled = pick;
         Checkout.SetRepositories(pick ? RepositoryChoices.SelectedItems.OfType<CodeTarget>()
             .Select(item => item.Id).Order(StringComparer.Ordinal).ToArray() : null);
@@ -223,16 +237,16 @@ public sealed partial class Workbench
 
     private void ResetTaskBranch(object sender, RoutedEventArgs args)
     {
-        TaskBranch.Text = "";
+        this.TaskBranch.Text = "";
         BranchFlyout.Hide();
     }
 
-    private void CloseBranchOptions(object sender, RoutedEventArgs args) => BranchFlyout.Hide();
+    private void CloseBranchOptions(object sender, RoutedEventArgs args) => this.BranchFlyout.Hide();
 
     private void BranchKeyDown(object sender, KeyRoutedEventArgs args)
     {
         if (args.Key != VirtualKey.Enter) return;
         args.Handled = true;
-        if (BranchDone.IsEnabled) BranchFlyout.Hide();
+        if (this.BranchDone.IsEnabled) BranchFlyout.Hide();
     }
 }

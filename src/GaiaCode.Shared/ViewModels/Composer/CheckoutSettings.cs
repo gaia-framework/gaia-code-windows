@@ -44,7 +44,12 @@ public sealed class CheckoutSettings
     public void SetRepositories(string[]? ids) => Value = Value with { AdditionalTargetIds = ids };
 
     private static string? DefaultMode(CodeTarget target) =>
-        target.AccessModes == null ? null : target.AccessModes.Contains("workspace") ? "workspace" : "read";
+        target.AccessModes switch
+        {
+            null => null,
+            var modes when modes.Contains("workspace") => "workspace",
+            _ => "read"
+        };
 
     public static string Describe(string? mode) => mode switch
     {
@@ -81,7 +86,7 @@ public sealed class CheckoutSettings
     public string? Issue(CodeTarget target, CodeCapabilities? capabilities)
     {
         if (Value.AccessMode == "full" && !target.Local ||
-            Value.AccessMode is { } mode && target.AccessModes?.Contains(mode) != true)
+            Value.AccessMode is { } mode && !(target.AccessModes ?? []).Contains(mode))
             return "Select a permission level available for this repository.";
         if (Value.BaseBranch is { } start && !StartingBranches(target).Contains(start))
             return "Select an available starting branch.";

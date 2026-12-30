@@ -39,7 +39,7 @@ public sealed class Navigator
         var roots = rows.Where(row => string.IsNullOrEmpty(row.Session.ParentTaskId))
             .Select(row => row.Session.Id).ToHashSet(StringComparer.Ordinal);
         var children = rows.Where(row => row.Session.ParentTaskId is { } parent && roots.Contains(parent))
-            .ToLookup(row => row.Session.ParentTaskId!, StringComparer.Ordinal);
+            .ToLookup(row => row.Session.ParentTaskId, StringComparer.Ordinal);
         foreach (var row in rows)
         {
             if (row.Session.ParentTaskId is { } id && roots.Contains(id) && !row.Pinned &&

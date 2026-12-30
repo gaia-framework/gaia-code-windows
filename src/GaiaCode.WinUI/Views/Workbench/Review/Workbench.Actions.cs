@@ -106,28 +106,36 @@ public sealed partial class Workbench
             var snapshot = await peer.RepositoryStatusForBranchAsync(target.Id, start);
             var description = DescribeBranch(target with { Branch = start ?? target.Branch }, snapshot,
                 request.Model ?? access.Model, request.AgentWorkspace, request.BranchName);
-            if (request.Checkout?.AccessMode == "full")
+            if (!Current() || !await ConfirmWorktreeAsync(request, description))
             {
-                var input = new TextBox { Header = "Type FULL to confirm", IsSpellCheckEnabled = false };
-                if (!await ConfirmAsync("Start with full access?", CheckoutSettings.FullWarning + "\n\n" + description,
-                    "Start with full access", input, "FULL"))
-                {
-                    if (Current() && ReferenceEquals(target, Target.SelectedItem) && Checkout.Value == request.Checkout)
-                    {
-                        Checkout.ResetAccess(target);
-                        UpdatePermissions();
-                        RefreshBranchOptions();
-                    }
-                    return;
-                }
+                if (Current() && request.Checkout?.AccessMode == "full" &&
+                    ReferenceEquals(target, Target.SelectedItem) && Checkout.Value == request.Checkout)
+                    ResetFullAccess(target);
+                return;
             }
-            else if (!await ConfirmAsync("Start in a new worktree?", description, "Start")) return;
             request = request with { Base = snapshot.Base };
         }
 
         if (!Current() || target != null && (!ReferenceEquals(target, Target.SelectedItem) || Checkout.Value != request.Checkout)) return;
         if (files.Length > 0 && !await UploadAttachmentsAsync()) return;
         if (Current()) await PostTurnAsync(peer, request, files, project);
+    }
+
+    private Task<bool> ConfirmWorktreeAsync(TurnRequest request, string description)
+    {
+        if (request.Checkout?.AccessMode != "full")
+            return ConfirmAsync("Start in a new worktree?", description, "Start");
+
+        var input = new TextBox { Header = "Type FULL to confirm", IsSpellCheckEnabled = false };
+        return ConfirmAsync("Start with full access?", CheckoutSettings.FullWarning + "\n\n" + description,
+            "Start with full access", input, "FULL");
+    }
+
+    private void ResetFullAccess(CodeTarget target)
+    {
+        Checkout.ResetAccess(target);
+        UpdatePermissions();
+        RefreshBranchOptions();
     }
 
     private bool CanSubmitDraft() => !string.IsNullOrWhiteSpace(Prompt.Text) &&
@@ -202,11 +210,14 @@ public sealed partial class Workbench
 
     private async void RunChecks(object sender, RoutedEventArgs args) => await ActAsync("rerun");
 
+    private const string CommentAction = "comment";
+    private const string CommitAction = "commit";
+
     private void UpdateRevisionActions(CodeSession? session)
     {
-        ToggleComment.Visibility = Show(access?.Allows(session, "comment") is true);
-        Rerun.Visibility = Show(access?.Allows(session, "rerun") is true);
-        Commit.Visibility = Show(access?.Allows(session, "commit") is true);
+        ToggleComment.Visibility = Show(access?.Allows(session, CommentAction) ?? false);
+        Rerun.Visibility = Show(access?.Allows(session, "rerun") ?? false);
+        Commit.Visibility = Show(access?.Allows(session, CommitAction) ?? false);
         var next = PublicationAction.For(access, session);
         Push.Tag = next?.Action;
         Push.Content = next == null ? "" : $"{next.Label}…";
@@ -241,7 +252,7 @@ public sealed partial class Workbench
 
     private void UpdateCommentEditor()
     {
-        var open = ToggleComment.Visibility == Visibility.Visible && ToggleComment.IsChecked.GetValueOrDefault();
+        var open = this.ToggleComment.Visibility == Visibility.Visible && ToggleComment.IsChecked.GetValueOrDefault();
         CommentForm.Visibility = Show(open);
         ToggleComment.Content = !open && !string.IsNullOrWhiteSpace(Comment.Text) ? "Edit note" : "Session note";
     }
@@ -257,9 +268,9 @@ public sealed partial class Workbench
         }
     }
 
-    private async void AddComment(object sender, RoutedEventArgs args) => await ActAsync("comment");
+    private async void AddComment(object sender, RoutedEventArgs args) => await ActAsync(CommentAction);
 
-    private async void CommitClick(object sender, RoutedEventArgs args) => await ActAsync("commit");
+    private async void CommitClick(object sender, RoutedEventArgs args) => await ActAsync(CommitAction);
 
     private async void PushClick(object sender, RoutedEventArgs args)
     {
@@ -273,28 +284,31 @@ public sealed partial class Workbench
         return GuardedAsync(() => ApplyReviewActionAsync(action));
     }
 
+    private bool ActionAllowed(CodeSession session, string action) =>
+        !dirty && access != null && access.Allows(session, action);
+
     private async Task ApplyReviewActionAsync(string action)
     {
-        if (connection is not { } peer || detail is not { } session || access?.Allows(session, action) is not true || dirty) return;
+        if (connection is not { } peer || detail is not { } session || !ActionAllowed(session, action)) return;
         string? body = null;
         if (action == "recover" &&
             !await ConfirmAsync("Verify retained checkout?", $"{detail.Repository} · {detail.Host}\n{detail.Branch}\nReview  {detail.Review?.Revision}\n\nVerify the retained files against this review. No interrupted command or queued follow-up will run again.", "Verify")) return;
-        if (action == "comment")
+        if (action == CommentAction)
         {
             body = Comment.Text.Trim();
             if (body.Length == 0) return;
         }
 
-        if (action is "commit" or "push" or "draft" or "ready" or "merge")
+        if (action is CommitAction or "push" or "draft" or "ready" or "merge")
         {
             var publication = await ConfirmPublicationAsync(session, peer, action);
             if (!publication.Accepted || stale) return;
             body = publication.Message;
         }
 
-        if (closed || connection != peer || detail != session || dirty || access?.Allows(session, action) is not true) return;
+        if (closed || connection != peer || detail != session || !ActionAllowed(session, action)) return;
         var result = await peer.Sessions.ActAsync(Guid.NewGuid(), session, action, body);
-        if (action == "comment")
+        if (action == CommentAction)
         {
             Comment.Text = "";
             ToggleComment.IsChecked = false;
@@ -309,7 +323,7 @@ public sealed partial class Workbench
         await VerifyLocalAsync();
         if (closed || stale || !ReferenceEquals(detail, session) || connection != peer) return (false, null);
 
-        if (action != "commit") return await ConfirmRemoteActionAsync(session, action);
+        if (action != CommitAction) return await ConfirmRemoteActionAsync(session, action);
 
         if (CanStage && (await peer.DiffAsync(session.Id, "staged")).Files is { Length: > 0 } &&
             (await peer.DiffAsync(session.Id, "unstaged")).Files is { Length: > 0 })

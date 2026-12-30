@@ -39,11 +39,11 @@ public sealed partial class Workbench
 
     private static string DescribeFolder(LocalGrant command, FolderReport preview)
     {
+        var check = command.Check.Length > 0 ? $"\n\nShared check\n{command.Check}\n{command.Image}" : "\n\nNo Docker check";
         var explanation = command.Revoke
             ? "Revoke only the grants created through this folder. Individual grants stay in place."
             : "Authorized sessions can read source and change worktrees. Source and check results may reach your model. " +
-              "GitHub export stays off for new grants.\n\nWorktrees\n" + command.Worktrees +
-              (command.Check.Length > 0 ? $"\n\nShared check\n{command.Check}\n{command.Image}" : "\n\nNo Docker check");
+              "GitHub export stays off for new grants.\n\nWorktrees\n" + command.Worktrees + check;
         return $"{explanation}\n\n{DescribeRepositories(preview)}";
     }
 

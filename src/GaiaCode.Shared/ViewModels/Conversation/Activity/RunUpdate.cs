@@ -119,14 +119,18 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
             void Add(CodeRunEntry entry) => tools.Add(old[entry].FirstOrDefault() ?? new(entry));
         }
 
+        ReleaseRemovedTools(result, open);
+        questions?.AddUnmarked(result, omitted);
+        return [.. result];
+    }
+
+    private static void ReleaseRemovedTools(List<RunUpdate> result, HashSet<ToolActivity> open)
+    {
         // An operation can disappear during a refresh. Stop its pending capture and
         // release any rendered diff even if the containing run is still active.
         var retained = result.SelectMany(step => step.Tools).ToHashSet();
         foreach (var row in open.Where(row => !retained.Contains(row)))
             row.Close();
-
-        questions?.AddUnmarked(result, omitted);
-        return [.. result];
     }
 
     private bool ShouldOpen(HashSet<ToolActivity> open, HashSet<string> openIds) =>

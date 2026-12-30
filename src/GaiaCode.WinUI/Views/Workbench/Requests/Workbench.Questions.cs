@@ -206,7 +206,7 @@ public sealed partial class Workbench
         KeepReplyInView();
     }
 
-    private void ReplyUnfocused(object sender, RoutedEventArgs args) => ReplyFocusRing.Visibility = Visibility.Collapsed;
+    private void ReplyUnfocused(object sender, RoutedEventArgs args) => this.ReplyFocusRing.Visibility = Visibility.Collapsed;
 
     private void KeepReplyInView()
     {

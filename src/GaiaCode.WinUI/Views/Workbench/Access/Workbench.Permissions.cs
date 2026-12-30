@@ -15,7 +15,7 @@ public sealed partial class Workbench
 
     private string? SessionAccess => detail == null ? Checkout.Value.AccessMode : detail.AccessMode;
 
-    private bool CanChoosePermissions => access?.CanCreate is true && SessionAccess != "read" &&
+    private bool CanChoosePermissions => access is { CanCreate: true } && SessionAccess != "read" &&
         (detail == null || detail.CanContinue);
 
     private string? RequestedDelegation => detail == null && SessionAccess != "read" &&
@@ -127,12 +127,12 @@ public sealed partial class Workbench
         {
             var mode = SessionAccess;
             var choices = target?.AccessModes ?? [];
-            var editable = detail == null && access?.CanCreate is true;
+            var editable = detail == null && access is { CanCreate: true };
             var shown = false;
             foreach (var radio in new[] { ReadMode, WorkspaceMode, FullMode })
             {
                 var value = (string)radio.Tag;
-                var offered = editable ? choices.Contains(value) && (value != "full" || target?.Local is true) : value == mode;
+                var offered = editable ? choices.Contains(value) && (value != "full" || target is { Local: true }) : value == mode;
                 radio.Visibility = Show(offered);
                 radio.IsEnabled = editable;
                 radio.IsChecked = offered && mode == value;
@@ -155,7 +155,7 @@ public sealed partial class Workbench
     private void AccessLevelChanged(object sender, RoutedEventArgs args)
     {
         if (settingAccess || detail != null || sender is not RadioButton { Tag: string mode } ||
-            PermissionTarget?.AccessModes?.Contains(mode) != true) return;
+            !(PermissionTarget?.AccessModes ?? []).Contains(mode)) return;
         Checkout.SetAccess(mode);
         DebugOff.IsChecked = AskRequired.IsChecked = true;
         UpdatePermissions();
