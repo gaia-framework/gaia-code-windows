@@ -98,28 +98,31 @@ public sealed partial class Workbench
     private async Task PrepareTurnAsync(CodeConnection peer, CodeTarget? target, TurnRequest request,
         Guid[] files, ProjectChoice? project)
     {
-        bool Current() => !closed && connection == peer && detail?.Id == request.Id && detail?.Version == request.Version;
-        if (!Current() || access == null) return;
+        if (!TurnStillCurrent(peer, target, request) || access == null) return;
         if (target?.Local is true)
         {
             var start = request.Checkout?.BaseBranch;
             var snapshot = await peer.RepositoryStatusForBranchAsync(target.Id, start);
             var description = DescribeBranch(target with { Branch = start ?? target.Branch }, snapshot,
                 request.Model ?? access.Model, request.AgentWorkspace, request.BranchName);
-            if (!Current() || !await ConfirmWorktreeAsync(request, description))
+            if (!TurnStillCurrent(peer, target, request)) return;
+            if (!await ConfirmWorktreeAsync(request, description))
             {
-                if (Current() && request.Checkout?.AccessMode == "full" &&
-                    ReferenceEquals(target, Target.SelectedItem) && Checkout.Value == request.Checkout)
+                if (request.Checkout?.AccessMode == "full" && TurnStillCurrent(peer, target, request))
                     ResetFullAccess(target);
                 return;
             }
             request = request with { Base = snapshot.Base };
         }
 
-        if (!Current() || target != null && (!ReferenceEquals(target, Target.SelectedItem) || Checkout.Value != request.Checkout)) return;
+        if (!TurnStillCurrent(peer, target, request)) return;
         if (files.Length > 0 && !await UploadAttachmentsAsync()) return;
-        if (Current()) await PostTurnAsync(peer, request, files, project);
+        if (TurnStillCurrent(peer, target, request)) await PostTurnAsync(peer, request, files, project);
     }
+
+    private bool TurnStillCurrent(CodeConnection peer, CodeTarget? target, TurnRequest request) =>
+        !closed && connection == peer && detail?.Id == request.Id && detail?.Version == request.Version &&
+        (target == null || (ReferenceEquals(target, Target.SelectedItem) && Checkout.Value == request.Checkout));
 
     private Task<bool> ConfirmWorktreeAsync(TurnRequest request, string description)
     {
@@ -287,6 +290,9 @@ public sealed partial class Workbench
     private bool ActionAllowed(CodeSession session, string action) =>
         !dirty && access != null && access.Allows(session, action);
 
+    private bool ReviewStillCurrent(CodeConnection peer, CodeSession session, string action) =>
+        !closed && connection == peer && detail == session && ActionAllowed(session, action);
+
     private async Task ApplyReviewActionAsync(string action)
     {
         if (connection is not { } peer || detail is not { } session || !ActionAllowed(session, action)) return;
@@ -306,7 +312,7 @@ public sealed partial class Workbench
             body = publication.Message;
         }
 
-        if (closed || connection != peer || detail != session || !ActionAllowed(session, action)) return;
+        if (!ReviewStillCurrent(peer, session, action)) return;
         var result = await peer.Sessions.ActAsync(Guid.NewGuid(), session, action, body);
         if (action == CommentAction)
         {

@@ -96,15 +96,22 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
             var first = entries[i++];
             if (!Structured(first))
             {
-                if (first.Kind == ReasoningKind)
+                switch (first.Kind)
                 {
-                    var prior = summaries.ElementAtOrDefault(sequence++);
-                    result.Add(Summary(first, prior, sequence, summaryCount));
+                    case ReasoningKind:
+                        var prior = summaries.ElementAtOrDefault(sequence++);
+                        result.Add(Summary(first, prior, sequence, summaryCount));
+                        break;
+                    case ClarificationKind:
+                        questions?.AddMarker(result, first);
+                        break;
+                    case "progress" or "tool" or "compaction":
+                        result.Add(new(first.Kind, first.Text, first.At));
+                        break;
+                    default:
+                        // Ignore unknown event kinds from newer servers.
+                        break;
                 }
-                else if (first.Kind == ClarificationKind)
-                    questions?.AddMarker(result, first);
-                else if (first.Kind is "progress" or "tool" or "compaction")
-                    result.Add(new(first.Kind, first.Text, first.At));
                 continue;
             }
 

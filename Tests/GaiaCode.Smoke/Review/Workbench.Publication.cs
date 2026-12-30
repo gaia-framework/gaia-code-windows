@@ -102,13 +102,13 @@ public sealed partial class Workbench
         await Task.Delay(350);
         Ensure(TaskBranch.IsLoaded && BranchBase.Text.Contains(target.Branch));
         TaskBranch.Text = "main";
-        await Task.Delay(100);
+        await AwaitVoiceAsync(() => !BranchDone.IsEnabled && BranchIssue.Visibility == Visibility.Visible,
+            "Reject a task branch that matches the starting branch");
         Ensure(!TryTaskBranch(target, out _));
-        Ensure(!BranchDone.IsEnabled && BranchIssue.Visibility == Visibility.Visible);
         TaskBranch.Text = "feature/calendar";
-        await Task.Delay(100);
+        await AwaitVoiceAsync(() => BranchDone.IsEnabled && BranchCaption.Text.Contains(TaskBranch.Text),
+            "Show the valid task branch");
         Ensure(TryTaskBranch(target, out var named) && named == TaskBranch.Text);
-        Ensure(BranchDone.IsEnabled && BranchCaption.Text.Contains(named!));
         if (SmokeCapture) await SettingsProofAsync("branch-settings", BranchSheet);
         InvokeButton(AutomaticBranch);
         await Task.Delay(350);
