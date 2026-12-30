@@ -14,12 +14,14 @@ public sealed partial class Workbench
     private bool pausePaging;
     private bool? failedDirection;
     private double previousOffset;
+    private int tailRequest;
 
     private void CancelPage()
     {
         pageRequest.Reset();
         failedDirection = null;
         previousOffset = 0;
+        tailRequest++;
         pausePaging = false;
     }
 
@@ -59,13 +61,26 @@ public sealed partial class Workbench
         Conversation.ChangeView(null, Conversation.ScrollableHeight, null, true);
 
         // The virtualized rows can replace estimated heights during the scroll.
-        // Anchor to the footer itself so its last action remains visible.
         ReviewDetails.StartBringIntoView(new BringIntoViewOptions
         {
             AnimationDesired = false,
             VerticalAlignmentRatio = 1,
             VerticalOffset = -12
         });
+        Observe(SettleTailAsync(++tailRequest), "Couldn’t reveal the latest message.");
+    }
+
+    private async Task SettleTailAsync(int request)
+    {
+        // Let a late call disclosure and the virtualized rows finish measuring.
+        // Any input or task switch cancels this last alignment.
+        await Task.Delay(100);
+        if (request != tailRequest || closed || turns.HasLater || pageRequest.IsPending ||
+            callPanel?.Active is true || Thread.Visibility != Visibility.Visible)
+            return;
+
+        Conversation.UpdateLayout();
+        Conversation.ChangeView(null, Conversation.ScrollableHeight, null, true);
     }
 
     private async void ScrolledHistory(object sender, ScrollViewerViewChangedEventArgs args)

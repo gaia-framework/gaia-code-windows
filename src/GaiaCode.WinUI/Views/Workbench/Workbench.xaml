@@ -86,32 +86,48 @@
                 <TextBlock Text="On this PC" Margin="0,10,0,-6" Style="{StaticResource BodyStrongTextBlockStyle}"/>
                 <Grid x:Name="LocalActions" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto"
                       ColumnSpacing="8" SizeChanged="FitLocalActions">
-                    <Button Grid.Row="0" Grid.Column="0" Click="ShowOffline" ToolTipService.ToolTip="Review an exported session"
+                    <Button Grid.Row="0" Grid.Column="0" Click="ShowOffline" ToolTipService.ToolTip="Inspect a saved session without connecting. Files are read-only."
                             HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,10">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                             <FontIcon Glyph="&#xE8DA;" FontSize="16"/>
-                            <TextBlock Grid.Column="1" Text="Offline review" TextWrapping="Wrap"/>
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock Text="Review a snapshot" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                <TextBlock Text="Open saved JSON offline" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}"/>
+                            </StackPanel>
                         </Grid>
                     </Button>
                     <Button Grid.Row="0" Grid.Column="1" Click="OpenDesktopDebugger" ToolTipService.ToolTip="Debug a trusted app on this PC"
                             HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,10">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                             <FontIcon Glyph="&#xE768;" FontSize="16"/>
-                            <TextBlock Grid.Column="1" Text="Windows debugger" TextWrapping="Wrap"/>
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock Text="Windows debugger" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                <TextBlock Text="Debug a trusted app" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}"/>
+                            </StackPanel>
                         </Grid>
                     </Button>
                     <Button Grid.Row="1" Grid.Column="0" Click="ManageRepository" ToolTipService.ToolTip="Manage approved folders"
                             HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,10">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                             <FontIcon Glyph="&#xE8B7;" FontSize="16"/>
-                            <TextBlock Grid.Column="1" Text="Local repositories" TextWrapping="Wrap"/>
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock Text="Local repositories" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                <TextBlock Text="Manage folder access" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}"/>
+                            </StackPanel>
                         </Grid>
                     </Button>
                     <Button Grid.Row="1" Grid.Column="1" Click="InspectTray" ToolTipService.ToolTip="Check the Local Agent connection"
                             HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,10">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                             <FontIcon Glyph="&#xE950;" FontSize="16"/>
-                            <TextBlock Grid.Column="1" Text="Agent status" TextWrapping="Wrap"/>
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock Text="Agent status" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                <TextBlock Text="Check the connection" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}"/>
+                            </StackPanel>
                         </Grid>
                     </Button>
                 </Grid>
@@ -211,9 +227,11 @@
                                                Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                 </Grid>
                             </Grid>
-                            <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
+                            <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
                                 <TextBlock x:Name="SessionHeading" Text="Recent" Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}"/>
-                                <ToggleButton x:Name="Archived" Grid.Column="1" Content="Archived" ToolTipService.ToolTip="Show or hide archived sessions" Click="ChooseArchive" Visibility="Collapsed" FontSize="12" Padding="8,3" AutomationProperties.Name="Show archived sessions"/>
+                                <ToggleButton x:Name="ActiveOnly" Grid.Column="1" Visibility="Collapsed" Click="ChooseActive"
+                                              FontSize="12" Padding="8,3" ToolTipService.ToolTip="Filter to queued, running and stopping sessions"/>
+                                <ToggleButton x:Name="Archived" Grid.Column="2" Content="Archived" ToolTipService.ToolTip="Show or hide archived sessions" Click="ChooseArchive" Visibility="Collapsed" FontSize="12" Padding="8,3" AutomationProperties.Name="Show archived sessions"/>
                             </Grid>
                             <ListView x:Name="Sessions" Grid.Row="4" Padding="0,0,8,4" IsItemClickEnabled="True" ItemClick="OpenSession" SelectionMode="Single" AutomationProperties.Name="Sessions">
                                 <ListView.GroupStyle>
@@ -290,7 +308,7 @@
                                 <MenuFlyout Placement="Top">
                                     <MenuFlyoutItem x:Name="VoiceHistory" Text="Call history" Click="OpenCall" Visibility="Collapsed"/>
                                     <MenuFlyoutItem Text="Windows debugger" Click="OpenDesktopDebugger" Icon="Play"/>
-                                    <MenuFlyoutItem Text="Offline review" Click="ShowOffline" Icon="OpenFile"/>
+                                    <MenuFlyoutItem Text="Review a snapshot offline" Click="ShowOffline" Icon="OpenFile"/>
                                     <MenuFlyoutItem Text="Local Agent status" Click="InspectTray" Icon="Help"/>
                                 </MenuFlyout>
                             </Button.Flyout>
@@ -451,6 +469,9 @@
                                             </Button>
                                         </Grid>
                                     </Border>
+                                    <TextBlock x:Name="PendingActivity" Text="{x:Bind ViewModel.Conversation.PendingActivity, Mode=OneWay}"
+                                               Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                     <controls:RunActivityView x:Name="CurrentRun" ShowToolsByDefault="True"
                                                               DataContext="{x:Bind ViewModel.Conversation.Run, Mode=OneWay}" Loaded="ConnectRun"/>
                                     <ItemsControl x:Name="CurrentSteering" Visibility="Collapsed" ItemTemplate="{StaticResource SteeringTemplate}"

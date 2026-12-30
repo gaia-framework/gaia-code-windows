@@ -245,6 +245,9 @@ public sealed partial class Workbench
         private object Respond(string route, JsonElement payload)
         {
             var endpoint = route.Split('?')[0].Split('/')[^1];
+            if (SessionLoad != null && route.StartsWith("/api/v1/code/sessions", StringComparison.Ordinal))
+                return LoadedSessionReply(endpoint);
+
             if (Scale && endpoint == "history")
                 return HistoryResponse(route);
 

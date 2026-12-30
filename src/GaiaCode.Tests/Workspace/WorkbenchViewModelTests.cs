@@ -40,6 +40,66 @@ public sealed class WorkbenchViewModelTests
         Assert.Single(model.Current!.DebugEvidence!);
     }
 
+    [Fact]
+    public void BackgroundReadsOnlyChangeOtherLiveRowsAndKeepPrivateDetailsOutOfNavigation()
+    {
+        var model = new WorkbenchViewModel();
+        var current = Session with { State = "running" };
+        var background = current with { Id = "background" };
+        var done = Session with { Id = "done" };
+        model.ReplaceSessions([current, background, done]);
+        model.Accept(current);
+        var conversation = model.Conversation;
+
+        Assert.True(model.UpdateBackgroundSessions([
+            current with { State = "stopped", Version = 6 },
+            background with { State = "review", Version = 6 },
+            done with { State = "running", Version = 6 },
+            Session with { Id = "removed" }
+        ]));
+
+        Assert.Same(current, model.Current);
+        Assert.Same(conversation, model.Conversation);
+        Assert.Equal(["running", "review", "review"], model.Sessions.Select(session => session.State));
+        Assert.Equal([5L, 6L, 5L], model.Sessions.Select(session => session.Version));
+        Assert.All(model.Sessions, row =>
+        {
+            Assert.Null(row.Message);
+            Assert.Null(row.History);
+            Assert.Null(row.Review);
+        });
+    }
+
+    [Fact]
+    public void DelayedSummaryCannotOverrideNewerStatusOrRefreshAnUnchangedList()
+    {
+        var model = new WorkbenchViewModel();
+        var task = Session with { State = "queued" };
+        model.ReplaceSessions([task]);
+        var original = model.Sessions;
+        Assert.False(model.UpdateBackgroundSessions([task]));
+        Assert.False(model.UpdateBackgroundSessions([task with { State = "stopped", Version = 4 }]));
+        Assert.Same(original, model.Sessions);
+
+        var running = task with { State = "running", UpdatedAt = task.UpdatedAt.AddSeconds(1) };
+        Assert.True(model.UpdateBackgroundSessions([running]));
+        Assert.False(model.UpdateBackgroundSessions([task]));
+        Assert.Equal("running", Assert.Single(model.Sessions).State);
+    }
+
+    [Theory]
+    [InlineData("queued", null, "Waiting to start…")]
+    [InlineData("running", null, "Working…")]
+    [InlineData("stopping", null, "")]
+    [InlineData("review", null, "")]
+    [InlineData("running", "Checking layout", "")]
+    public void PendingActivityOnlyFillsAnEmptyLiveTurn(string state, string? message, string expected)
+    {
+        var live = Session with { State = state, History = null, Message = message };
+        Assert.Equal(expected, new ConversationViewModel(live).PendingActivity);
+        Assert.Empty(new ConversationViewModel(live with { History = Session.History }).PendingActivity);
+    }
+
     [Theory]
     [InlineData("Ready for review.")]
     [InlineData("READY FOR REVIEW")]

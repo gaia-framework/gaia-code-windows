@@ -33,8 +33,10 @@ public sealed class Navigator
     public bool IsArchived(CodeSession item) => Find(item.Id)?.ArchivedVersion == item.Version;
 
     public IEnumerable<SessionRow> Sections(IEnumerable<CodeSession> sessions, string search, string? projectId, bool? archived)
+        => Sections(Filter(sessions, search, projectId, archived));
+
+    public IEnumerable<SessionRow> Sections(IEnumerable<SessionRow> rows)
     {
-        var rows = Filter(sessions, search, projectId, archived);
         var pinnedProjects = (Projects?.Projects ?? []).Where(project => project.Pinned).Select(project => project.Id)
             .ToHashSet(StringComparer.Ordinal);
         var groups = rows.GroupBy(row => (row.Pinned, Id: row.Pinned ? null : Find(row.Session.Id)?.ProjectId))

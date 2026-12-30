@@ -32,6 +32,44 @@ public sealed class NavigatorTests
     }
 
     [Fact]
+    public void RefreshOnlyReplacesChangedRowsAndRejectsMovedGroupBoundariesBeforeUpdating()
+    {
+        var session = new CodeSession("first", "Task", "Repo", "main", "host", "model", "running",
+            1, DateTimeOffset.UnixEpoch);
+        var pinned = new SessionRow(session, true, null) { Heading = "Pinned" };
+        var other = new SessionRow(session with { Id = "other" }, false, null) { Heading = "Recent" };
+        var groups = SessionGroup.FromRows([pinned, other]);
+        var finished = other with { Session = other.Session with { State = "review" } };
+        var raised = 0;
+        foreach (var group in groups) group.Rows.CollectionChanged += (_, _) => raised++;
+
+        Assert.True(SessionGroup.TryRefresh(groups, [pinned, finished]));
+        Assert.Same(pinned, Assert.Single(groups[0].Rows));
+        Assert.Same(finished, Assert.Single(groups[1].Rows));
+        Assert.True(SessionGroup.TryRefresh(groups, [pinned, finished]));
+        Assert.False(SessionGroup.TryRefresh(groups, [finished, pinned]));
+        Assert.False(SessionGroup.TryRefresh(groups, [pinned]));
+        Assert.Equal(1, raised);
+    }
+
+    [Fact]
+    public void KeepOrderKeepsTheFirstRowHeadingAndRejectsMembershipChanges()
+    {
+        var item = new CodeSession("item", "Task", "Repo", "main", "host", "model", "running",
+            1, DateTimeOffset.UnixEpoch);
+        var first = new SessionRow(item, false, null) { Heading = "Recent" };
+        var next = new SessionRow(item with { Id = "next" }, false, null);
+        var updated = next with { Heading = first.Heading, Session = next.Session with { Version = 2 } };
+
+        var ordered = SessionGroup.KeepOrder([first, next], [updated, first with { Heading = "" }]);
+        Assert.Equal(first, ordered[0]);
+        Assert.Equal(updated with { Heading = "" }, ordered[1]);
+
+        SessionRow[] replacement = [first, next with { Pinned = true }];
+        Assert.Same(replacement, SessionGroup.KeepOrder([first, next], replacement));
+    }
+
+    [Fact]
     public void SearchTrimsInputAndPreservesPhrasesAcrossFields()
     {
         var nav = new Navigator();
