@@ -39,7 +39,7 @@ public sealed class Navigator
     {
         var pinnedProjects = (Projects?.Projects ?? []).Where(project => project.Pinned).Select(project => project.Id)
             .ToHashSet(StringComparer.Ordinal);
-        var groups = rows.GroupBy(row => (row.Pinned, Id: row.Pinned ? null : Find(row.Session.Id)?.ProjectId))
+        var groups = DistinguishTitles(rows).GroupBy(row => (row.Pinned, Id: row.Pinned ? null : Find(row.Session.Id)?.ProjectId))
             .OrderByDescending(group => group.Key.Pinned)
             .ThenByDescending(group => group.Key.Id != null && pinnedProjects.Contains(group.Key.Id))
             .ThenByDescending(group => group.Key.Id != null);
@@ -53,6 +53,47 @@ public sealed class Navigator
                 first = false;
             }
         }
+    }
+
+    // Compare the leading text that fits in a typical two-line sidebar title.
+    // Only visible tasks compete for a label. An ordinary row keeps its timestamp.
+    private static SessionRow[] DistinguishTitles(IEnumerable<SessionRow> rows)
+    {
+        var items = rows.ToArray();
+        if (items.Length < 2) return items;
+
+        static string Prefix(string title) => title[..Math.Min(title.Length, 36)];
+
+        var collisions = Enumerable.Range(0, items.Length)
+            .GroupBy(index => (items[index].Repository, Prefix(items[index].Title)))
+            .Where(group => group.Count() > 1);
+        foreach (var group in collisions)
+        {
+            var members = group.ToArray();
+            var references = members.Select(index => ConversationViewModel.DisplayBranch(items[index].Branch)).ToArray();
+            if (references.Any(branch => branch.Length is 0 or > 13) ||
+                references.Distinct(StringComparer.OrdinalIgnoreCase).Count() != members.Length)
+                references = SessionReferences(items, members);
+
+            for (var index = 0; index < members.Length; index++)
+            {
+                var position = members[index];
+                items[position] = items[position] with { Reference = references[index] };
+            }
+        }
+
+        return items;
+    }
+
+    private static string[] SessionReferences(SessionRow[] rows, int[] members)
+    {
+        var ids = members.Select(index => rows[index].Session.Id).ToArray();
+        var labels = ids.Select(id => "#" + id[^Math.Min(id.Length, 8)..]).ToArray();
+        if (labels.Distinct(StringComparer.OrdinalIgnoreCase).Count() == labels.Length) return labels;
+
+        // If even the short IDs collide, use a stable order independent of activity.
+        Array.Sort(ids, members, StringComparer.Ordinal);
+        return Enumerable.Range(1, members.Length).Select(index => $"#{index}").ToArray();
     }
 
     public IEnumerable<SessionRow> Filter(IEnumerable<CodeSession> sessions, string search, string? projectId, bool? archived = false)

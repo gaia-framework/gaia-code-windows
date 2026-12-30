@@ -70,6 +70,41 @@ public sealed class NavigatorTests
     }
 
     [Fact]
+    public void SameRepositoryAndLongSharedPrefixShowBranchesAndRetainFullDetails()
+    {
+        var navigator = new Navigator();
+        const string prompt = "Create a new workspace file called result.txt containing only ";
+        var first = new CodeSession("a", prompt + "one", "Calendar",
+            "gaia/17341234-0abf-4f61-b16e-262bfdcc51a1", "host", "model", "running", 1, DateTimeOffset.UtcNow);
+        var second = first with { Id = "b", Title = prompt + "two", Branch = "gaia/b1234567-0abf-4f61-b16e-262bfdcc51a1" };
+        var other = first with { Id = "c", Repository = "Other" };
+        var list = navigator.Sections([first, second, other], "", null, false).ToArray();
+
+        Assert.Equal("gaia/17341234", list[0].SidebarStamp);
+        Assert.Equal("gaia/b1234567", list[1].SidebarStamp);
+        Assert.Equal(list[2].Updated, list[2].SidebarStamp);
+        Assert.Contains(first.Title, list[0].Details);
+        Assert.Contains(first.Branch, list[0].Details);
+        Assert.Contains(list[0].Status, list[0].Details);
+        Assert.Null(Assert.Single(navigator.Sections([first, second], "only two", null, false)).Reference);
+    }
+
+    [Fact]
+    public void DuplicateTitlesOnOneBranchKeepDistinctLabelsAcrossReordering()
+    {
+        var navigator = new Navigator();
+        var first = new CodeSession("a-12345678", "Repeat", "Calendar", "main", "host", "model", "running",
+            1, DateTimeOffset.UtcNow);
+        var second = first with { Id = "b-12345678" };
+        var list = navigator.Sections([first, second], "", null, false).ToArray();
+        var reversed = navigator.Sections([second, first], "", null, false).ToArray();
+
+        Assert.NotEqual(list[0].SidebarStamp, list[1].SidebarStamp);
+        Assert.Equal(list[0].SidebarStamp, reversed[1].SidebarStamp);
+        Assert.Contains(list[0].SidebarStamp, list[0].Details);
+    }
+
+    [Fact]
     public void SearchTrimsInputAndPreservesPhrasesAcrossFields()
     {
         var nav = new Navigator();

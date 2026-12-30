@@ -257,7 +257,7 @@
                                                           AutomationProperties.Name="{Binding Activity}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                                                 <TextBlock Grid.Column="1" Text="{Binding SidebarLabel}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"
                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding Updated}" Style="{StaticResource CaptionTextBlockStyle}"
+                                                <TextBlock Grid.Column="2" Text="{Binding SidebarStamp}" Style="{StaticResource CaptionTextBlockStyle}"
                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                             </Grid>
                                         </Grid>

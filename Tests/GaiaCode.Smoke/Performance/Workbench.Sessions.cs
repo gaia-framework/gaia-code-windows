@@ -39,8 +39,8 @@ public sealed partial class Workbench
         foreach (var count in new[] { 5, 15, 20 })
         {
             var load = Enumerable.Range(1, count).Select(index => new CodeSession(
-                $"layout-{index}", $"Review calendar layout at {index * 80 + 240} px", "Calendar",
-                $"gaia/layout-{index}", "Managed", CalendarModel, "running", 1,
+                $"layout-{index}", $"Review the calendar layout on mobile at {index * 80 + 240} px", "Calendar",
+                $"gaia/{index:x8}-8c5f-41aa-811a-ab53f623e79a", "Managed", CalendarModel, "running", 1,
                 DateTimeOffset.UtcNow.AddMinutes(-index), TargetId: "managed", Attempt: $"run-{index}")).ToArray();
             fixture.SessionLoad = [.. load, new("finished", "Previous layout", "Calendar",
                 "gaia/previous", "Managed", CalendarModel, "review", 1, DateTimeOffset.UtcNow.AddDays(-1))];
@@ -74,10 +74,13 @@ public sealed partial class Workbench
         ChooseActive(ActiveOnly, new RoutedEventArgs());
         Ensure(visibleRows.Length == load.Length && visibleRows.All(row => row.Session.InProgress));
 
+        Ensure(visibleRows.Select(row => row.SidebarStamp).Distinct().Count() == load.Length);
+        Ensure(visibleRows.All(row => row.SidebarStamp == row.Branch[..13] && row.Details.Contains(row.Title)));
         await AwaitVoiceAsync(() => Search.IsLoaded && Search.ActualWidth > 0, "Load session search");
         Search.Text = load[0].Title;
         await AwaitVoiceAsync(() => visibleRows.Length == 1 && visibleRows[0].Session.Id == load[0].Id,
             "Filter active sessions");
+        Ensure(visibleRows[0].Reference == null);
         Search.Text = "";
         await AwaitVoiceAsync(() => visibleRows.Length == load.Length, "Clear search");
 
