@@ -18,9 +18,10 @@ public sealed class LinkedTaskCard
         var review = session?.Review;
         Repository = session?.Repository ?? "Task unavailable";
         Location = session == null ? "" : $"{session.Host}  /  {session.Branch}";
-        State = session == null ? "" : $"{session.StateLabel}  ·  {session.Model}";
+        State = session == null ? "" : $"{SessionStatus.Label(session)}  ·  {session.Model}";
         Title = session?.Title ?? "";
-        Message = session?.Message ?? "";
+        var status = new ReviewChecks(review);
+        Message = SessionStatus.Message(session, status.Heading);
         var summary = session?.History?.LastOrDefault()?.Summary;
         Summary = summary == Message ? "" : summary ?? "";
         Revision = "";
@@ -32,7 +33,6 @@ public sealed class LinkedTaskCard
         var files = (review?.Files ?? []).OfType<CodeChange>().ToArray();
         FileHeading = $"Changed files ({files.Length})";
         Files = string.Join("\n", files.Select(item => $"{item.Status}   {item.Path}"));
-        var status = new ReviewChecks(review);
         CheckSummary = status.Heading;
         Checks = (review?.Checks ?? []).OfType<CodeCheck>().Select(item => new LinkedCheck(
             $"{item.Name}  ·  {(item.Status is "passed" or "failed" ? item.Status : "incomplete")}", item.Output switch

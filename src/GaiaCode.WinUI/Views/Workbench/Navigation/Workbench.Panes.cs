@@ -173,7 +173,7 @@ public sealed partial class Workbench
         {
             (true, _) => status.Guidance(canRun, stale),
             (_, true) => "Wait for the current task to finish. Any results below are from the previous review.",
-            _ => "Open a task ready for review to run checks."
+            _ => "Open a completed task to run checks."
         };
         CheckAdvice.Visibility = Show(stale || status.PartialReview || status.Outcome != CheckOutcome.Passed);
         ViewOutput.Visibility = Show(!missing);

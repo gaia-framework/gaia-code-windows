@@ -31,12 +31,12 @@ public sealed record SessionRow(CodeSession Session, bool Pinned, string? Projec
             var prefix = RequestPrefix;
             if (prefix.Length > 0) return prefix + Repository;
             if (HasQueue) return $"Follow-up queued · {Repository}";
-            var state = Session.State == "review" ? "Review" : Session.StateLabel;
+            var state = SessionStatus.Label(Session);
             return Reference == null ? $"{Repository} · {state}" : $"{state} · {Repository}";
         }
     }
     public string PinLabel => Pinned ? "Unpin session" : "Pin session";
-    public string Activity => RequestPrefix + Session.StateLabel + (HasQueue ? " · Follow-up queued" : "");
+    public string Activity => RequestPrefix + SessionStatus.Label(Session) + (HasQueue ? " · Follow-up queued" : "");
     public string ActivityIcon => Session.State switch
     {
         _ when HasApproval => "\uEA18",
@@ -45,7 +45,7 @@ public sealed record SessionRow(CodeSession Session, bool Pinned, string? Projec
         "running" => "\uE768",
         "queued" => "\uE823",
         "blocked" or "failed" => "\uE7BA",
-        "review" => "\uE8A5",
+        "review" => "\uE73E",
         _ => "\uE8D7"
     };
 

@@ -102,6 +102,7 @@ public sealed class WorkbenchViewModelTests
 
     [Theory]
     [InlineData("Ready for review.")]
+    [InlineData("Completed.")]
     [InlineData("READY FOR REVIEW")]
     [InlineData("Checks passed")]
     public void OmitsRedundantReviewStatusAfterAReply(string message)

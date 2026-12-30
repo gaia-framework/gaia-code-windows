@@ -90,6 +90,17 @@ public sealed class LinkedTasksTests
         new(peer, peer.Grant, peer.Organization, Enumerable.Range(1, 9).Select(i => TaskRow($"r{i}")).ToArray());
 
     [Fact]
+    public async Task CompletedLinkedTasksKeepReviewActionsAndTheirActualSummary()
+    {
+        var peer = new Peer { Read = id => TaskRow(id) with { Message = "Ready for review." } };
+        var card = new LinkedTaskCard(await Pair(peer, Access), 0);
+        Assert.Equal("Completed  ·  one", card.State);
+        Assert.Empty(card.Message);
+        Assert.Equal("private summary", card.Summary);
+        Assert.True(card.ShowReview);
+    }
+
+    [Fact]
     public async Task GroupResumesOnlyMatchingReceiptsAfterReopening()
     {
         var peer = new Peer();

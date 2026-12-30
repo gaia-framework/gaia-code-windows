@@ -118,6 +118,21 @@ public sealed class NavigatorTests
     }
 
     [Fact]
+    public void FinishedSessionsUseTheCompletionLabelAndKeepReviewSearches()
+    {
+        var nav = new Navigator();
+        var done = new CodeSession("s", "Task", "Calendar", "develop", "Laptop", "test", "review", 2, DateTimeOffset.UtcNow);
+        var row = Assert.Single(nav.Filter([done], "completed", null));
+        Assert.Equal("Calendar · Completed", row.SidebarLabel);
+        Assert.Equal("Completed", row.Activity);
+        Assert.Contains("Completed", row.Details);
+        Assert.Equal("Completed · Calendar", (row with { Reference = "#2" }).SidebarLabel);
+        Assert.Same(done, Assert.Single(nav.Filter([done], "develop Laptop completed", null)).Session);
+        Assert.Same(done, Assert.Single(nav.Filter([done], "Laptop review", null)).Session);
+        Assert.Empty(nav.Filter([done with { State = "stopped" }], "completed", null));
+    }
+
+    [Fact]
     public void ArchiveIsVersionBoundAndSupportsPinnedAndProjectFilters()
     {
         var nav = new Navigator();

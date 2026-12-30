@@ -6,6 +6,8 @@ For the native control smoke test, run `dotnet build $app -p:GaiaSmoke=true`. Th
 
 ## Local fixtures
 
+Combine `GAIA_SMOKE_CHECKS=1` and `GAIA_SMOKE_GUTTERS=1` for an isolated WinUI comparison of unified and split diffs. It checks line numbers, selectable indented text, added and removed files, and file navigation.
+
 Set `GAIA_SMOKE_STOP=1` to invoke the native Stop button against the local HTTP fixture. It checks attempt targeting, recovery after a successful stop with a lost response, an interrupted status read, and a replacement run that must stay active. It also checks the chat and workspace at eight window sizes. Use a separate invocation with `GAIA_SMOKE_ENDPOINT`, `GAIA_SMOKE_PIPE` and `GAIA_SMOKE_STOP_SESSION` only to stop a designated disposable loopback task. This mode sends a real stop request and confirms the same attempt with a fresh read. Never supply production data.
 
 Set `GAIA_SMOKE_QUESTIONS=1` to verify the question card in narrow, short and wide WinUI windows with an isolated local fixture. The run checks long prompts, long identifiers and suggestions, reply focus, approval switching and draft handling. It saves `question-layout.txt` and `question-*.png` beside the smoke executable.

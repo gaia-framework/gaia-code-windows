@@ -171,10 +171,14 @@
                             </Grid>
                             <Grid Grid.Row="2" x:Name="ProjectsBar" RowDefinitions="Auto,Auto,Auto" Visibility="Collapsed">
                                 <Grid.Resources>
-                                    <Style x:Key="NavigationItem" TargetType="ListViewItem">
-                                        <Setter Property="MinHeight" Value="34"/>
-                                        <Setter Property="Padding" Value="10,4"/>
-                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                    <!-- The native item presenter draws its rounded highlight four pixels inside
+                                         each edge. Offset the lists to align the fill with the search field. -->
+                                    <Style x:Key="NavigationItem" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                        <Setter Property="MinHeight" Value="38"/>
+                                        <Setter Property="Padding" Value="16,4"/>
+                                    </Style>
+                                    <Style x:Key="ProjectItem" TargetType="ListViewItem" BasedOn="{StaticResource NavigationItem}">
+                                        <Setter Property="Padding" Value="32,4,16,4"/>
                                     </Style>
                                     <DataTemplate x:Key="NavigationLabel" x:DataType="vm:ProjectChoice">
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" AutomationProperties.Name="{Binding AccessibleTitle}"
@@ -186,7 +190,7 @@
                                     </DataTemplate>
                                 </Grid.Resources>
                                 <ListView x:Name="SessionFilter" SelectionMode="Single" SelectionChanged="ChooseProject"
-                                          AutomationProperties.Name="Session filters" Padding="0,0,8,6"
+                                          AutomationProperties.Name="Session filters" Margin="-4,0,-4,6"
                                           ItemContainerStyle="{StaticResource NavigationItem}" ItemTemplate="{StaticResource NavigationLabel}"
                                           ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"/>
                                 <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="2" Padding="0,5,0,0"
@@ -219,11 +223,11 @@
                                         </Button.Flyout>
                                     </Button>
                                 </Grid>
-                                <Grid Grid.Row="2" x:Name="ProjectList" Margin="16,0,0,0">
+                                <Grid Grid.Row="2" x:Name="ProjectList">
                                     <ListView x:Name="Project" SelectionMode="Single" SelectionChanged="ChooseProject"
-                                              ItemContainerStyle="{StaticResource NavigationItem}" ItemTemplate="{StaticResource NavigationLabel}"
-                                              AutomationProperties.Name="Filter by Code project" MaxHeight="170" Padding="0,0,8,0"/>
-                                    <TextBlock x:Name="NoProjects" Text="No projects yet" Margin="10,4,8,8" Visibility="Collapsed"
+                                              ItemContainerStyle="{StaticResource ProjectItem}" ItemTemplate="{StaticResource NavigationLabel}"
+                                              AutomationProperties.Name="Filter by Code project" MaxHeight="190" Margin="-4,0"/>
+                                    <TextBlock x:Name="NoProjects" Text="No projects yet" Margin="28,4,8,8" Visibility="Collapsed"
                                                Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                 </Grid>
                             </Grid>
@@ -233,7 +237,7 @@
                                               FontSize="12" Padding="8,3" ToolTipService.ToolTip="Filter to queued, running and stopping sessions"/>
                                 <ToggleButton x:Name="Archived" Grid.Column="2" Content="Archived" ToolTipService.ToolTip="Show or hide archived sessions" Click="ChooseArchive" Visibility="Collapsed" FontSize="12" Padding="8,3" AutomationProperties.Name="Show archived sessions"/>
                             </Grid>
-                            <ListView x:Name="Sessions" Grid.Row="4" Padding="0,0,8,4" IsItemClickEnabled="True" ItemClick="OpenSession" SelectionMode="Single" AutomationProperties.Name="Sessions">
+                            <ListView x:Name="Sessions" Grid.Row="4" Margin="-4,0" Padding="0,0,0,4" IsItemClickEnabled="True" ItemClick="OpenSession" SelectionMode="Single" AutomationProperties.Name="Sessions">
                                 <ListView.GroupStyle>
                                     <GroupStyle>
                                         <GroupStyle.HeaderTemplate>

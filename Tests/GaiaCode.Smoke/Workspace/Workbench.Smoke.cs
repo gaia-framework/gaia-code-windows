@@ -1,5 +1,6 @@
 #if GAIA_SMOKE
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Gaia.Sdk.Code;
 using GaiaCode.ViewModels;
@@ -124,6 +125,11 @@ public sealed partial class Workbench
         await CaptureAsync("checks-missing", ElementTheme.Light);
         Ensure(RunFromChecks.Content as string == "Run checks" && ViewOutput.Visibility == Visibility.Collapsed && Results.Text == "");
         Ensure(connection == null);
+        if (Environment.GetEnvironmentVariable("GAIA_SMOKE_GUTTERS") == "1")
+        {
+            OpenPane(ShowReview, new RoutedEventArgs());
+            await VerifyGuttersAsync();
+        }
         await VerifyReasoningLifetimeAsync(task);
         ResetWorkspace();
         ViewModel.Disconnect();
@@ -543,19 +549,28 @@ public sealed partial class Workbench
             @@ -1 +0,0 @@
             -Removed line
             diff --git a/shared.txt b/shared.txt
-            @@ -12,2 +12,2 @@
+            @@ -12,2 +100000,2 @@
              Context
-            -Old line
-            +New line
+            -    Old line
+            +    New line
             """, false, [], [new("added.txt", "A"), new("removed.txt", "D"), new("shared.txt", "M")]), "branch");
         Ensure(review.Files[0].Gutters == CodeGutters.After && review.Files[1].Gutters == CodeGutters.Before &&
                review.Files[2].Gutters == CodeGutters.Both);
         expanded = true;
         LayoutPanes();
         await CaptureAsync("windows-gutters-test", ElementTheme.Dark);
+        VerifyUnifiedNumbers();
+        var size = AppWindow.ClientSize;
+        var scale = Frame.XamlRoot.RasterizationScale;
+        AppWindow.ResizeClient(new((int)(420 * scale), (int)(670 * scale)));
+        await CaptureAsync("windows-gutters-compact", ElementTheme.Light);
+        VerifyUnifiedNumbers();
+        AppWindow.ResizeClient(size);
+        await Task.Delay(200);
         SplitDiff.IsChecked = true;
         UpdateDiff();
         await CaptureAsync("windows-words-test", ElementTheme.Dark);
+        Ensure(Patch.SplitCount == 2);
         SplitDiff.IsChecked = false;
         UpdateDiff();
         FileJump.Flyout.ShowAt(FileJump);
@@ -578,6 +593,22 @@ public sealed partial class Workbench
         expanded = false;
         LayoutPanes();
         ResetReview(detail);
+    }
+
+    private void VerifyUnifiedNumbers()
+    {
+        var text = Descendants<TextBlock>(Patch).ToArray();
+        var old = text.Single(item => AutomationProperties.GetName(item) == "Removed line 13");
+        var added = text.Single(item => AutomationProperties.GetName(item) == "Added line 100001");
+        var context = text.Single(item => AutomationProperties.GetName(item) == "Line 100000, previously 12");
+        Ensure(Patch.SplitCount == 0 && old.Text == "13" && added.Text == "100001" && context.Text == "100000");
+        Ensure(!added.IsTextTrimmed);
+        Ensure(added.MinWidth >= 36 && Math.Abs(old.MinWidth - added.MinWidth) < 1);
+
+        var code = text.Where(item => item.Text is "    Old line" or "    New line" or "Context" or "First line").ToArray();
+        Ensure(code.Length == 4 && code.All(item => item.IsTextSelectionEnabled));
+        var positions = code.Select(item => item.TransformToVisual(Patch).TransformPoint(default).X).ToArray();
+        Ensure(positions.Max() - positions.Min() < 1);
     }
 
     private async Task VerifyGrantFormAsync()

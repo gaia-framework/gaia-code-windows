@@ -70,14 +70,15 @@
                 </Grid>
             </DataTemplate>
             <DataTemplate x:Key="SourceRow">
-                <Grid ColumnDefinitions="Auto,Auto,18,*" MinHeight="21">
-                    <Border Grid.ColumnSpan="4" Background="{ThemeResource AddedLine}" Visibility="{Binding Added}"/>
-                    <Border Grid.ColumnSpan="4" Background="{ThemeResource RemovedLine}" Visibility="{Binding Removed}"/>
-                    <Border Grid.ColumnSpan="4" Background="{ThemeResource SubtleFillColorSecondaryBrush}" Visibility="{Binding Header}"/>
-                    <TextBlock MinWidth="36" Visibility="{Binding Before}" Text="{Binding Line.Before}" Style="{StaticResource Gutter}"/>
-                    <TextBlock Grid.Column="1" MinWidth="36" Visibility="{Binding After}" Text="{Binding Line.After}" Style="{StaticResource Gutter}"/>
-                    <TextBlock Grid.Column="2" Text="{Binding Line.Marker}" FontFamily="Consolas" FontSize="13" HorizontalAlignment="Center" Padding="0,2,0,0"/>
-                    <ScrollViewer Grid.Column="3" HorizontalScrollMode="{Binding Scrolling}" HorizontalScrollBarVisibility="{Binding Scrollbar}"
+                <Grid ColumnDefinitions="Auto,18,*" MinHeight="21">
+                    <Border Grid.ColumnSpan="3" Background="{ThemeResource AddedLine}" Visibility="{Binding Added}"/>
+                    <Border Grid.ColumnSpan="3" Background="{ThemeResource RemovedLine}" Visibility="{Binding Removed}"/>
+                    <Border Grid.ColumnSpan="3" Background="{ThemeResource SubtleFillColorSecondaryBrush}" Visibility="{Binding Header}"/>
+                    <TextBlock MinWidth="{Binding GutterWidth}" Text="{Binding Number}" Style="{StaticResource Gutter}"
+                               AutomationProperties.Name="{Binding NumberLabel}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Line.Marker}" FontFamily="Consolas" FontSize="13"
+                               HorizontalAlignment="Center" Padding="0,2,0,0" AutomationProperties.AccessibilityView="Raw"/>
+                    <ScrollViewer Grid.Column="2" HorizontalScrollMode="{Binding Scrolling}" HorizontalScrollBarVisibility="{Binding Scrollbar}"
                                   VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" IsTabStop="False">
                         <TextBlock Text="{Binding Line.Text}" FontFamily="Consolas" DataContextChanged="Highlight" ActualThemeChanged="RefreshHighlight"
                                    TextWrapping="{Binding Wrapping}" Padding="0,2,8,2" FontSize="13" IsTextSelectionEnabled="True"/>
@@ -86,9 +87,9 @@
             </DataTemplate>
             <DataTemplate x:Key="SplitRow">
                 <Grid ColumnDefinitions="*,1,*">
-                    <Grid Grid.Column="0" ColumnDefinitions="36,16,*" MinHeight="21">
+                    <Grid Grid.Column="0" ColumnDefinitions="Auto,16,*" MinHeight="21">
                         <Border Grid.ColumnSpan="3" Background="{ThemeResource RemovedLine}" Visibility="{Binding Left.Removed}"/>
-                        <TextBlock Text="{Binding Left.Line.Before}" Style="{StaticResource Gutter}"/>
+                        <TextBlock MinWidth="{Binding GutterWidth}" Text="{Binding Left.Line.Before}" Style="{StaticResource Gutter}"/>
                         <TextBlock Grid.Column="1" Text="{Binding Left.Line.Marker}" FontFamily="Consolas" FontSize="13" Padding="0,2,0,0" HorizontalAlignment="Center"/>
                         <ScrollViewer Grid.Column="2" HorizontalScrollMode="{Binding Left.Scrolling}" HorizontalScrollBarVisibility="{Binding Left.Scrollbar}"
                                       VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" IsTabStop="False">
@@ -97,9 +98,9 @@
                         </ScrollViewer>
                     </Grid>
                     <Border Grid.Column="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                    <Grid Grid.Column="2" ColumnDefinitions="36,16,*" MinHeight="21">
+                    <Grid Grid.Column="2" ColumnDefinitions="Auto,16,*" MinHeight="21">
                         <Border Grid.ColumnSpan="3" Background="{ThemeResource AddedLine}" Visibility="{Binding Right.Added}"/>
-                        <TextBlock Text="{Binding Right.Line.After}" Style="{StaticResource Gutter}"/>
+                        <TextBlock MinWidth="{Binding GutterWidth}" Text="{Binding Right.Line.After}" Style="{StaticResource Gutter}"/>
                         <TextBlock Grid.Column="1" Text="{Binding Right.Line.Marker}" FontFamily="Consolas" FontSize="13" Padding="0,2,0,0" HorizontalAlignment="Center"/>
                         <ScrollViewer Grid.Column="2" HorizontalScrollMode="{Binding Right.Scrolling}" HorizontalScrollBarVisibility="{Binding Right.Scrollbar}"
                                       VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" IsTabStop="False">
@@ -114,7 +115,7 @@
     </UserControl.Resources>
     <Grid>
         <ListView x:Name="Rows" SelectionMode="None" IsItemClickEnabled="False" ItemTemplateSelector="{StaticResource RowSelector}"
-                  AutomationProperties.Name="Changed files with old and new line numbers" Padding="0,0,0,16">
+                  AutomationProperties.Name="Changed files with line numbers" Padding="0,0,0,16">
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
                     <Setter Property="Padding" Value="0"/>

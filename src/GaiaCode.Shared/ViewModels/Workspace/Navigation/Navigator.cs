@@ -123,9 +123,13 @@ public sealed class Navigator
         // Preserve phrase searches spanning adjacent fields. Single words can
         // be checked directly without assembling a string per task per keystroke.
         if (search.Contains(' '))
-            return Contains($"{project} {item.Title} {item.Repository} {item.Branch} {item.Host} {item.State}");
+        {
+            var fields = $"{project} {item.Title} {item.Repository} {item.Branch} {item.Host}";
+            return Contains($"{fields} {item.State}") ||
+                item.State == "review" && Contains($"{fields} {SessionStatus.Label(item)}");
+        }
 
         return Contains(project) || Contains(item.Title) || Contains(item.Repository) ||
-            Contains(item.Branch) || Contains(item.Host) || Contains(item.State);
+            Contains(item.Branch) || Contains(item.Host) || Contains(item.State) || Contains(SessionStatus.Label(item));
     }
 }

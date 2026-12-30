@@ -178,11 +178,25 @@ public sealed partial class Workbench
     private async Task CaptureActiveListAsync()
     {
         await CaptureAsync("sessions-active", ElementTheme.Dark);
+        await VerifySidebarFiltersAsync();
         var scale = Frame.XamlRoot.RasterizationScale;
         AppWindow.ResizeClient(new((int)(420 * scale), (int)(680 * scale)));
         await Task.Delay(250);
         Workspace.IsPaneOpen = true;
         await CaptureAsync("sessions-compact", ElementTheme.Light);
+    }
+
+    private async Task VerifySidebarFiltersAsync()
+    {
+        var selected = detail;
+        SessionFilter.SelectedIndex = 1;
+        Ensure(CurrentProject?.Id == "" && visibleRows.Length == 0);
+        await CaptureAsync("sessions-pinned", ElementTheme.Dark);
+        Project.SelectedIndex = 0;
+        Ensure(SessionFilter.SelectedIndex == -1 && CurrentProject?.Id == "team");
+        await CaptureAsync("sessions-project", ElementTheme.Light);
+        SessionFilter.SelectedIndex = 0;
+        Ensure(Project.SelectedIndex == -1 && visibleRows.Length == 20 && ReferenceEquals(selected, detail));
     }
 }
 #endif
