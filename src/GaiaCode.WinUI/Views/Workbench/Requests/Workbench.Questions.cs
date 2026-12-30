@@ -33,6 +33,7 @@ public sealed partial class Workbench
 
         // The worker can complete, compact or change its version while the user is typing.
         // Keep the reply tied to this question only, never to the next question.
+        bool replacingFocusedReply = key != displayedQuestion && AgentAnswer.FocusState != FocusState.Unfocused;
         if (key != displayedQuestion)
         {
             BeginQuestion(key, question);
@@ -47,7 +48,7 @@ public sealed partial class Workbench
         // Start with the first line even if a previous answer or approval scrolled to the end.
         // Status refreshes must not move the reader back to the start of the same question.
         if (opening && key != null && QuestionCard.Visibility == Visibility.Visible)
-            ScrollToQuestion();
+            ScrollToQuestion(replacingFocusedReply);
     }
 
     private void SetQuestionVisibility((string Session, string Id)? key, CodePendingQuestion? question, bool reviewing)
@@ -64,7 +65,8 @@ public sealed partial class Workbench
         {
             "review" => "Your reply starts a follow-up.",
             _ when reviewing => "Your reply won’t approve the tool request.",
-            _ => "Work can continue while you reply."
+            _ when question?.Items != null => "Work can continue while you reply.",
+            _ => "If the task finishes first, your reply starts a follow-up."
         };
     }
 
@@ -154,11 +156,16 @@ public sealed partial class Workbench
         // WinUI can finish a previous answer's focus animation after a new
         // prompt replaces it. Keep keyboard and caret scrolling synchronous.
         args.AnimationDesired = false;
-        if (JumpToReply.FocusState != FocusState.Unfocused && args.TargetElement != JumpToReply)
-            args.Handled = true;
+        if (JumpToReply.FocusState == FocusState.Unfocused) return;
+
+        // Keep the whole header visible when keyboard focus lands on the jump
+        // button. Aligning just the button can cut off the top of the card.
+        args.Handled = true;
+        if (args.TargetElement == JumpToReply)
+            ComposerViewport.ChangeView(null, 0, null, true);
     }
 
-    private void ScrollToQuestion()
+    private void ScrollToQuestion(bool replacingFocusedReply = false)
     {
         var key = displayedQuestion;
         var pageIndex = group?.Index;
@@ -171,11 +178,15 @@ public sealed partial class Workbench
 
             ComposerViewport.UpdateLayout();
 
+            // A short prompt had no jump button to focus before clearing the draft.
+            // Transfer retained focus once the taller replacement exposes the button.
+            if (replacingFocusedReply && AgentAnswer.FocusState != FocusState.Unfocused &&
+                JumpToReply.Visibility == Visibility.Visible)
+                JumpToReply.Focus(FocusState.Programmatic);
+
             // The question is the first visible row. Bringing an oversized card
             // into view can leave its first lines above the viewport on Windows.
             ComposerViewport.ChangeView(null, 0, null, true);
-            if (JumpToReply.FocusState != FocusState.Unfocused)
-                JumpToReply.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
         });
     }
 
@@ -186,6 +197,30 @@ public sealed partial class Workbench
         QuestionPrefix.Visibility = Show(QuestionCard.ActualWidth >= 420);
         JumpToReply.Visibility = Show(ComposerViewport.ActualHeight > 0 &&
             QuestionCard.ActualHeight > ComposerViewport.ActualHeight + 1);
+        KeepReplyInView();
+    }
+
+    private void ReplyFocused(object sender, RoutedEventArgs args) => KeepReplyInView();
+
+    private void KeepReplyInView()
+    {
+        if (AgentAnswer == null || AgentAnswer.FocusState == FocusState.Unfocused || group != null) return;
+
+        var key = displayedQuestion;
+        // WinUI brings the text caret into view first. Scroll just enough to include
+        // the actions and their note, without pushing the first line off screen.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (closed || key != displayedQuestion || AgentAnswer.FocusState == FocusState.Unfocused || group != null ||
+                QuestionEditor.Visibility != Visibility.Visible || QuestionCard.Visibility != Visibility.Visible)
+                return;
+
+            var top = ReplyInput.TransformToVisual(ComposerViewport).TransformPoint(default).Y;
+            var note = ResponseHint.TransformToVisual(ComposerViewport).TransformPoint(default).Y;
+            var delta = Math.Min(top, note + ResponseHint.ActualHeight + 8 - ComposerViewport.ViewportHeight);
+            if (delta > 1)
+                ComposerViewport.ChangeView(null, ComposerViewport.VerticalOffset + delta, null, true);
+        });
     }
 
     private void FocusReply(object sender, RoutedEventArgs args)

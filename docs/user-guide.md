@@ -135,7 +135,11 @@ Use **Reuse prompt** beside a task instruction or **Quote reply** under a comple
 
 ## Questions and session names
 
-Long questions and suggested replies wrap within the conversation. Scroll to read the full question or use **Go to reply** (the down arrow) to reach the answer field. If a different question arrives, the card starts at the first line.
+On supported servers the sidebar marks sessions with an open question. Long questions and suggestions wrap within the conversation. Scroll to read the full question or use **Go to reply** (the down arrow) to reach the answer field. Each new question opens at the first line.
+
+For a single question, **Skip** and **Send reply** sit at the right end of the full-width reply field. Select a suggestion to fill the field or type your own answer. Choose **Send reply** or press **Ctrl+Enter** to send it. The note below the field explains when your answer starts a follow-up. **Skip** dismisses the question without starting another turn.
+
+GAIA can keep working while you reply. Your draft stays with the same session and question through status updates. After an interrupted submission, refresh to check whether it went through before trying again.
 
 When the agent asks several questions together, use the arrows beside **1 of 3** to review each one. Every question keeps its own draft. **Next** finds the next unanswered question. **Skip** applies to just that question and **Undo skip** restores its text. Once each item has an answer or an explicit skip, choose **Review**. Select any row to revise the reply or undo a skip. **Submit all** sends the group together.
 
@@ -148,8 +152,6 @@ Select the call status at the top to read the transcript. On short windows, this
 On servers with an account scope, Windows encrypts unsent group replies on this PC and restores them when you reopen the same pending group. Submission and disconnection clear these drafts. They expire after seven days. Servers without an account scope keep local edits only in the paired window.
 
 When both a question and a tool request are pending, use **View question** and **View approval** to switch between them. Answering a question leaves the tool decision to you. Returning to the approval always requires opening the review again.
-
-On supported servers the sidebar marks sessions with an open question. GAIA can keep working while you reply. Pick a suggestion or type your own answer, then choose **Send reply** or press **Ctrl+Enter**. Picking a suggestion only fills the reply box. An answer can start a follow-up if the current task finishes first. **Skip** dismisses the question without starting another turn. A reply is tied to one session and question, so status changes leave your draft intact. After an interrupted submission, refresh to check whether it went through before trying again.
 
 The conversation displays the latest context compaction status reported by the server. The time shown for completed compaction uses your local clock.
 
