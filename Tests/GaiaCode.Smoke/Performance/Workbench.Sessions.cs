@@ -31,7 +31,7 @@ public sealed partial class Workbench
 
     internal async Task<string> VerifyConcurrentSessionsAsync()
     {
-        using var fixture = new ToolsFixture { WithQuestions = true };
+        using var fixture = new ToolsFixture { WithQuestions = true, DisabledSpeech = true };
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1320, 860));
         AppWindow.Show(false);
 
@@ -48,6 +48,7 @@ public sealed partial class Workbench
             {
                 await GuardedAsync(() => ConnectAsync(fixture.Start(), FixtureToken));
                 timer.Stop();
+                await AwaitVoiceAsync(() => callPanel?.HistoryDisabledByServer is true, "Detect disabled voice history");
             }
             else
             {
@@ -59,11 +60,26 @@ public sealed partial class Workbench
             await CheckActiveListAsync(fixture, load, elapsed);
         }
 
+        Ensure(fixture.ArchiveRequests == 1 && callPanel == null && VoiceHistory.Visibility == Visibility.Collapsed);
         await DisconnectAsync();
+        await VerifyLegacyArchiveAsync(fixture.SessionLoad!);
         Ensure(!sidebarRead.IsPending && visibleRows.Length == 0 && visibleGroups.Count == 0);
         elapsed.Sort();
         return $"PASS WinUI 5, 15 and 20 concurrent fixture tasks, {elapsed.Count} batched updates, " +
             $"summary list p95 {elapsed[(int)(elapsed.Count * 0.95)]:F1} ms, max {elapsed[^1]:F1} ms";
+    }
+
+    private async Task VerifyLegacyArchiveAsync(CodeSession[] tasks)
+    {
+        using var legacy = new ToolsFixture { WithQuestions = true, LegacyArchive = true, SessionLoad = tasks };
+        await GuardedAsync(() => ConnectAsync(legacy.Start(), FixtureToken));
+        timer.Stop();
+        await AwaitVoiceAsync(() => callPanel?.HistoryUnavailable is true, "First task has no archive");
+        await OpenAsync(tasks.First(task => task.Id != detail!.Id).Id);
+        await AwaitVoiceAsync(() => callPanel?.FindName("Transcript") is ListView { Items.Count: 1 },
+            "Load a saved call despite an empty catalog and an earlier task's 404");
+        Ensure(legacy.ArchiveRequests == 2 && VoiceHistory.Visibility == Visibility.Visible);
+        await DisconnectAsync();
     }
 
     private async Task CheckActiveListAsync(ToolsFixture fixture, CodeSession[] load, List<double> elapsed)

@@ -26,6 +26,9 @@ public sealed partial class Workbench
         private const string VoiceExchangeRoute = "/api/v1/code/voice/exchange";
         private const string VoiceHistoryRoute = "/api/v1/code/voice/history?";
 
+        public bool LegacyArchive { get; init; }
+        public int ArchiveRequests { get; private set; }
+
         private readonly TcpListener listener = new(IPAddress.Loopback, 0);
         private readonly CancellationTokenSource stop = new(TimeSpan.FromSeconds(55));
         private readonly CodeSession task = new("demo", "Improve the calendar layout", "Calendar", "gaia/demo",
@@ -187,8 +190,14 @@ public sealed partial class Workbench
                 FailOlderMessagesOnce = false;
                 return (new { message = "Call history interrupted." }, ServiceUnavailable);
             }
-            if (DisabledSpeech && route.StartsWith(VoiceHistoryRoute, StringComparison.Ordinal))
-                return (new { message = "Code speech is disabled on this server." }, "404 Not Found");
+            if (route.StartsWith(VoiceHistoryRoute, StringComparison.Ordinal))
+            {
+                ArchiveRequests++;
+                if (DisabledSpeech)
+                    return (new { error = "Code speech is disabled on this server." }, "404 Not Found");
+                if (LegacyArchive && ArchiveRequests == 1)
+                    return (new { error = "Task unavailable." }, "404 Not Found");
+            }
             return null;
         }
 
@@ -257,7 +266,11 @@ public sealed partial class Workbench
             switch (endpoint)
             {
                 case "browser" when WithBrowser: return BrowserResponse(payload);
+                case "speech" when DisabledSpeech: return new { calls = Array.Empty<CodeSpeechModel>(),
+                    tts = Array.Empty<CodeSpeechModel>(), historyEnabled = false };
                 case "speech": return new CodeSpeechCatalog([], []);
+                case "history" when LegacyArchive: return new CodeVoicePage(
+                    [new("previous-call", "user", "Check the calendar", DateTimeOffset.UtcNow, CallId: "call")]);
                 case "history": return new { messages = Array.Empty<CodeVoiceMessage>() };
                 case "calendar" or "layout" when WithAgents: return AgentResponse(endpoint, route);
                 case "exchange" when WithTools: return new { token = FixtureToken, expiresAt = DateTimeOffset.UtcNow.AddSeconds(4), renewable = true };

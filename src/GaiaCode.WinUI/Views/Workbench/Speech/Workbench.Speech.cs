@@ -23,6 +23,7 @@ public sealed partial class Workbench
     private readonly WorkbenchOperation discovery = new();
     private Task? catalogLoad;
     private bool hasCatalog;
+    private bool canReadHistory;
     private bool applyNewTaskDefault = true;
     private VoicePanel? callPanel;
     private (CodeConnection Peer, VoicePanel Panel, CodeVoiceTask? Task)? pendingVoiceRead;
@@ -51,6 +52,7 @@ public sealed partial class Workbench
             return;
 
         hasCatalog = available;
+        canReadHistory = available;
         catalog = next;
         speechScope = access?.DraftScope ?? catalog.Account;
         speech = new(catalog, preferences.Load(pairedEndpoint, speechScope));
@@ -149,7 +151,7 @@ public sealed partial class Workbench
 
     private void SyncSpeech()
     {
-        if (callPanel == null && hasCatalog && detail != null && connection is { } peer)
+        if (callPanel == null && canReadHistory && detail != null && connection is { } peer)
             MountVoice(peer, null, false);
         UpdateCallStrip();
         LatestAnswer.Visibility = TurnSummary.Visibility;
@@ -370,7 +372,9 @@ public sealed partial class Workbench
         bool active = callPanel?.Active is true;
         bool changed = active != (CallStrip.Visibility == Visibility.Visible);
         CallStrip.Visibility = Show(active);
-        VoiceHistory.Visibility = Show(!active && hasCatalog && detail != null && callPanel?.HistoryUnavailable is not true);
+        if (callPanel?.HistoryDisabledByServer is true && catalog.Calls.Length == 0 && catalog.Tts.Length == 0)
+            canReadHistory = false;
+        VoiceHistory.Visibility = Show(!active && canReadHistory && detail != null && callPanel?.HistoryUnavailable is not true);
         VoiceButton.Visibility = Show(!active && hasCatalog && speech.Call.Available &&
             (detail != null || access?.CanCreate is true));
         SettingsButton.IsEnabled = !active;
@@ -610,6 +614,7 @@ public sealed partial class Workbench
         await Task.WhenAll(discovery.CancelAsync(), panel?.StopAsync() ?? Task.CompletedTask);
         catalog = new([], []);
         hasCatalog = false;
+        canReadHistory = false;
         speech = new(catalog, new());
         speechScope = null;
         Frame.RequestedTheme = ElementTheme.Default;

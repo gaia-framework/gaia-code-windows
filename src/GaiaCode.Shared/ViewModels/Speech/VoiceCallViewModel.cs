@@ -18,6 +18,8 @@ public sealed partial class VoiceCallViewModel(
 
     public bool HistoryUnavailable { get; private set; }
 
+    public bool HistoryDisabledByServer { get; private set; }
+
     private readonly CallTranscript transcript = new();
     private IVoiceAudio? audio;
     private long captureGeneration;
@@ -110,6 +112,9 @@ public sealed partial class VoiceCallViewModel(
             // Servers without current call models can retain transcripts, so check the archive first.
             if (version != historyVersion) return;
             HistoryUnavailable = true;
+            // This SDK version omits historyEnabled. Only the explicit server-wide response
+            // applies to other sessions. An ordinary 404 can belong to just this task.
+            HistoryDisabledByServer = error is GaiaApiException { Message: "Code speech is disabled on this server." };
             RetryHistory = false;
         }
         catch (Exception)
@@ -135,6 +140,7 @@ public sealed partial class VoiceCallViewModel(
         before = page.Before;
         RetryHistory = false;
         HistoryUnavailable = false;
+        HistoryDisabledByServer = false;
         transcript.Clear();
         foreach (var message in page.Messages)
             transcript.Add(message);
