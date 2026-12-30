@@ -39,12 +39,12 @@ public sealed record SessionGroup(string Heading, ObservableCollection<SessionRo
         if (offset != items.Length || groups.Count != items.Count(row => row.StartsGroup)) return false;
 
         offset = 0;
-        foreach (var group in groups)
+        foreach (var rows in groups.Select(group => group.Rows))
         {
-            for (var index = 0; index < group.Rows.Count; index++)
+            for (var index = 0; index < rows.Count; index++)
             {
                 var row = items[offset++];
-                if (group.Rows[index] != row) group.Rows[index] = row;
+                if (rows[index] != row) rows[index] = row;
             }
         }
 

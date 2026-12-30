@@ -826,7 +826,7 @@ public sealed partial class Workbench : Window
         }
         turns.Accept(snapshot.Id, ViewModel.Conversation, followLatest);
         // A status update must not pull the user out of the archive they are browsing.
-        if (switched && Archived.IsChecked is true && !navigator.IsArchived(snapshot))
+        if (switched && Archived.IsChecked.GetValueOrDefault() && !navigator.IsArchived(snapshot))
             Archived.IsChecked = false;
         if (changed)
         {

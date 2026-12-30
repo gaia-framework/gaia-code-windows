@@ -32,12 +32,12 @@ public sealed partial class Workbench
     {
         if (Sessions == null) return;
 
-        var archived = Archived.IsChecked is true;
+        var archived = Archived.IsChecked.GetValueOrDefault();
         if (archived) ActiveOnly.IsChecked = false;
-        var scope = access?.Archive is true ? archived : (bool?)null;
+        bool? scope = access != null && access.Archive ? archived : null;
         var matches = navigator.Filter(sessions, Search.Text, CurrentProject?.Id, scope).ToArray();
         var active = matches.Count(row => row.Session.InProgress);
-        var filter = ActiveOnly.IsChecked is true;
+        var filter = ActiveOnly.IsChecked.GetValueOrDefault();
         ActiveOnly.Visibility = Show(filter || active != 0);
         ActiveOnly.Content = $"Active · {active}";
         AutomationProperties.SetName(ActiveOnly, $"Show active sessions, {active} available");
@@ -115,14 +115,17 @@ public sealed partial class Workbench
         catch (Exception error) when (error is GaiaApiException or HttpRequestException or
             JsonException or OperationCanceledException or InvalidDataException)
         {
-            if (!Relevant()) return;
-
-            nextSidebarRead = Environment.TickCount64 + 60_000;
-            if (error is GaiaApiException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden }
-                or HttpRequestException { StatusCode: HttpStatusCode.Unauthorized })
-                await HandleStatusErrorAsync(error);
-            else if (!Feedback.IsOpen)
-                Warn(StaleSessions);
+            if (Relevant()) await HandleSidebarErrorAsync(error);
         }
+    }
+
+    private async Task HandleSidebarErrorAsync(Exception error)
+    {
+        nextSidebarRead = Environment.TickCount64 + 60_000;
+        if (error is GaiaApiException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden }
+            or HttpRequestException { StatusCode: HttpStatusCode.Unauthorized })
+            await HandleStatusErrorAsync(error);
+        else if (!Feedback.IsOpen)
+            Warn(StaleSessions);
     }
 }
