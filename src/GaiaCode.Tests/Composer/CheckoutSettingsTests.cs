@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Gaia.Sdk.Code;
 using GaiaCode.ViewModels;
 using Xunit;
@@ -78,6 +79,25 @@ public sealed class CheckoutSettingsTests
             Assert.False(options.UpdateBranches(target, new("main", ["release/3"], false)));
             Assert.Null(options.Value.BaseBranch);
         }
+    }
+
+    [Fact]
+    public void MissingDefaultAndUnavailableDiscoveryKeepOnlyConfiguredStartingBranches()
+    {
+        var target = JsonSerializer.Deserialize<CodeTarget>(
+            """{"Id":"primary","Name":"Calendar","Host":"Managed Docker","AccessModes":["workspace"],"BaseBranches":["develop"]}""");
+        Assert.NotNull(target);
+
+        var options = new CheckoutSettings();
+        options.Select(Managed);
+        Assert.True(options.UpdateBranches(Managed, new("main", ["main", "release/next"], false)));
+        options.SetBase("release/next");
+
+        Assert.False(options.UpdateBranches(target, null));
+        Assert.Equal(["develop"], options.StartingBranches(target));
+        Assert.Empty(options.StartingBranches(target with { Local = true }));
+        Assert.Equal("release/next", options.Value.BaseBranch);
+        Assert.Equal("Select an available starting branch.", options.Issue(target, null));
     }
 
     [Fact]

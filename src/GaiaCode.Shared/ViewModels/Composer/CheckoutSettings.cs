@@ -59,9 +59,12 @@ public sealed class CheckoutSettings
         _ => "Permissions"
     };
 
-    public static string[] Branches(CodeTarget target) => target.Local ? [target.Branch] :
-        new[] { target.Branch }.Concat(target.BaseBranches ?? [])
+    public static string[] Branches(CodeTarget target)
+    {
+        string[] configured = target.Local ? [] : target.BaseBranches ?? [];
+        return configured.Prepend(target.Branch)
             .Where(name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.Ordinal).ToArray();
+    }
 
     public bool UpdateBranches(CodeTarget target, CodeBranches? response)
     {
@@ -72,8 +75,10 @@ public sealed class CheckoutSettings
 
     public string[] StartingBranches(CodeTarget target)
     {
-        if (targetId != target.Id || discovered?.DefaultBranch != target.Branch) return Branches(target);
-        return new[] { target.Branch }.Concat(discovered.Branches).Distinct(StringComparer.Ordinal).ToArray();
+        if (targetId != target.Id || discovered is not { } current || current.DefaultBranch != target.Branch)
+            return Branches(target);
+
+        return current.Branches.Prepend(target.Branch).Distinct(StringComparer.Ordinal).ToArray();
     }
 
     public static CodeTarget[] Eligible(CodeTarget target, CodeCapabilities? access)
