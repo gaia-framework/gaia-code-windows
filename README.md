@@ -12,7 +12,7 @@ The walkthrough follows a sample calendar task from a layout question through te
 
 ## Get started
 
-1. [Build the Windows client](docs/development.md) or install a signed **GAIA Code Preview** MSI from [Releases](https://github.com/gaia-framework/gaia-code-windows/releases) or your administrator. Releases without a verified installer contain source only.
+1. Download the signed [GAIA Code Preview 0.3.1 installer for x64 Windows](https://github.com/gaia-framework/gaia-code-windows/releases/download/v0.3.1/GaiaCode-v0.3.1-x64.msi), read the [release notes](https://github.com/gaia-framework/gaia-code-windows/releases/tag/v0.3.1) or [build the Windows client](docs/development.md).
 2. In GAIA Assistant on the web, choose **Code → Devices → Pair GAIA Code**. In Windows Assistant, choose **Code → Pair GAIA Code**.
 3. Enter your server’s API endpoint ending in `/api/v1` and the one-time pairing code in the Windows app. Use HTTPS for remote servers. Keep passwords, model keys and Assistant tokens out of the pairing form.
 4. Ask a question, or choose an approved repository and describe the change. Check the host and starting branch before sending. Available models, tools and approvals depend on the server.

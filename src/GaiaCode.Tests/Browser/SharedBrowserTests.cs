@@ -189,6 +189,27 @@ public sealed class SharedBrowserTests
     }
 
     [Fact]
+    public async Task DropsQueuedInputWhenTheSessionClosesDuringPolling()
+    {
+        var server = new Browser { Waiting = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        using var model = new SharedBrowserViewModel(server);
+        await model.RefreshAsync();
+        var reading = model.PollAsync();
+        var click = model.SendAsync(new("click", X: 3, Y: 4));
+        Assert.False(click.IsCompleted);
+
+        server.Page = null;
+        server.Reject = HttpStatusCode.Gone;
+        server.Waiting.SetResult();
+        await reading;
+
+        Assert.False(await click);
+        Assert.Null(model.Session);
+        Assert.False(model.NeedsRefresh);
+        Assert.Equal(["list", "read", "list"], server.Calls);
+    }
+
+    [Fact]
     public async Task NavigationDuringPollDoesNotBlockTakeover()
     {
         var server = new Browser { Waiting = new(TaskCreationOptions.RunContinuationsAsynchronously) };

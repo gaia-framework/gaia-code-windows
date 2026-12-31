@@ -223,25 +223,24 @@ public sealed partial class Workbench
 
     private async Task SetDocumentModeAsync(bool preview, string? fragment = null)
     {
-        preview = preview && opened != null && DocumentPreview.Supports(opened.Path);
-        SourcePanel.Visibility = Show(!preview);
-        PreviewPage.Visibility = Show(preview);
-        TogglePreview.Content = preview ? "View source" : "Preview";
-        if (!preview || opened == null || detail is not { } session || connection is not { } peer)
+        var current = preview && opened is { } file && DocumentPreview.Supports(file.Path) ? file : null;
+        SourcePanel.Visibility = Show(current == null);
+        PreviewPage.Visibility = Show(current != null);
+        TogglePreview.Content = current == null ? "Preview" : "View source";
+        if (current == null || detail is not { } session || connection is not { } peer)
         {
             PreviewPage.Reset();
             if (opened != null) UpdateEditorStatus();
             return;
         }
 
-        var runnable = SupportsShell && LiveAppViewModel.IsHtml(opened.Path);
+        var runnable = SupportsShell && LiveAppViewModel.IsHtml(current.Path);
         FileStatus.Text = (dirty, runnable) switch
         {
             (true, _) => "Preview of unsaved changes",
             (_, true) => "Static preview · Choose Run app for JavaScript.",
             _ => "Static preview · Scripts and network off"
         };
-        var current = opened;
         await PreviewPage.ShowAsync(current.Path, EditedText(),
             (path, token) => ReadDocumentStyleAsync(session, peer, current, path, token), fragment);
     }
