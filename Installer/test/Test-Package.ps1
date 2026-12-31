@@ -41,6 +41,24 @@ function Assert-CodeUpgradeRules($Database, $Identity) {
         $conditions -notcontains 'NOT WIX_DOWNGRADE_DETECTED') { throw 'Missing rollback or downgrade guard.' }
 }
 
+function Assert-CodeSessionProtocol($Database) {
+    $view = $Database.OpenView('SELECT * FROM Registry')
+    $view.Execute()
+    $root = 'Software\Classes\gaia-code'
+    $marker = $false
+    $command = $false
+    while ($row = $view.Fetch()) {
+        if ($row.IntegerData(2) -ne 1) { continue }
+        $key = $row.StringData(3)
+        if ($key -eq $root -and $row.StringData(4) -eq 'URL Protocol') { $marker = $true }
+        if ($key -eq "$root\shell\open\command" -and $row.StringData(5) -ceq '"[#CodeExe]" --open-session "%1"') {
+            $command = $true
+        }
+    }
+    $view.Close()
+    if (-not $marker -or -not $command) { throw 'Missing or invalid per-user GAIA Code session link.' }
+}
+
 $source = (Resolve-Path -LiteralPath $Published).Path
 $lab = [System.IO.Directory]::CreateTempSubdirectory('gaia-code-package-').FullName
 try {
@@ -63,6 +81,7 @@ try {
     $msi = $installer.OpenDatabase((Resolve-Path -LiteralPath $Package).Path, 0)
     $current = & "$PSScriptRoot/../../eng/Signing/Get-CodePackageIdentity.ps1" $msi
     Assert-CodeUpgradeRules $msi $current
+    Assert-CodeSessionProtocol $msi
     if ($PreviousPackage) {
         $older = $installer.OpenDatabase((Resolve-Path -LiteralPath $PreviousPackage).Path, 0)
         $baseline = & "$PSScriptRoot/../../eng/Signing/Get-CodePackageIdentity.ps1" $older

@@ -40,16 +40,77 @@ public sealed class WorkbenchViewModelTests
         Assert.Single(model.Current!.DebugEvidence!);
     }
 
+    [Fact]
+    public void BackgroundReadsOnlyChangeOtherLiveRowsAndKeepPrivateDetailsOutOfNavigation()
+    {
+        var model = new WorkbenchViewModel();
+        var current = Session with { State = "running" };
+        var background = current with { Id = "background" };
+        var done = Session with { Id = "done" };
+        model.ReplaceSessions([current, background, done]);
+        model.Accept(current);
+        var conversation = model.Conversation;
+
+        Assert.True(model.UpdateBackgroundSessions([
+            current with { State = "stopped", Version = 6 },
+            background with { State = "review", Version = 6 },
+            done with { State = "running", Version = 6 },
+            Session with { Id = "removed" }
+        ]));
+
+        Assert.Same(current, model.Current);
+        Assert.Same(conversation, model.Conversation);
+        Assert.Equal(["running", "review", "review"], model.Sessions.Select(session => session.State));
+        Assert.Equal([5L, 6L, 5L], model.Sessions.Select(session => session.Version));
+        Assert.All(model.Sessions, row =>
+        {
+            Assert.Null(row.Message);
+            Assert.Null(row.History);
+            Assert.Null(row.Review);
+        });
+    }
+
+    [Fact]
+    public void DelayedSummaryCannotOverrideNewerStatusOrRefreshAnUnchangedList()
+    {
+        var model = new WorkbenchViewModel();
+        var task = Session with { State = "queued" };
+        model.ReplaceSessions([task]);
+        var original = model.Sessions;
+        Assert.False(model.UpdateBackgroundSessions([task]));
+        Assert.False(model.UpdateBackgroundSessions([task with { State = "stopped", Version = 4 }]));
+        Assert.Same(original, model.Sessions);
+
+        var running = task with { State = "running", UpdatedAt = task.UpdatedAt.AddSeconds(1) };
+        Assert.True(model.UpdateBackgroundSessions([running]));
+        Assert.False(model.UpdateBackgroundSessions([task]));
+        Assert.Equal("running", Assert.Single(model.Sessions).State);
+    }
+
+    [Theory]
+    [InlineData("queued", null, "Waiting to start…")]
+    [InlineData("running", null, "Working…")]
+    [InlineData("stopping", null, "")]
+    [InlineData("review", null, "")]
+    [InlineData("running", "Checking layout", "")]
+    public void PendingActivityOnlyFillsAnEmptyLiveTurn(string state, string? message, string expected)
+    {
+        var live = Session with { State = state, History = null, Message = message };
+        Assert.Equal(expected, new ConversationViewModel(live).PendingActivity);
+        Assert.Empty(new ConversationViewModel(live with { History = Session.History }).PendingActivity);
+    }
+
     [Theory]
     [InlineData("Ready for review.")]
+    [InlineData("Completed.")]
     [InlineData("READY FOR REVIEW")]
-    [InlineData("Checks passed")]
+    [InlineData("Workspace checks passed")]
     public void OmitsRedundantReviewStatusAfterAReply(string message)
     {
         var conversation = new ConversationViewModel(Session with { Message = message });
         Assert.Equal("Done", conversation.TurnSummary);
         Assert.Empty(conversation.Summary);
-        Assert.Equal("Checks passed", conversation.Checks.Heading);
+        Assert.Equal("Workspace checks passed", conversation.Checks.Heading);
     }
 
     [Fact]
@@ -165,7 +226,7 @@ public sealed class WorkbenchViewModelTests
     {
         var model = new WorkbenchViewModel();
         model.Accept(Session with { Review = new("old", "", false, [new("unit", "failed", "old failure")]) });
-        Assert.Equal("Checks failed", model.Conversation.Checks.Heading);
+        Assert.Equal("Workspace checks failed", model.Conversation.Checks.Heading);
         model.Accept(Session with { Version = 6, Review = new("latest", "", false, []) });
         var checks = model.Conversation.Checks;
         Assert.Equal("No test results", checks.Heading);
@@ -194,11 +255,11 @@ public sealed class WorkbenchViewModelTests
     public void UnknownIsIncompleteAndPartialDiffDoesNotInventATestFailure()
     {
         var pending = new ReviewChecks(new("abc", "", false, [new("build", "unknown", null)]));
-        Assert.Equal("Checks incomplete", pending.Heading);
+        Assert.Equal("Workspace checks incomplete", pending.Heading);
         Assert.False(pending.HasOutput);
         Assert.Contains("no final result", pending.Guidance(true, false));
         var partial = new ReviewChecks(Session.Review! with { Truncated = true });
-        Assert.Equal("Checks passed", partial.Heading);
+        Assert.Equal("Workspace checks passed", partial.Heading);
         Assert.Contains("diff is incomplete", partial.Guidance(true, false));
         Assert.Contains("saved review", partial.Guidance(true, true));
         Assert.DoesNotContain("passed", partial.Guidance(true, true));

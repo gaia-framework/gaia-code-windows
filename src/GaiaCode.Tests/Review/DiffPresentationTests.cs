@@ -9,6 +9,39 @@ public sealed class DiffPresentationTests
     private static CodeDiffLine Old(string value) => new("4", null, "-", value);
     private static CodeDiffLine New(string value) => new(null, "7", "+", value);
 
+    [Theory]
+    [InlineData("9", "12", "-", "9")]
+    [InlineData(null, "12", "+", "12")]
+    [InlineData("9", "12", " ", "12")]
+    [InlineData("9", null, " ", "9")]
+    [InlineData(null, null, "", null)]
+    public void UnifiedNumberUsesTheRemovedOrCurrentCoordinate(string? before, string? after, string marker, string? expected)
+    {
+        var line = new CodeDiffLine(before, after, marker, "    indented");
+        Assert.Equal(expected, DiffPresentation.LineNumber(line));
+        Assert.Equal((before, after, marker, "    indented"), (line.Before, line.After, line.Marker, line.Text));
+    }
+
+    [Fact]
+    public void SnapshotAlignsLargeNumbersMarkersAndIndentedSource()
+    {
+        const string patch = """
+            diff --git a/clock.cs b/clock.cs
+            @@ -8,2 +100000,2 @@
+            -    old
+            +    new
+                 context
+            """;
+        var review = new CodeReview("revision", patch, false, [], [new("clock.cs", "M")]);
+        var lines = DiffPresentation.FormatSnapshot(review).Split(Environment.NewLine);
+        Assert.Equal("clock.cs", lines[0]);
+        Assert.Equal("        @@ -8,2 +100000,2 @@", lines[1]);
+        Assert.Equal("     8 -    old", lines[2]);
+        Assert.Equal("100000 +    new", lines[3]);
+        Assert.Equal("100001      context", lines[4]);
+        Assert.Equal(patch, review.Diff);
+    }
+
     [Fact]
     public void PairsOnlyWithinOneRunAndPreservesCoordinates()
     {

@@ -29,11 +29,12 @@ public sealed partial class OfflineReviewViewModel : ObservableObject
     {
         var session = await SnapshotReader.ReadAsync(stream);
         var review = session.Review;
+        var summary = SessionStatus.Message(session, new ReviewChecks(review).Heading);
         var entries = new List<SectionEntry>
         {
             new("Changes", (review?.Truncated is true ? "Partial diff · " : "") + (review?.Revision ?? "No revision"),
-                CodeDiff.Format(review, "No changes included in this snapshot.")),
-            new("Summary", session.State, session.Message ?? "No summary included.")
+                DiffPresentation.FormatSnapshot(review)),
+            new("Summary", SessionStatus.Label(session), summary.Length > 0 ? summary : "No summary included.")
         };
 
         foreach (var check in review?.Checks ?? [])

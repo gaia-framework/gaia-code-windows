@@ -90,6 +90,39 @@ public sealed class LinkedTasksTests
         new(peer, peer.Grant, peer.Organization, Enumerable.Range(1, 9).Select(i => TaskRow($"r{i}")).ToArray());
 
     [Fact]
+    public async Task LinkedReviewsExposeOnlyTheirOwnPullRequestLinks()
+    {
+        var peer = new Peer
+        {
+            Read = id => TaskRow(id) with
+            {
+                Github = true, Destination = $"github.com/owner/{id}",
+                PullRequest = $"https://github.com/owner/{id}/pull/41", PullRequestReady = id == "b"
+            }
+        };
+        var model = await Pair(peer, Access);
+        var first = new LinkedTaskCard(model, 0);
+        var second = new LinkedTaskCard(model, 1);
+        Assert.Equal("PR #41  ·  Draft", first.PullRequestTitle);
+        Assert.Equal("PR #41  ·  Ready for review", second.PullRequestTitle);
+        Assert.Equal("https://github.com/owner/a/pull/41", first.PullRequestLink?.AbsoluteUri);
+        Assert.Equal("https://github.com/owner/b/pull/41", second.PullRequestLink?.AbsoluteUri);
+        Assert.Empty(peer.Writes);
+    }
+
+    [Fact]
+    public async Task CompletedLinkedTasksKeepReviewActionsAndTheirActualSummary()
+    {
+        var peer = new Peer { Read = id => TaskRow(id) with { Message = "Ready for review." } };
+        var card = new LinkedTaskCard(await Pair(peer, Access), 0);
+        Assert.Equal("Completed  ·  one", card.State);
+        Assert.Empty(card.Message);
+        Assert.Equal("private summary", card.Summary);
+        Assert.True(card.ShowReview);
+        Assert.False(card.HasPullRequest);
+    }
+
+    [Fact]
     public async Task GroupResumesOnlyMatchingReceiptsAfterReopening()
     {
         var peer = new Peer();

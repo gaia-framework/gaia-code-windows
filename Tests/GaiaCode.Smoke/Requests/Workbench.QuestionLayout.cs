@@ -1,6 +1,7 @@
 #if GAIA_SMOKE
 using Gaia.Sdk.Code;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Foundation;
 using Windows.System;
@@ -28,7 +29,7 @@ public sealed partial class Workbench
         try
         {
             var scale = Frame.XamlRoot.RasterizationScale;
-            var request = fixture.AskPermission("layout");
+            await VerifyReplyRowAsync(fixture, scale);
             var path = "src/" + string.Concat(Enumerable.Repeat("ReconciliationEvents", 8)) + ".cs";
             var explanation = "The same calendar is used in the regular view and the condensed weekly view. " +
                 "The event title and room number share a line when they fit.";
@@ -36,7 +37,8 @@ public sealed partial class Workbench
                 $"Check the file below.\n{path}\n\nShould I preserve the room number when the title wraps?";
             var suggestion = "Keep the title on the first line and move the location to the next line.";
             var question = new CodePendingQuestion("wide", prompt, [suggestion, path, "Hide the room number"]);
-            var pending = fixture.Update = request with { Question = question };
+            await VerifyTallerReplacementAsync(fixture, question, log);
+            var pending = fixture.Update = fixture.AskPermission("layout") with { Question = question };
 
             await ResizeQuestionAsync(scale, 360, 480);
             Accept(pending);
@@ -74,7 +76,11 @@ public sealed partial class Workbench
             InvokeButton(JumpToReply);
             await AwaitVoiceAsync(() => VisibleInComposer(SendAnswer), "Reply in a short window");
             await CaptureAsync("question-short-reply", ElementTheme.Light);
-            Ensure(VisibleInComposer(SkipQuestion));
+            CheckReplyRow();
+            AgentAnswer.Text = string.Join(Environment.NewLine, Enumerable.Repeat(suggestion, 5));
+            AgentAnswer.SelectionStart = AgentAnswer.Text.Length;
+            await CaptureAsync("question-multiline-reply", ElementTheme.Light);
+            CheckReplyRow();
 
             await VerifyQuestionReplacementAsync(fixture, pending, prompt, suggestion, scale, log);
             await VerifyLongGroupLayoutAsync(fixture, pending, prompt, path, suggestion, scale, log);
@@ -86,7 +92,67 @@ public sealed partial class Workbench
         {
             await DisconnectAsync();
         }
+    }
 
+    private async Task VerifyReplyRowAsync(ToolsFixture fixture, double scale)
+    {
+        await ResizeQuestionAsync(scale, 490, 610);
+        fixture.Update = detail! with
+        {
+            Version = detail.Version + 1,
+            State = "running",
+            Attempt = "reply-layout",
+            Review = null,
+            Message = null,
+            Question = new("filters", "Should the calendar keep your current event filters after you reopen the app, " +
+                "or should the default view show all of your upcoming events?", ["Keep current filters", "Show all upcoming events"])
+        };
+        Accept(fixture.Update);
+        UpdateControls();
+        await CaptureAsync("question-compact", ElementTheme.Dark);
+        CheckReplyRow();
+        Ensure(!SendAnswer.IsEnabled && ResponseHint.Text.Contains("follow-up"));
+
+        AgentAnswer.Focus(FocusState.Keyboard);
+        AgentAnswer.Text = "Keep my filters and add a reset option.";
+        await CaptureAsync("question-custom-reply", ElementTheme.Dark);
+        Ensure(ReplyFocusRing.Visibility == Visibility.Visible);
+        CheckReplyRow();
+        Ensure(SendAnswer.IsEnabled && replies.All(button => button.Tag as string != AgentAnswer.Text));
+        Ensure(fixture.Replies == 0 && fixture.Decisions.Count == 0);
+    }
+
+    private async Task VerifyTallerReplacementAsync(ToolsFixture fixture, CodePendingQuestion question, string log)
+    {
+        // The jump button is not available until the replacement has been laid out.
+        Ensure(JumpToReply.Visibility == Visibility.Collapsed && AgentAnswer.FocusState != FocusState.Unfocused);
+        fixture.Update = detail! with
+        {
+            Version = detail.Version + 1,
+            Question = question with { Id = "taller" }
+        };
+        Accept(fixture.Update);
+        UpdateControls();
+        await CaptureAsync("question-taller-replacement", ElementTheme.Dark);
+        CheckQuestionText(log, question.Text);
+        Ensure(AgentAnswer.Text.Length == 0 && ComposerViewport.VerticalOffset < 1);
+        Ensure(JumpToReply.Visibility == Visibility.Visible && VisibleInComposer(JumpToReply));
+    }
+
+    private void CheckReplyRow()
+    {
+        Ensure(VisibleInComposer(AgentAnswer) && VisibleInComposer(SkipQuestion) && VisibleInComposer(SendAnswer));
+        Ensure(VisibleInComposer(ResponseHint) && !ResponseHint.IsTextTrimmed);
+        Ensure(AutomationProperties.GetHelpText(AgentAnswer) == ResponseHint.Text);
+        var skip = SkipQuestion.TransformToVisual(ReplyInput).TransformPoint(default);
+        var send = SendAnswer.TransformToVisual(ReplyInput).TransformPoint(default);
+        var note = ResponseHint.TransformToVisual(ReplyInput).TransformPoint(default);
+        var answer = AgentAnswer.TransformToVisual(ReplyInput).TransformPoint(default);
+        var width = QuestionEditor.ActualWidth - QuestionEditor.Padding.Left - QuestionEditor.Padding.Right;
+        Ensure(Math.Abs(ReplyInput.ActualWidth - width) < 1);
+        Ensure(skip.X >= answer.X + AgentAnswer.ActualWidth && send.X >= skip.X + SkipQuestion.ActualWidth);
+        Ensure(Math.Abs(skip.Y + SkipQuestion.ActualHeight - send.Y - SendAnswer.ActualHeight) < 1);
+        Ensure(note.Y >= ReplyInput.ActualHeight);
     }
 
     private async Task VerifyLongQuestionChoicesAsync(CodeSession pending, string suggestion)

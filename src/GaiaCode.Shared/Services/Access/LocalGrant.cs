@@ -7,13 +7,17 @@ namespace GaiaCode.Services;
 public sealed partial record LocalGrant(
     string Executable, string Config, string Handle,
     bool Revoke, string Repository = "", string Branch = "", string Worktrees = "",
-    string Check = "", string Image = "")
+    string Check = "", string Image = "", string GitHubRepository = "", bool Folder = false)
 {
     [GeneratedRegex(@"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex HandlePattern();
 
     [GeneratedRegex(@"^[a-zA-Z0-9/._:-]+@sha256:[0-9a-f]{64}$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex PinnedImage();
+
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}\z",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
+    private static partial Regex GitHubName();
 
     public string? Validate()
     {
@@ -24,12 +28,35 @@ public sealed partial record LocalGrant(
             !Path.GetExtension(Config).Equals(".json", StringComparison.OrdinalIgnoreCase) ||
             Directory.Exists(Config) || Revoke && !File.Exists(Config))
             return "Choose a private config JSON file in an existing local folder.";
+        if (Folder) return ValidateParent();
         if (!HandlePattern().IsMatch(Handle)) return "Enter a short repository handle using up to 63 letters, numbers, underscores or hyphens.";
         if (Revoke) return null;
         if (ValidateFolders() is { } error) return error;
         if (!ValidBranch()) return "Enter a branch name such as develop.";
-        if ((Check.Length != 0 || Image.Length != 0) && (!Argument(Check) || Check.Length > 4096 || !PinnedImage().IsMatch(Image)))
-            return "A check needs both a command and a Docker image pinned by its sha256 digest.";
+        return ValidateCheck();
+    }
+
+    private string? ValidateParent()
+    {
+        if (Handle.Length != 0 || Branch.Length != 0 || GitHubRepository.Length != 0)
+            return "Use a single repository grant for a custom handle, base branch or GitHub export.";
+        if (!LocalPath(Repository) || (!Revoke && !Directory.Exists(Repository)) ||
+            Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Repository))) == null)
+            return "Choose the specific parent folder that contains the repositories.";
+        if (Nested(Repository, Config) || Nested(Repository, Executable))
+            return "Keep the trusted Local Agent and private configuration outside the parent folder.";
+        if (Revoke) return null;
+        return ValidateFolders() ?? ValidateCheck();
+    }
+
+    private string? ValidateCheck()
+    {
+        if (Check.Length == 0 && Image.Length == 0 && GitHubRepository.Length == 0) return null;
+        if (!Argument(Check) || Check.Length > 4096 || !PinnedImage().IsMatch(Image))
+            return "Enter a test command and a Docker image pinned by its sha256 digest. GitHub export requires both.";
+        if (GitHubRepository.Length > 0 && (!GitHubName().IsMatch(GitHubRepository) ||
+            GitHubRepository.EndsWith(".git", StringComparison.OrdinalIgnoreCase)))
+            return "Use the GitHub owner/repository name without a URL or .git suffix.";
         return null;
     }
 
@@ -66,16 +93,20 @@ public sealed partial record LocalGrant(
 
     public IReadOnlyList<string> Arguments()
     {
+        if (Folder) return FolderArguments();
         List<string> arguments = ["--code-config", Config, Revoke ? "--code-revoke" : "--code-grant", Handle];
         if (!Revoke)
         {
             arguments.AddRange((string[])["--repository", Repository, "--branch", Branch, "--worktrees", Worktrees]);
             if (Check.Length > 0) arguments.AddRange((string[])["--check", Check, "--image", Image]);
+            if (GitHubRepository.Length > 0) arguments.AddRange((string[])["--github-repository", GitHubRepository]);
         }
         return arguments;
     }
 
-    public async Task<bool> ExecuteAsync()
+    public Task<bool> ExecuteAsync() => Folder ? Task.FromResult(false) : RunAsync(Arguments(), Stream.Null);
+
+    private async Task<bool> RunAsync(IReadOnlyList<string> arguments, Stream output)
     {
         if (Validate() != null) return false;
         var start = new ProcessStartInfo(Executable)
@@ -90,14 +121,14 @@ public sealed partial record LocalGrant(
         start.Environment.Clear();
         foreach (var name in new[] { "SystemRoot", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "PATH", "PATHEXT", "ProgramFiles" })
             if (Environment.GetEnvironmentVariable(name) is { } value) start.Environment[name] = value;
-        foreach (var argument in Arguments()) start.ArgumentList.Add(argument);
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new InvalidOperationException();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(Folder ? 180 : 45));
         try
         {
             process.StandardInput.Close();
             await Task.WhenAll(
-                process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, timeout.Token),
+                ReadOutputAsync(process.StandardOutput.BaseStream, output, timeout.Token),
                 process.StandardError.BaseStream.CopyToAsync(Stream.Null, timeout.Token),
                 process.WaitForExitAsync(timeout.Token));
             return process.ExitCode == 0;
@@ -106,6 +137,31 @@ public sealed partial record LocalGrant(
         {
             if (!process.HasExited) process.Kill();
             return false;
+        }
+    }
+
+    private static async Task ReadOutputAsync(Stream input, Stream output, CancellationToken cancellation)
+    {
+        if (output == Stream.Null)
+        {
+            await input.CopyToAsync(output, cancellation);
+            return;
+        }
+
+        // The bounded agent scan returns a small JSON report. Drain excess output
+        // without retaining it or treating a truncated response as a confirmation.
+        const int limit = 4 * 1024 * 1024;
+        var buffer = new byte[16 * 1024];
+        int read;
+        while ((read = await input.ReadAsync(buffer, cancellation)) > 0)
+        {
+            if (output.Length + read > limit)
+            {
+                output.SetLength(0);
+                await input.CopyToAsync(Stream.Null, cancellation);
+                return;
+            }
+            await output.WriteAsync(buffer.AsMemory(0, read), cancellation);
         }
     }
 }

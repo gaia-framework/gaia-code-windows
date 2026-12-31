@@ -22,18 +22,26 @@ public sealed record HunkRow(CodeDiffFile File, string Action, string Range, str
     public string Name => $"{Label} in {File.Label} · {Range}";
 }
 
-public sealed record SplitRow(ContentRow Left, ContentRow Right)
+public sealed record SplitRow(ContentRow Left, ContentRow Right, double GutterWidth)
 {
-    public static readonly ContentRow Blank = new(new(null, null, " ", ""), CodeGutters.Both);
+    public static readonly ContentRow Blank = new(new(null, null, " ", ""), 0);
 }
 
-public sealed record ContentRow(CodeDiffLine Line, CodeGutters Gutters, bool Wrap = true, ChangedSpan[]? Highlights = null)
+public sealed record ContentRow(CodeDiffLine Line, double GutterWidth, bool Wrap = true, ChangedSpan[]? Highlights = null)
 {
     public TextWrapping Wrapping => Wrap ? TextWrapping.Wrap : TextWrapping.NoWrap;
     public ScrollMode Scrolling => Wrap ? ScrollMode.Disabled : ScrollMode.Enabled;
     public ScrollBarVisibility Scrollbar => Wrap ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
-    public Visibility Before => Gutters == CodeGutters.After ? Visibility.Collapsed : Visibility.Visible;
-    public Visibility After => Gutters == CodeGutters.Before ? Visibility.Collapsed : Visibility.Visible;
+    public string? Number => DiffPresentation.LineNumber(Line);
+    public string NumberLabel => Line.Marker switch
+    {
+        "-" => $"Removed line {Number}",
+        "+" => $"Added line {Number}",
+        " " when Line.Before != null && Line.After != null && Line.Before != Line.After =>
+            $"Line {Number}, previously {Line.Before}",
+        " " => $"Line {Number}",
+        _ => ""
+    };
     public Visibility Added => Line.Marker == "+" ? Visibility.Visible : Visibility.Collapsed;
 
     public Visibility Removed => Line.Marker == "-" ? Visibility.Visible : Visibility.Collapsed;
@@ -117,7 +125,7 @@ public sealed partial class ChangesView : UserControl
         text.TextHighlighters.Add(highlight);
     }
 
-    private void AddContent(CodeDiffFile file)
+    private void AddContent(CodeDiffFile file, double gutterWidth)
     {
         var insertions = new List<ContentRow>();
         bool split = options.Split && file.Gutters == CodeGutters.Both;
@@ -126,9 +134,9 @@ public sealed partial class ChangesView : UserControl
             if (ReferenceEquals(pair.Old, pair.New) && pair.Old is { } line)
             {
                 FlushInsertions(insertions);
-                if (AddSharedLine(file, line, split)) continue;
+                if (AddSharedLine(file, line, split, gutterWidth)) continue;
             }
-            AddChange(file, pair, split, insertions);
+            AddChange(pair, split, insertions, gutterWidth);
         }
         FlushInsertions(insertions);
     }
@@ -139,7 +147,7 @@ public sealed partial class ChangesView : UserControl
         insertions.Clear();
     }
 
-    private bool AddSharedLine(CodeDiffFile file, CodeDiffLine line, bool split)
+    private bool AddSharedLine(CodeDiffFile file, CodeDiffLine line, bool split, double gutterWidth)
     {
         if (stageHunks && !options.Filtered && action != null && line.HunkRange is { } range)
         {
@@ -149,19 +157,17 @@ public sealed partial class ChangesView : UserControl
 
         // A context line in split mode occupies both columns.
         if (split && line.Marker == " ") return false;
-        lines.Add(new ContentRow(line, file.Gutters, options.Wrap));
+        lines.Add(new ContentRow(line, gutterWidth, options.Wrap));
         return true;
     }
 
-    private void AddChange(CodeDiffFile file, ChangeLine pair, bool split, List<ContentRow> insertions)
+    private void AddChange(ChangeLine pair, bool split, List<ContentRow> insertions, double gutterWidth)
     {
         var spans = options.Words ? DiffPresentation.Highlights(pair) : default;
-        var leftGutter = split ? CodeGutters.Before : file.Gutters;
-        var rightGutter = split ? CodeGutters.After : file.Gutters;
-        var left = pair.Old == null ? null : new ContentRow(pair.Old, leftGutter, options.Wrap, spans.Old);
-        var right = pair.New == null ? null : new ContentRow(pair.New, rightGutter, options.Wrap, spans.New);
+        var left = pair.Old == null ? null : new ContentRow(pair.Old, gutterWidth, options.Wrap, spans.Old);
+        var right = pair.New == null ? null : new ContentRow(pair.New, gutterWidth, options.Wrap, spans.New);
         if (split)
-            lines.Add(new SplitRow(left ?? SplitRow.Blank, right ?? SplitRow.Blank));
+            lines.Add(new SplitRow(left ?? SplitRow.Blank, right ?? SplitRow.Blank, gutterWidth));
         else
         {
             if (left != null) lines.Add(left);
@@ -189,12 +195,24 @@ public sealed partial class ChangesView : UserControl
         Fill();
     }
 
+    private double MeasureGutter()
+    {
+        // Measure once per patch, including the user's text scale. Every virtualized
+        // row then starts its marker and source text at the same horizontal position.
+        var digits = DiffPresentation.GutterDigits(files, options.Split);
+        var sample = new TextBlock { Style = (Style)Resources["Gutter"], Text = new string('0', digits) };
+        sample.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        return Math.Max(36, Math.Ceiling(sample.DesiredSize.Width) + 4);
+    }
+
     private void Fill()
     {
         lines.Clear();
+        if (files.Length == 0) return;
+        var gutterWidth = MeasureGutter();
         if (inline && files.Length == 1)
         {
-            AddContent(files[0]);
+            AddContent(files[0], gutterWidth);
             return;
         }
 
@@ -206,7 +224,7 @@ public sealed partial class ChangesView : UserControl
             {
                 CanComment = canAnnotate?.Invoke(file) == true ? Visibility.Visible : Visibility.Collapsed
             });
-            if (isOpen) AddContent(file);
+            if (isOpen) AddContent(file, gutterWidth);
         }
     }
 

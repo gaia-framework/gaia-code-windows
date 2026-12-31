@@ -2,6 +2,17 @@
 
 Open a paired task, then choose **+ → Browser** in the workspace pane. An active browser also appears in the conversation with its destination, owner and latest action. Select the card to return to the page.
 
+## Local Chrome checklist
+
+The Windows app, the extension and the desktop bridge have separate roles. Install the extension in the Chrome profile with the tabs you want to share. Register the bridge on that same computer, even if the Code server runs elsewhere. The Windows MSI installs only the Code client.
+
+1. Choose the [Store extension](#install-from-the-store) or a [local unpacked build](#load-an-unpacked-build).
+2. [Register the bridge](#register-and-connect-the-desktop) using the ID from that installation. In Chrome, enable **Toolbar sharing** or **Connect from chat** under **Chrome access**.
+3. For a first check, use a nonsensitive tab on an approved site. Share it from the toolbar, open **+ → Browser** and choose **Refresh destinations**. Verify the site and tab title before handing over control.
+4. Choose **Stop** to end the session. **Pause viewing** only hides the local view.
+
+If a tab is missing, check the Chrome profile, the extension ID in the bridge configuration and the approved sites on both the desktop and server. For chat-only setup, [request a particular tab](#choose-a-tab-in-chat) instead of starting a toolbar share.
+
 ## Choose a destination
 
 The server decides which destinations are available. Each task can have one active shared browser.
@@ -27,7 +38,7 @@ Open [GAIA Code · Connect from chat](https://chromewebstore.google.com/detail/g
 
 ### Load an unpacked build
 
-1. From a matching [GAIA Framework checkout](https://github.com/gaia-framework/gaia-framework), follow the [desktop installation guide](https://github.com/gaia-framework/gaia-framework/blob/2375eaa942c65960e70c8d7a540f70bcb55545d0/apps/local-agent/docs/chrome.md).
+1. From a matching [GAIA Framework checkout](https://github.com/gaia-framework/gaia-framework), follow the [desktop installation guide](https://github.com/gaia-framework/gaia-framework/blob/5710658e4a13532d3ffc037fb7f55c4bfdc62503/apps/local-agent/docs/chrome.md).
 2. After `yarn install --immutable` on Node.js 24, prepare a new destination folder with the following command from the Framework root. For toolbar sharing alone, run `yarn workspace @gaia-framework/local-agent-app browser:build` instead and use `apps/local-agent/dist/browser/extension`.
 
    ```powershell
@@ -38,7 +49,7 @@ Open [GAIA Code · Connect from chat](https://chromewebstore.google.com/detail/g
 
 ### Register and connect the desktop
 
-Follow the [Framework configuration guide](https://github.com/gaia-framework/gaia-framework/blob/2375eaa942c65960e70c8d7a540f70bcb55545d0/apps/local-agent/docs/chrome.md#configure-the-server-and-desktop) to approve the desktop, account and sites and create a private `bridge.json` for that computer. The Windows client MSI does not install the desktop bridge.
+Follow the [Framework configuration guide](https://github.com/gaia-framework/gaia-framework/blob/5710658e4a13532d3ffc037fb7f55c4bfdc62503/apps/local-agent/docs/chrome.md#configure-the-server-and-desktop) to approve the desktop, account and sites and create a private `bridge.json` for that computer. The Windows client MSI does not install the desktop bridge.
 
 - For one combined build, set both `extensionId` and `chatExtensionId` to its ID. The Store ID is `gdmfihlgaffpcdicfglppceflbikpmhg`. Enable `allowTaskRequests` on both the server and the desktop for chat.
 - To keep an existing unpacked setup alongside the Store version, preserve its IDs and set `"allowStoreExtension": true` in the bridge configuration. Enable **Connect from chat** in only one build and profile per desktop.
@@ -73,7 +84,7 @@ If your server supports it, enable **Connect from chat** in the Chrome extension
 
 **Choosing one tab** keeps matching on your desktop. If more than one tab matches, GAIA stops and you can retry with a more specific quoted title. Once approved, the agent can control that tab for one turn. Review the page for sensitive information first. Use toolbar sharing to choose several tabs manually.
 
-**Listing or searching tabs** requires [tab discovery](https://github.com/gaia-framework/gaia-framework/blob/2375eaa942c65960e70c8d7a540f70bcb55545d0/apps/local-agent/docs/chrome.md#connect-from-a-task-message) and shares eligible tab titles and site names with the model. A list request alone does not grant control of any tab.
+**Listing or searching tabs** requires [tab discovery](https://github.com/gaia-framework/gaia-framework/blob/5710658e4a13532d3ffc037fb7f55c4bfdc62503/apps/local-agent/docs/chrome.md#connect-from-a-task-message) and shares eligible tab titles and site names with the model. A list request alone does not grant control of any tab.
 
 You can also start a message with `@chrome youtube.com`, `@chrome "Field notes"`, `@chrome active` or `@chrome tabs` followed by your instructions.
 

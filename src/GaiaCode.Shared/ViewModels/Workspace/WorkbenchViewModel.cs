@@ -7,6 +7,7 @@ namespace GaiaCode.ViewModels;
 public sealed partial class WorkbenchViewModel : ObservableObject
 {
     public Navigator Navigator { get; } = new();
+    public CheckoutSettings Checkout { get; } = new();
     public ReviewViewModel Review { get; } = new();
     public CodeModelChoice ModelChoice { get; } = new();
     public ReasoningChoice Reasoning { get; } = new();
@@ -21,6 +22,15 @@ public sealed partial class WorkbenchViewModel : ObservableObject
     [ObservableProperty]
     public partial ConversationViewModel Conversation { get; private set; } = new(null);
 
+    [ObservableProperty]
+    public partial RelatedRepositories Related { get; private set; } = new(null);
+
+    public void SetPrimaryWorktreeStale(bool stale)
+    {
+        if (Related.Visible && Related.Stale != stale)
+            Related = new(Current, stale);
+    }
+
     public void ReplaceSessions(IEnumerable<CodeSession> sessions)
         => Sessions = sessions.Select(SummaryOnly).ToArray();
 
@@ -30,6 +40,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject
         // Validate the incoming tail before publishing any part of this session.
         var conversation = new ConversationViewModel(snapshot, prior);
         UpdateSummary(snapshot);
+        Related = new(snapshot);
         Current = snapshot;
         Conversation = conversation;
     }
@@ -63,10 +74,36 @@ public sealed partial class WorkbenchViewModel : ObservableObject
             .OrderByDescending(item => item.UpdatedAt).ToArray();
     }
 
+    // A single summary request keeps other running tasks current. Never replace the
+    // selected conversation or resurrect a session removed by a concurrent refresh.
+    public bool UpdateBackgroundSessions(IEnumerable<CodeSession> incoming)
+    {
+        var updates = incoming.ToDictionary(session => session.Id, StringComparer.Ordinal);
+        CodeSession[]? changed = null;
+        for (var index = 0; index < Sessions.Length; index++)
+        {
+            var session = Sessions[index];
+            if (!session.InProgress || session.Id == Current?.Id ||
+                !updates.TryGetValue(session.Id, out var next) || next.Version < session.Version ||
+                next.Version == session.Version && next.UpdatedAt <= session.UpdatedAt)
+                continue;
+
+            changed ??= (CodeSession[])Sessions.Clone();
+            changed[index] = SummaryOnly(next);
+        }
+
+        if (changed == null) return false;
+
+        Sessions = changed;
+        return true;
+    }
+
     public void ClearSelection()
     {
+        Checkout.Clear();
         Attachments.Clear();
         Current = null;
+        Related = new(null);
         Conversation = new(null);
     }
 
@@ -81,6 +118,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject
     private static CodeSession SummaryOnly(CodeSession session) => session with
     {
         Review = null,
+        RelatedTasks = null,
         DebugEvidence = null,
         Comments = null,
         Message = null,

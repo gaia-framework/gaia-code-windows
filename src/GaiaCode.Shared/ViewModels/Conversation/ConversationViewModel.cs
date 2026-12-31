@@ -37,17 +37,12 @@ public sealed class ConversationViewModel
         Title = turns.LastOrDefault()?.Prompt ?? session?.Title ?? "";
         var files = turns.LastOrDefault()?.Attachments;
         Attachments = prior != null && (files ?? []).SequenceEqual(prior.Attachments ?? []) ? prior.Attachments : files;
-        Clarifications = turns.LastOrDefault()?.Clarifications ?? [];
+        // Only legacy turns without a run need the standalone reply list.
+        Clarifications = Run == null ? turns.LastOrDefault()?.Clarifications ?? [] : [];
         Steering = SteeringMessage.From(session?.Steering ?? turns.LastOrDefault()?.Steering, prior?.Steering);
         Checks = new(session?.Review);
         var latest = turns.LastOrDefault()?.Summary;
-        var message = session?.Message ?? "";
-        var status = message.Trim().TrimEnd('.');
-        bool redundant = session?.State == "review" &&
-            (status.Equals(session.StateLabel, StringComparison.OrdinalIgnoreCase) ||
-             status.Equals(Checks.Heading, StringComparison.OrdinalIgnoreCase));
-        // A server status may repeat the review card. Never hide the actual assistant reply.
-        Summary = redundant ? "" : message;
+        Summary = SessionStatus.Message(session, Checks.Heading);
         TurnSummary = latest == Summary ? "" : latest ?? "";
         Context = session == null ? "" : $"{session.Repository} · {DisplayBranch(session.Branch)} · {session.Host}";
         Compaction = session?.Compaction switch
@@ -61,6 +56,7 @@ public sealed class ConversationViewModel
             _ => ""
         };
         Question = OpenQuestion(session);
+        PendingActivity = DescribePendingActivity(session);
         Queued = session?.QueuedPrompt ?? "";
         QueuedLabel = session?.QueuedPrompt == null ? "" : $"Queued follow-up · {session.QueuedModel ?? session.Model}";
         if (session?.QueuedReasoningEffort is { Length: > 0 } effort && QueuedLabel.Length > 0)
@@ -68,6 +64,21 @@ public sealed class ConversationViewModel
         Results = Checks.Output;
         Discussion = string.Join("\n\n", (session?.Comments ?? []).OfType<CodeComment>()
             .Select(comment => $"{comment.Path} {comment.Line}\n{comment.Body}".Trim()));
+    }
+
+    private string DescribePendingActivity(CodeSession? session)
+    {
+        if (Run != null || Question != null || session?.Approval != null ||
+            !string.IsNullOrWhiteSpace(Summary) || !string.IsNullOrWhiteSpace(TurnSummary) ||
+            session?.Compaction?.State == "compacting")
+            return "";
+
+        return session?.State switch
+        {
+            "queued" => "Waiting to start…",
+            "running" => "Working…",
+            _ => ""
+        };
     }
 
     private static ConversationTurn[] ProjectHistory(CodeTurn[] turns, int start, ConversationTurn[] prior)
@@ -108,6 +119,7 @@ public sealed class ConversationViewModel
     public string TurnSummary { get; }
     public string Context { get; }
     public string Compaction { get; }
+    public string PendingActivity { get; }
     public CodePendingQuestion? Question { get; }
     public string Queued { get; }
     public string QueuedLabel { get; }

@@ -50,6 +50,11 @@ public sealed partial class Workbench : Window
     public Workbench()
     {
         InitializeComponent();
+        BranchFlyout.Opening += (_, _) => PrepareWorkspaceSettings();
+        BranchFlyout.Opened += async (_, _) => await LoadStartingBranchesAsync();
+        BranchFlyout.Closed += (_, _) => CloseBranchPicker();
+        BranchChoices.Opening += (_, _) => PrepareBranchChoices();
+        BranchChoices.Opened += (_, _) => FocusBranchChoices();
         SelectedMedia.RemoveRequested += RemoveAttachment;
         History.ItemsSource = turns.Rows;
         View.Changed += ChooseView;
@@ -85,6 +90,7 @@ public sealed partial class Workbench : Window
         Closed += (_, _) =>
         {
             closed = true;
+            sidebarRead.Cancel();
             BrowserView.Close();
             uploading.Cancel();
             CancelPage();
@@ -154,10 +160,15 @@ public sealed partial class Workbench : Window
     {
         // Keep the virtualized list bounded. On short windows the whole navigation area
         // can scroll while the app header and connection controls stay reachable.
-        const double minimum = 426;
-        SidebarContent.Height = Math.Max(minimum, args.NewSize.Height);
+        const double listHeight = 144;
+        var rows = SidebarContent.RowDefinitions;
+        var minimum = rows.Where(row => row.Height.IsAuto).Sum(row => row.ActualHeight)
+            + SidebarContent.RowSpacing * (rows.Count - 1)
+            + SidebarContent.Padding.Top + SidebarContent.Padding.Bottom + listHeight;
+        var available = SidebarViewport.ActualHeight;
+        SidebarContent.Height = Math.Max(minimum, available);
         SidebarViewport.VerticalScrollMode =
-            args.NewSize.Height < minimum ? ScrollMode.Enabled : ScrollMode.Disabled;
+            available < minimum ? ScrollMode.Enabled : ScrollMode.Disabled;
     }
 
     private async void InspectTray(object sender, RoutedEventArgs args)
@@ -300,6 +311,7 @@ public sealed partial class Workbench : Window
             if (capabilities.Projects) navigator.Load(await candidate.ProjectsAsync());
             access = capabilities;
             ViewModel.ReplaceSessions(list);
+            ScheduleSidebarRead(list.Length);
             connection = candidate;
         }
         catch
@@ -318,18 +330,26 @@ public sealed partial class Workbench : Window
         Entry.Visibility = Visibility.Collapsed;
         Workspace.Visibility = Visibility.Visible;
         Target.ItemsSource = access.Targets;
-        Target.SelectedIndex = access.Targets?.Length > 0 ? 0 : -1;
+        Target.SelectedIndex = !access.RepositoryOptional && access.Targets?.Length > 0 ? 0 : -1;
         RefreshProjects();
         Render();
         timer.Start();
+        var requested = pendingLink;
+        pendingLink = null;
         if (resume is { } prior && pairedEndpoint == prior.Endpoint && prior.Scope == AccountScope &&
             (prior.Id == null && access.CanCreate || sessions.Any(item => item.Id == prior.Id && item.TargetId == prior.Target)))
         {
             await ResumeAsync(prior);
             resume = null;
+            if (requested != null) await OpenListedSessionAsync(requested, sessions);
             return;
         }
         resume = null;
+        if (requested != null)
+        {
+            await OpenListedSessionAsync(requested, sessions);
+            return;
+        }
         if (Sessions.Items.OfType<SessionRow>().FirstOrDefault() is { } first)
             await OpenAsync(first.Session.Id);
     }
@@ -355,13 +375,15 @@ public sealed partial class Workbench : Window
         await ReleaseShellAsync();
         var previous = connection;
         timer.Stop();
+        sidebarRead.Reset();
+        nextSidebarRead = 0;
         connection = null;
         Renewal.IsOpen = false;
         PairHeader.Text = "Connect a workspace";
         Forget.Visibility = Visibility.Collapsed;
         access = null;
         ViewModel.Disconnect();
-        Archived.IsChecked = false;
+        ActiveOnly.IsChecked = AttentionOnly.IsChecked = Archived.IsChecked = false;
         SessionFilter.ItemsSource = null;
         Project.ItemsSource = null;
         ProjectList.Visibility = Visibility.Visible;
@@ -495,7 +517,8 @@ public sealed partial class Workbench : Window
         Renew.IsEnabled = Forget.IsEnabled = Ticket.IsEnabled = ConnectButton.IsEnabled = Refresh.IsEnabled = Disconnect.IsEnabled =
             Sessions.IsEnabled = Create.IsEnabled = !value;
         AddProject.IsEnabled = ManageProject.IsEnabled = QuickPinProject.IsEnabled = !value;
-        Archived.IsEnabled = SessionFilter.IsEnabled = Project.IsEnabled = Pin.IsEnabled = Move.IsEnabled = Scope.IsEnabled = Patch.IsEnabled =
+        ActiveOnly.IsEnabled = AttentionOnly.IsEnabled = Archived.IsEnabled = SessionFilter.IsEnabled = Project.IsEnabled =
+            Pin.IsEnabled = Move.IsEnabled = Scope.IsEnabled = Patch.IsEnabled =
             SidePane.IsHitTestVisible = !value;
         UpdateControls();
     }
@@ -515,11 +538,11 @@ public sealed partial class Workbench : Window
             RangeTo.SelectedItem is SavedRevision end && start.Value != end.Value;
         Merge.Visibility = Show(access?.MergePreview is true && CanUseTerminal && opened != null && detail?.Review != null);
         Merge.IsEnabled = discoverable && !stale;
-        LinkedButton.IsEnabled = discoverable;
+        LinkedButton.IsEnabled = RelatedRows.IsEnabled = RepositoryListButton.IsEnabled = discoverable;
         bool interactive = Interactive;
         Stop.IsEnabled = discoverable && detail?.CanStop is true;
-        Permissions.IsEnabled = Rerun.IsEnabled = Target.IsEnabled =
-            Generation.IsEnabled = Comment.IsEnabled =
+        ImportGitHub.IsEnabled = UseRepository.IsEnabled = Permissions.IsEnabled = Rerun.IsEnabled = Target.IsEnabled = BranchOptions.IsEnabled = TaskBranch.IsEnabled =
+            Generation.IsEnabled = ToggleComment.IsEnabled = Comment.IsEnabled =
             Commit.IsEnabled = Push.IsEnabled = ShowReview.IsEnabled = discoverable;
         Prompt.IsEnabled = discoverable && !awaitingSteerReceipt;
         RefreshFollowUpActions();
@@ -622,7 +645,7 @@ public sealed partial class Workbench : Window
         if (detail?.CanQueue is true)
             Send.Visibility = Show(!string.IsNullOrWhiteSpace(Prompt.Text));
         Send.IsEnabled = hasPrompt && canAttach &&
-            (detail == null ? Target.SelectedItem is CodeTarget : detail.CanContinue || detail.CanQueue);
+            CanSendToSelection;
         SendComment.IsEnabled = enabled && !string.IsNullOrWhiteSpace(Comment.Text);
     }
 
@@ -634,6 +657,7 @@ public sealed partial class Workbench : Window
         if (dirty && !await ConfirmAsync("Reload the file?", "This discards unsaved file edits. Message drafts are kept.", "Reload")) return;
         if (dirty && !await RemoveDraftAsync()) return;
 
+        sidebarRead.Reset();
         var next = await connection.Sessions.RefreshCapabilitiesAsync();
         if (next?.DraftScope != access?.DraftScope)
         {
@@ -653,6 +677,7 @@ public sealed partial class Workbench : Window
         var selected = list.FirstOrDefault(item => item.Id == detail?.Id);
         access = next;
         ViewModel.ReplaceSessions(list);
+        ScheduleSidebarRead(list.Length);
         RefreshProjects();
         RefreshTargets(next);
         if (selected != null)
@@ -673,14 +698,16 @@ public sealed partial class Workbench : Window
     private void RefreshTargets(CodeCapabilities next)
     {
         var selectedTarget = (Target.SelectedItem as CodeTarget)?.Id;
+        if (next.Targets is not { Length: > 0 }) useRepository = false;
         Target.ItemsSource = next.Targets;
         var previous = next.Targets?.FirstOrDefault(item => item.Id == selectedTarget);
-        if (previous == null && detail == null && (!string.IsNullOrWhiteSpace(Prompt.Text) || ViewModel.Attachments.HasItems))
+        if (previous == null && selectedTarget != null && ChoosingRepository && (!string.IsNullOrWhiteSpace(Prompt.Text) ||
+            !string.IsNullOrWhiteSpace(TaskBranch.Text) || ViewModel.Attachments.HasItems))
         {
             Target.SelectedItem = null;
             Warn("The selected repository is no longer available. Choose a repository for your draft.");
         }
-        else Target.SelectedItem = previous ?? next.Targets?.FirstOrDefault();
+        else Target.SelectedItem = previous ?? (next.RepositoryOptional ? null : next.Targets?.FirstOrDefault());
     }
 
     private async Task RefreshSelectedSessionAsync(CodeConnection peer, CodeSession selected, CodeCapabilities capabilities)
@@ -705,41 +732,6 @@ public sealed partial class Workbench : Window
         }
     }
 
-    private void Filter(object sender, TextChangedEventArgs args) => FilterSessions();
-
-    private SessionRow[] visibleRows = [];
-
-    private void FilterSessions()
-    {
-        if (Sessions == null) return;
-        bool archived = Archived.IsChecked is true;
-        var items = navigator.Sections(sessions, Search.Text, CurrentProject?.Id, access?.Archive is true ? archived : null).ToArray();
-        SessionHeading.Text = items.Length switch
-        {
-            0 when Search.Text.Length > 0 => "No matches",
-            0 when archived => "No archived sessions",
-            0 when CurrentProject?.Id == "" => "No pinned sessions",
-            0 => "No sessions yet",
-            _ when archived => $"{items.Length} archived",
-            1 => "1 session",
-            _ => $"{items.Length} sessions"
-        };
-        if (!visibleRows.SequenceEqual(items))
-        {
-            var source = new Microsoft.UI.Xaml.Data.CollectionViewSource
-            {
-                IsSourceGrouped = true,
-                ItemsPath = new PropertyPath(nameof(SessionGroup.Rows)),
-                Source = SessionGroup.FromRows(items)
-            };
-            Sessions.ItemsSource = source.View;
-            visibleRows = items;
-        }
-        var match = Sessions.Items.OfType<SessionRow>().FirstOrDefault(row => row.Session.Id == detail?.Id);
-        Sessions.SelectedItem = match;
-        if (match != null && !closed) Sessions.ScrollIntoView(match);
-    }
-
     private async void StartNew(object sender, RoutedEventArgs args)
         => await GuardedAsync(async () =>
         {
@@ -752,8 +744,10 @@ public sealed partial class Workbench : Window
 
     private void TargetChanged(object sender, SelectionChangedEventArgs args)
     {
+        if (BranchFlyout is { IsOpen: true }) BranchFlyout.Hide();
+        RefreshBranchOptions();
         UpdateSubmitButtons();
-        if (AgentDebug != null && detail == null) UpdatePermissions();
+        if (AgentDebug != null && ChoosingRepository) UpdatePermissions();
 
         if (TargetDescription != null)
             TargetDescription.Text = Target.SelectedItem switch
@@ -799,6 +793,10 @@ public sealed partial class Workbench : Window
 
     private void ResetWorkspace()
     {
+        branchRequest.Reset();
+        useRepository = false;
+        if (access is { RepositoryOptional: true }) Target.SelectedItem = null;
+        BranchFlyout.Hide();
         BrowserView.Disconnect();
         applyNewTaskDefault = true;
         StopSpeech();
@@ -819,6 +817,7 @@ public sealed partial class Workbench : Window
         dirty = false;
         requiresRefresh = false;
         Output.Text = Command.Text = Prompt.Text = Comment.Text = Source.Text = FileStatus.Text = ShellState.Text = "";
+        TaskBranch.Text = "";
         ClearListing();
         sideRequest++;
         sidePending = false;
@@ -838,7 +837,11 @@ public sealed partial class Workbench : Window
         bool switched = detail?.Id != snapshot.Id;
         var followLatest = switched || FollowingConversation;
         if (switched)
+        {
+            ToggleComment.IsChecked = false;
+            RelatedGroup.IsExpanded = false;
             CancelPage();
+        }
         var previousTurns = turns.Total;
         var changed = detail == null || snapshot.Id != detail.Id || detail.Version != snapshot.Version;
         var keepThread = !switched && detail?.InProgress is true && !snapshot.InProgress &&
@@ -853,7 +856,8 @@ public sealed partial class Workbench : Window
             requestedPane = false;
         }
         turns.Accept(snapshot.Id, ViewModel.Conversation, followLatest);
-        if (Archived.IsChecked is true && !navigator.IsArchived(snapshot))
+        // A status update must not pull the user out of the archive they are browsing.
+        if (switched && Archived.IsChecked.GetValueOrDefault() && !navigator.IsArchived(snapshot))
             Archived.IsChecked = false;
         if (changed)
         {
@@ -861,7 +865,7 @@ public sealed partial class Workbench : Window
         }
 
         if (switched || priorSessions != sessions)
-            FilterSessions();
+            FilterSessions(revealSelection: switched);
         Render();
         if (followLatest && !turns.HasLater) FollowConversation(snapshot.Id, previousTurns, switched);
     }
@@ -904,7 +908,7 @@ public sealed partial class Workbench : Window
     {
         rendering = true;
         var live = detail;
-        bool create = access?.CanCreate is true && access.Targets?.Length > 0;
+        bool create = access is { CanStartSession: true };
         bool interactive = Interactive;
         ThreadTitle.Text = live?.Title ?? (create ? "New session" : "Choose a session");
         var conversation = ViewModel.Conversation;
@@ -919,13 +923,17 @@ public sealed partial class Workbench : Window
         TurnSummary.Visibility = Show(conversation.TurnSummary.Length > 0);
         Summary.Visibility = Show(!string.IsNullOrWhiteSpace(conversation.Summary));
         SyncSpeech();
-        var queued = live?.QueuedPrompt != null && live.InProgress;
-        ConfigureGeneration(live, queued);
-        CheckWorkspace.Visibility = Show(HasLocalWorktree && access?.WorktreeStatus is true);
-        Queued.Visibility = Show(queued);
-        QueuedAttachments.Connect(connection, live?.Id, queued ? live?.QueuedAttachments : null);
+        var queued = live is { QueuedPrompt: not null, InProgress: true } ? live : null;
+        ConfigureGeneration(live, queued != null);
+        CheckWorkspace.Visibility = Show(CanVerifyWorktree);
+        Queued.Visibility = Show(queued != null);
+        QueuedAttachments.Connect(connection, live?.Id, queued?.QueuedAttachments);
         LatestAttachments.Connect(connection, live?.Id, conversation.Attachments);
-        ShowReview.Visibility = Show(WorkspaceAvailable);
+        ShowReview.Visibility = Show(WorkspaceAvailable && !ViewModel.Related.Visible);
+        var scope = ViewModel.Related.Visible ? $"Workspace actions for {live?.Repository}" : "Workspace actions";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(RepositoryMenu, scope);
+        ToolTipService.SetToolTip(RepositoryMenu, scope);
+        BackToConversation.Visibility = Show(VisibleParent() != null);
         WorktreeActions.Visibility = Worktree.Visibility = Show(HasLocalWorktree);
         UpdatePermissions();
         Observe(RenderEvidenceAsync(live), "Couldn’t display the browser captures.");
@@ -936,15 +944,10 @@ public sealed partial class Workbench : Window
         RenderSessionActions(live, create);
         RenderWorkspaceTabs(live, interactive);
         Discussion.Visibility = Show(conversation.Discussion.Length > 0);
-        CommentForm.Visibility = Show(access?.Allows(live, "comment") is true);
         InspectRetained.Visibility = Show(access?.Allows(live, "snapshot") is true);
         Recover.Visibility = Show(access?.Allows(live, "recover") is true);
-        Rerun.Visibility = Show(access?.Allows(live, "rerun") is true);
+        UpdateRevisionActions(live);
         UpdateReviewChecks();
-        Commit.Visibility = Show(access?.Allows(live, "commit") is true);
-        Push.Visibility = Show(live?.Github is not true && access?.Allows(live, "push") is true);
-        ReviewActions.Visibility = Show(Rerun.Visibility == Visibility.Visible || Commit.Visibility == Visibility.Visible ||
-            Push.Visibility == Visibility.Visible);
         RenderComposer(live, create);
         rendering = false;
         UpdateSubmitButtons();
@@ -978,7 +981,7 @@ public sealed partial class Workbench : Window
         LinkedButton.Visibility = Show(access is { Available: true, Projects: true, CanReview: true });
         HostedChecks.Visibility = Show(access?.CanInspectCi(live) is true);
         RebaseBranch.Visibility = Show(access?.CanRebase(live) is true);
-        StartPanel.Visibility = Show(create && live == null);
+        RenderRepositoryPicker(create, live);
         Grid.SetRow(ComposerViewport, live == null ? 1 : 2);
         Grid.SetRowSpan(ComposerViewport, live == null ? 2 : 1);
         ChooseSessionHint.Visibility = Show(!create && live == null);
@@ -1013,7 +1016,9 @@ public sealed partial class Workbench : Window
         FitComposerActions(ComposerFields.ActualWidth);
         var sendAction = live switch
         {
+            null when ChatWithoutRepository => "Start chat",
             null => "Start task",
+            { ChatOnly: true } when ChoosingRepository => "Attach and send",
             { CanQueue: true } => "Queue follow-up",
             _ => "Send follow-up"
         };
@@ -1040,7 +1045,7 @@ public sealed partial class Workbench : Window
         SidePane.Visibility = Show(View.SelectedItem == SideTab);
         UpdateTerminal();
         Composer.Visibility = Show(Queued.Visibility == Visibility.Visible || HasSavedPermissions || access?.CanCreate is true &&
-            (detail == null ? access.Targets?.Length > 0 : detail.CanContinue || detail.CanQueue || detail.CanStop));
+            (detail == null ? access.CanStartSession : detail.CanContinue || detail.CanQueue || detail.CanStop));
         ComposerViewport.Visibility = Show((detail != null || callPanel == null) &&
             (Composer.Visibility == Visibility.Visible || QuestionCard.Visibility == Visibility.Visible ||
              ApprovalCard.Visibility == Visibility.Visible || StopNotice.Visibility == Visibility.Visible));

@@ -7,6 +7,12 @@
             <ResourceDictionary.MergedDictionaries>
                 <controls:XamlControlsResources/>
             </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="ConversationRail" TargetType="StackPanel">
+                <Setter Property="Margin" Value="10,0,0,4"/>
+                <Setter Property="Padding" Value="12,0,0,0"/>
+                <Setter Property="BorderThickness" Value="1,0,0,0"/>
+                <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+            </Style>
             <Style x:Key="UnsupportedMedia" TargetType="Border">
                 <Setter Property="Width" Value="24"/>
                 <Setter Property="Height" Value="24"/>

@@ -42,6 +42,8 @@ public sealed partial class VoicePanel : UserControl, IDisposable
 
     internal bool HistoryUnavailable => call.HistoryUnavailable;
 
+    internal bool HistoryDisabledByServer => call.HistoryDisabledByServer;
+
     internal bool Muted => call.Muted;
 
     internal bool AudioPaused => call.AudioPaused;

@@ -33,12 +33,9 @@ public sealed partial class Workbench
             {
                 Question = null,
                 Version = CurrentSession.Version + 1,
-                History = [history with
-                {
-                    Clarifications = questions.Select((item, index) =>
-                        new CodeClarification(item.Text, answers[index].TryGetProperty(AnswerProperty, out var answer)
-                            ? answer.GetString() : null)).ToArray()
-                }]
+                History = [ReplyHistory(history, questions.Select((item, index) =>
+                    new CodeClarification(item.Text, answers[index].TryGetProperty(AnswerProperty, out var answer)
+                        ? answer.GetString() : null)).ToArray())]
             };
         }
     }
@@ -62,7 +59,10 @@ public sealed partial class Workbench
         var pending = fixture.Update = request with
         {
             Question = question,
-            History = [new("Improve the calendar layout", "")]
+            History = [new("Improve the calendar layout", "")
+            {
+                Activity = new("group-run", DateTimeOffset.UtcNow, "running", [])
+            }]
         };
 
         await VerifyGroupDraftsAsync(prefix);
@@ -85,7 +85,9 @@ public sealed partial class Workbench
         InvokeButton(SubmitAnswers);
         await AwaitVoiceAsync(() => !busy && fixture.GroupReplies == 1 && detail?.Question == null, "Submit all");
         Ensure(fixture.Decisions.Count == decisions && ApprovalCard.Visibility == Visibility.Visible);
-        Ensure(CurrentReplies.Items.Count == 3 && !SubmitAnswers.IsEnabled);
+        Ensure(CurrentReplies.Items.Count == 0 && !SubmitAnswers.IsEnabled);
+        Ensure(ViewModel.Conversation.Run?.Timeline.Select(step => step.Response)
+            .SequenceEqual([WideSpacing, "Skipped", WeekdaysOnly]) is true);
         if (!active)
             Ensure(await drafts.ReadAsync(GroupFile!, DateTimeOffset.UtcNow) == null);
         if (active) Ensure(callPanel?.Active == true && EndCall.IsEnabled);

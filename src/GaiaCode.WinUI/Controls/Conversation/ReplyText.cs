@@ -1,21 +1,27 @@
 using GaiaCode.Services;
+using GaiaCode.ViewModels;
 using Markdig;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
+using Windows.System;
 using Windows.UI;
 using Windows.UI.Text;
 
 namespace GaiaCode.Controls;
 
-/// <summary>Selectable, passive Markdown for answers. No browser, external requests or executable links.</summary>
+/// <summary>Selectable Markdown for answers. Only exact GitHub PR labels can open without confirmation.</summary>
 public sealed partial class ReplyText : UserControl
 {
-    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().Build();
+    // Unsupported formatting falls back to the original text.
+    // Markdig only tracks exact inline spans when precise source locations are enabled.
+    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
+        .DisableHtml().UsePreciseSourceLocation().Build();
 
     public static readonly DependencyProperty TextProperty = DependencyProperty.Register(
         nameof(Text), typeof(string), typeof(ReplyText),
@@ -44,9 +50,10 @@ public sealed partial class ReplyText : UserControl
             return;
         }
 
-        // Plain messages use one text block. Keep pathological output selectable in full
+        // Single lines can skip parsing. Plain and styled paragraphs share block spacing.
+        // Keep pathological output selectable in full
         // without constructing thousands of native elements on the UI thread.
-        if (source.Length > 65536 || source.AsSpan().IndexOfAny("`*#_~".AsSpan()) < 0)
+        if (source.Length > 65536 || source.AsSpan().IndexOfAny("\r\n`*#_~[<".AsSpan()) < 0)
         {
             Content = Body(source);
             return;
@@ -57,7 +64,7 @@ public sealed partial class ReplyText : UserControl
             var parsed = Markdown.Parse(source, Pipeline);
             if (parsed.Descendants().Take(513).Count() <= 512)
             {
-                var stack = new StackPanel { Spacing = 8 };
+                var stack = new StackPanel { Spacing = 10 };
                 foreach (var block in parsed)
                     stack.Children.Add(RenderBlock(source, block));
                 Content = stack;
@@ -82,7 +89,7 @@ public sealed partial class ReplyText : UserControl
 
         // Single-paragraph bullets often contain filenames or strong labels.
         // Use one selectable block and retain the original source for nested or mixed lists.
-        if (block is ListBlock { IsOrdered: false } bullets && RenderBullets(source, bullets) is { } list)
+        if (block is ListBlock bullets && RenderBullets(source, bullets) is { } list)
             return list;
 
         if (block is ParagraphBlock or HeadingBlock && block is LeafBlock { Inline: { } fragments })
@@ -109,7 +116,7 @@ public sealed partial class ReplyText : UserControl
                 return null;
 
             if (i > 0) body.Inlines.Add(new LineBreak());
-            body.Inlines.Add(new Run { Text = "•  " });
+            body.Inlines.Add(new Run { Text = bullets.IsOrdered ? $"{item.Order}.  " : "•  " });
             Append(body.Inlines, source, fragments);
         }
         return body;
@@ -164,12 +171,76 @@ public sealed partial class ReplyText : UserControl
         };
     }
 
+    private static string Label(ContainerInline link) => string.Concat(link.Select(item => item switch
+    {
+        LiteralInline text => text.Content.ToString(),
+        CodeInline code => code.Content,
+        ContainerInline nested => Label(nested),
+        LineBreakInline => " ",
+        _ => item.ToString()
+    }));
+
+    private static void AddLink(InlineCollection target, string label, string? url)
+    {
+        if (string.IsNullOrWhiteSpace(label)) label = url ?? "";
+        if (ReplyLink.ForConfirmation(url) is not { } destination)
+        {
+            var display = string.IsNullOrWhiteSpace(url) || label == url ? label : $"{label} ({url})";
+            target.Add(new Run { Text = display });
+            return;
+        }
+
+        var link = new Hyperlink();
+        link.Inlines.Add(new Run { Text = label });
+        AutomationProperties.SetName(link, $"{label} · {destination.Host}");
+        AutomationProperties.SetHelpText(link, destination.AbsoluteUri);
+        link.Click += async (sender, _) => await ConfirmLinkAsync(sender, destination);
+        target.Add(link);
+    }
+
+    private static async Task ConfirmLinkAsync(Hyperlink link, Uri destination)
+    {
+        if (link.XamlRoot is not { } root) return;
+
+        try
+        {
+            var dialog = new ContentDialog
+            {
+                Title = $"Open {destination.Host} in your browser?",
+                Content = new ScrollViewer { Content = Body(destination.AbsoluteUri), MaxHeight = 240 },
+                XamlRoot = root,
+                PrimaryButtonText = "Open in browser",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Close
+            };
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary && link.XamlRoot == root)
+                await Launcher.LaunchUriAsync(destination);
+        }
+        catch (Exception error) when (error is InvalidOperationException or UnauthorizedAccessException or
+            System.Runtime.InteropServices.COMException or OperationCanceledException)
+        {
+            // A second dialog or a closing window can interrupt the request. Never retry a launch.
+        }
+    }
+
     private static void Append(InlineCollection target, string source, ContainerInline fragments)
     {
         foreach (var item in fragments)
         {
             switch (item)
             {
+                case LinkInline { IsImage: false, FirstChild: LiteralInline { NextSibling: null } text } link
+                    when PublicationAction.MarkdownPullRequest(link.Url, text.Content.ToString()) is { } destination:
+                    var pullRequest = new Hyperlink { NavigateUri = destination };
+                    pullRequest.Inlines.Add(new Run { Text = text.Content.ToString() });
+                    target.Add(pullRequest);
+                    break;
+                case LinkInline { IsImage: false } link:
+                    AddLink(target, Label(link), link.Url);
+                    break;
+                case AutolinkInline auto:
+                    AddLink(target, auto.Url, auto.Url);
+                    break;
                 case CodeInline code:
                     target.Add(new Run { Text = code.Content, FontFamily = new FontFamily("Consolas") });
                     break;

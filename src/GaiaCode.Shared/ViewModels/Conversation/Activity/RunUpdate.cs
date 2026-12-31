@@ -8,13 +8,15 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
 {
     private const string RunningState = "running";
     private const string ReasoningKind = "reasoning";
+    private const string ClarificationKind = "clarification";
     public string Kind => kind;
     public string Text => text;
-    public string Time => at.ToLocalTime().ToString("T");
+    public string Time => at == default ? "" : at.ToLocalTime().ToString("T");
     public string Label => Kind switch
     {
         "tool" => "Tool",
         ReasoningKind => "Reasoning summary",
+        ClarificationKind => "Question",
         "compaction" => "Context compaction",
         _ => "Progress"
     };
@@ -28,7 +30,9 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
     public string SummaryAction => $"{(ReasoningExpanded ? "Hide" : "Show")} reasoning summary {Sequence} of {SummaryCount}";
     public string SummaryStatus => ReasoningExpanded ? "Expanded" : "Collapsed";
     public bool IsCompaction => Kind == "compaction";
-    public bool IsUpdate => IsMessage && !IsReasoning && !IsCompaction;
+    public bool IsClarification => Kind == ClarificationKind;
+    public string? Response { get; private init; }
+    public bool IsUpdate => IsMessage && !IsReasoning && !IsCompaction && !IsClarification;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowSummary))]
@@ -74,9 +78,11 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
         }
     }
 
-    public static RunUpdate[] Group(CodeRunEntry[] entries, RunUpdate[] previous)
+    internal static RunUpdate[] Group(CodeRunEntry[] entries, RunUpdate[] previous,
+        CodeClarification[] replies, bool omitted)
     {
         var result = new List<RunUpdate>();
+        var questions = replies.Length == 0 ? null : new ResolvedQuestions(replies);
         var summaries = previous.Where(step => step.IsReasoning).ToArray();
         int summaryCount = entries.Count(entry => entry.Kind == ReasoningKind);
         int sequence = 0;
@@ -90,13 +96,22 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
             var first = entries[i++];
             if (!Structured(first))
             {
-                if (first.Kind == ReasoningKind)
+                switch (first.Kind)
                 {
-                    var prior = summaries.ElementAtOrDefault(sequence++);
-                    result.Add(Summary(first, prior, sequence, summaryCount));
+                    case ReasoningKind:
+                        var prior = summaries.ElementAtOrDefault(sequence++);
+                        result.Add(Summary(first, prior, sequence, summaryCount));
+                        break;
+                    case ClarificationKind:
+                        questions?.AddMarker(result, first);
+                        break;
+                    case "progress" or "tool" or "compaction":
+                        result.Add(new(first.Kind, first.Text, first.At));
+                        break;
+                    default:
+                        // Ignore unknown event kinds from newer servers.
+                        break;
                 }
-                else if (first.Kind is "progress" or "tool" or "compaction")
-                    result.Add(new(first.Kind, first.Text, first.At));
                 continue;
             }
 
@@ -111,13 +126,18 @@ public sealed partial class RunUpdate(string kind, string text, DateTimeOffset a
             void Add(CodeRunEntry entry) => tools.Add(old[entry].FirstOrDefault() ?? new(entry));
         }
 
+        ReleaseRemovedTools(result, open);
+        questions?.AddUnmarked(result, omitted);
+        return [.. result];
+    }
+
+    private static void ReleaseRemovedTools(List<RunUpdate> result, HashSet<ToolActivity> open)
+    {
         // An operation can disappear during a refresh. Stop its pending capture and
         // release any rendered diff even if the containing run is still active.
         var retained = result.SelectMany(step => step.Tools).ToHashSet();
         foreach (var row in open.Where(row => !retained.Contains(row)))
             row.Close();
-
-        return [.. result];
     }
 
     private bool ShouldOpen(HashSet<ToolActivity> open, HashSet<string> openIds) =>

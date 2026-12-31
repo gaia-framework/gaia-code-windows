@@ -23,7 +23,7 @@ the GAIA Code repository root.
 dotnet run --project src/GaiaCode.WinUI/GaiaCode.WinUI.csproj --no-build
 ```
 
-The helper packs the preview SDK, restores the solution, builds the client,
+The helper packs the pinned SDK, restores the solution, builds the client,
 compares the SDK binary with the fresh build and runs the unit tests. If the
 binary comparison fails, use the [fresh cache instructions](docs/development.md).
 Keep the source mapping in [NuGet.Config](src/NuGet.Config) intact.
@@ -106,7 +106,11 @@ approved process and requires no action on a normal pull request.
 
 ## Open a pull request
 
-Target `develop`. Describe the behavior before and after the change, how to
+GitHub opens `main` by default. For feature PRs, select
+`develop` as the base before opening the PR. Maintainers cut
+`release/*` from `develop` and target `main` for the release.
+
+Describe the behavior before and after the change, how to
 reproduce it, the tests you ran and any unverified cases. Call out SDK or
 installer changes and link related work. Update user and developer guidance
 alongside the code. Check the branch build and the pull request build.

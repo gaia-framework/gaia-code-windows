@@ -6,21 +6,31 @@
             <SelectorBarItem Text="Grant access" IsSelected="True"/>
             <SelectorBarItem Text="Revoke"/>
         </SelectorBar>
+        <ComboBox x:Name="Scope" Header="Access scope" SelectedIndex="0" HorizontalAlignment="Stretch"
+                  SelectionChanged="ScopeChanged">
+            <ComboBoxItem Content="One repository"/>
+            <ComboBoxItem Content="Repositories in a parent folder"/>
+        </ComboBox>
         <TextBlock x:Name="Intro" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-            <TextBox x:Name="Executable" IsReadOnly="True" Header="Local Agent executable" PlaceholderText="Choose gaia-local-agent.exe"/>
+            <TextBox x:Name="Executable" IsReadOnly="True" Header="Local Agent executable" PlaceholderText="Choose gaia-local-agent.exe"
+                     TextWrapping="Wrap" MaxHeight="90"/>
             <Button Grid.Column="1" VerticalAlignment="Bottom" Tag="Agent" Content="Browse…" Click="Browse" AutomationProperties.Name="Choose Local Agent executable"/>
         </Grid>
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
             <TextBox x:Name="Config" Header="Private configuration" PlaceholderText="Path to a private JSON file" IsSpellCheckEnabled="False"/>
             <Button Grid.Column="1" VerticalAlignment="Bottom" Tag="Config" Content="Folder…" Click="Browse" AutomationProperties.Name="Choose private configuration folder"/>
         </Grid>
-        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+        <Grid x:Name="SingleRepository" ColumnDefinitions="*,*" ColumnSpacing="8">
             <TextBox x:Name="Handle" Header="Repository handle" PlaceholderText="calendar" MaxLength="63" IsSpellCheckEnabled="False"/>
             <TextBox x:Name="Branch" Grid.Column="1" Header="Base branch" PlaceholderText="develop" IsSpellCheckEnabled="False"/>
         </Grid>
+        <Grid x:Name="ParentPicker" ColumnDefinitions="*,Auto" ColumnSpacing="6" Visibility="Collapsed">
+            <TextBox x:Name="ParentFolder" Header="Trusted parent folder" IsReadOnly="True" PlaceholderText="Folder containing repositories"/>
+            <Button Grid.Column="1" VerticalAlignment="Bottom" Tag="Parent" Content="Browse…" Click="Browse" AutomationProperties.Name="Choose trusted parent folder"/>
+        </Grid>
         <StackPanel x:Name="Grant" Spacing="12">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <Grid x:Name="RepositoryPicker" ColumnDefinitions="*,Auto" ColumnSpacing="6">
                 <TextBox x:Name="Repository" Header="Git repository" IsReadOnly="True" PlaceholderText="Select the local repository"/>
                 <Button Grid.Column="1" VerticalAlignment="Bottom" Tag="Repo" Content="Browse…" Click="Browse" AutomationProperties.Name="Choose Git repository"/>
             </Grid>
@@ -28,11 +38,17 @@
                 <TextBox x:Name="Worktrees" Header="Private worktree folder" IsReadOnly="True" PlaceholderText="Outside the repository"/>
                 <Button Grid.Column="1" VerticalAlignment="Bottom" Tag="Worktrees" Content="Browse…" Click="Browse" AutomationProperties.Name="Choose worktree folder"/>
             </Grid>
-            <Expander x:Name="CheckSettings" Header="Docker check (optional)" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+            <Expander x:Name="CheckSettings" Header="Docker check and GitHub (optional)" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                 <StackPanel Spacing="8">
                     <TextBox x:Name="Check" Header="Test command" PlaceholderText="node --test" IsSpellCheckEnabled="False"/>
                     <TextBox x:Name="Image" Header="Pinned Docker image" PlaceholderText="node@sha256:…" IsSpellCheckEnabled="False"/>
                     <TextBlock Text="Do not include credentials or tokens in the command." TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"/>
+                    <StackPanel x:Name="ExportSettings" Spacing="8">
+                        <TextBox x:Name="GitHubRepository" Header="GitHub export destination (optional)"
+                                 PlaceholderText="owner/repository" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
+                        <TextBlock Text="Leave blank to keep commits on this PC. Entering a destination lets the server request reviewed commits for that repository."
+                                   TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"/>
+                    </StackPanel>
                 </StackPanel>
             </Expander>
         </StackPanel>

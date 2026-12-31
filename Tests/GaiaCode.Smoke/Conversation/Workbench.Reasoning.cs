@@ -32,6 +32,8 @@ public sealed partial class Workbench
 
         private CodeSession SubmitReasoning(JsonElement body, string route)
         {
+            Ensure(body.TryGetProperty("branchName", out var branch) == (route == "sessions"));
+            if (route == "sessions") Ensure(branch.GetString() == "feature/landscape");
             Ensure(body.GetProperty("model").GetString() == ReviewModelName);
             Ensure(body.GetProperty("requestId").GetGuid() != Guid.Empty);
             if (Turns == 1)
@@ -71,13 +73,16 @@ public sealed partial class Workbench
             await VerifyReasoningPermissionsAsync();
 
             // Re-pair before the first submit. A new draft has no session id yet.
+            TaskBranch.Text = "feature/landscape";
             await GuardedAsync(ExpireAsync);
             await GuardedAsync(() => ConnectAsync(endpoint, "fixture"));
             timer.Stop();
             Ensure(detail == null && Prompt.Text == "Check the layout in landscape orientation." && AgentDebug.IsChecked == false);
+            Ensure(BranchOptions.Visibility == Visibility.Visible && BranchCaption.Text.Contains("feature/landscape"));
             Ensure(ReasoningPicker.SelectedItem is ReasoningOption { Value: ExtraHighEffort });
 
             await VerifyReasoningSubmissionAsync(fixture);
+            Ensure(TaskBranch.Text.Length == 0 && BranchOptions.Visibility == Visibility.Collapsed);
         }
         finally { await DisconnectAsync(); }
     }

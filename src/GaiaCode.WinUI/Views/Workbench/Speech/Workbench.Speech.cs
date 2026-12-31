@@ -23,6 +23,7 @@ public sealed partial class Workbench
     private readonly WorkbenchOperation discovery = new();
     private Task? catalogLoad;
     private bool hasCatalog;
+    private bool canReadHistory;
     private bool applyNewTaskDefault = true;
     private VoicePanel? callPanel;
     private (CodeConnection Peer, VoicePanel Panel, CodeVoiceTask? Task)? pendingVoiceRead;
@@ -51,6 +52,7 @@ public sealed partial class Workbench
             return;
 
         hasCatalog = available;
+        canReadHistory = available;
         catalog = next;
         speechScope = access?.DraftScope ?? catalog.Account;
         speech = new(catalog, preferences.Load(pairedEndpoint, speechScope));
@@ -88,17 +90,27 @@ public sealed partial class Workbench
                 XamlRoot = Frame.XamlRoot,
                 Content = panel,
                 PrimaryButtonText = "Save",
+                SecondaryButtonText = access is { CanManageRepositories: true } ? "Repositories…" : "",
                 CloseButtonText = "Cancel"
             };
-            if (await settingsDialog.ShowAsync() != ContentDialogResult.Primary || peer != connection || closed)
-                return;
-
-            SaveSettings(edit, panel);
+            await EditSettingsAsync(peer, settingsDialog, edit, panel);
         }
         finally
         {
             SettingsButton.IsEnabled = true;
             settingsDialog = null;
+        }
+    }
+
+    private async Task EditSettingsAsync(CodeConnection peer, ContentDialog dialog, SpeechSettings edit, SpeechSettingsPanel panel)
+    {
+        while (!closed && peer == connection)
+        {
+            var result = await dialog.ShowAsync();
+            if (peer != connection || closed) return;
+            if (result == ContentDialogResult.Primary) SaveSettings(edit, panel);
+            if (result != ContentDialogResult.Secondary) return;
+            await GuardedAsync(ManageImportsAsync);
         }
     }
 
@@ -149,7 +161,7 @@ public sealed partial class Workbench
 
     private void SyncSpeech()
     {
-        if (callPanel == null && hasCatalog && detail != null && connection is { } peer)
+        if (callPanel == null && canReadHistory && detail != null && connection is { } peer)
             MountVoice(peer, null, false);
         UpdateCallStrip();
         LatestAnswer.Visibility = TurnSummary.Visibility;
@@ -270,21 +282,29 @@ public sealed partial class Workbench
 
     private async Task<CodeVoiceTask?> PrepareVoiceTaskAsync(CodeConnection peer, CodeCapabilities capabilities)
     {
-        if (!capabilities.CanCreate || Target.SelectedItem is not CodeTarget target ||
+        if (!capabilities.CanCreate || !ChoosingRepository || Target.SelectedItem is not CodeTarget target ||
             (ActiveModel ?? capabilities.Model) is not { Length: > 0 } model)
         {
             Warn("Select a repository and coding model before starting a voice task.");
             return null;
         }
 
+        if (!TryTaskBranch(target, out var branchName)) return null;
+        var checkout = Checkout.Value;
+        if (checkout.AccessMode == "full")
+        {
+            Warn("Full access requires a typed task. Choose workspace or read-only access for voice.");
+            return null;
+        }
         string? expected = null;
         var workspace = RequestedAgentWorkspace;
         if (target.Local)
         {
             await GuardedAsync(async () =>
             {
-                var snapshot = await peer.RepositoryStatusAsync(target.Id);
-                var description = DescribeBranch(target, snapshot, model, workspace);
+                var snapshot = await peer.RepositoryStatusForBranchAsync(target.Id, checkout.BaseBranch);
+                var description = DescribeBranch(target with { Branch = checkout.BaseBranch ?? target.Branch },
+                    snapshot, model, workspace, branchName);
                 if (await ConfirmAsync("Use a new worktree for voice tasks?", description, "Continue"))
                     expected = snapshot.Base;
             }, submitting: true);
@@ -292,11 +312,11 @@ public sealed partial class Workbench
                 return null;
         }
 
-        if (access == null || peer != connection || closed || detail != null) return null;
+        if (access == null || peer != connection || closed || detail != null || checkout != Checkout.Value) return null;
 
         return new(target.Id, model, ViewModel.Reasoning.ForRequest(access, model), RequestedPermissions(),
             CurrentProject?.Id, expected)
-        { Delegation = RequestedDelegation, AgentWorkspace = workspace };
+        { Delegation = RequestedDelegation, AgentWorkspace = workspace, BranchName = branchName, Checkout = checkout };
     }
 
     private string VoiceTaskDescription(CodeVoiceTask? task)
@@ -307,6 +327,8 @@ public sealed partial class Workbench
         string debugging = grants?.Debug is true ? "Debugging on" : "Debugging off";
         string repository = session?.Repository ?? (Target.SelectedItem as CodeTarget)?.Name ?? "New session";
         string description = $"{repository} · {task?.Model ?? session?.Model}\n{policy} · {debugging}";
+        if (task?.BranchName is { } branchName)
+            description += $"\nTask branch  {branchName}";
         if (DelegationMode.For(task?.Delegation ?? session?.Delegation) is { } delegation)
         {
             var workspace = session == null ? AgentWorkspaceChoice.From(task?.AgentWorkspace)
@@ -370,8 +392,10 @@ public sealed partial class Workbench
         bool active = callPanel?.Active is true;
         bool changed = active != (CallStrip.Visibility == Visibility.Visible);
         CallStrip.Visibility = Show(active);
-        VoiceHistory.Visibility = Show(!active && hasCatalog && detail != null && callPanel?.HistoryUnavailable is not true);
-        VoiceButton.Visibility = Show(!active && hasCatalog && speech.Call.Available &&
+        if (callPanel?.HistoryDisabledByServer is true && catalog.Calls.Length == 0 && catalog.Tts.Length == 0)
+            canReadHistory = false;
+        VoiceHistory.Visibility = Show(!active && canReadHistory && detail != null && callPanel?.HistoryUnavailable is not true);
+        VoiceButton.Visibility = Show(WorkspaceMedia && !active && hasCatalog && speech.Call.Available &&
             (detail != null || access?.CanCreate is true));
         SettingsButton.IsEnabled = !active;
         if (changed)
@@ -541,7 +565,11 @@ public sealed partial class Workbench
             return;
 
         Recovered();
-        if (created) ShowNewVoiceSession();
+        if (created)
+        {
+            TaskBranch.Text = "";
+            ShowNewVoiceSession();
+        }
 
         await ApplyVoiceSnapshotAsync(next, created);
         if (created && access?.Projects is true && task is { ProjectId.Length: > 0 })
@@ -610,6 +638,7 @@ public sealed partial class Workbench
         await Task.WhenAll(discovery.CancelAsync(), panel?.StopAsync() ?? Task.CompletedTask);
         catalog = new([], []);
         hasCatalog = false;
+        canReadHistory = false;
         speech = new(catalog, new());
         speechScope = null;
         Frame.RequestedTheme = ElementTheme.Default;
