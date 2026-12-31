@@ -122,29 +122,29 @@ public sealed partial class Workbench
         dialog.Hide();
         await AwaitVoiceAsync(() => !busy, "Close imports");
         Ensure(access?.Targets?.Length == 0 && !useRepository && UseRepository.Visibility == Visibility.Collapsed);
-        await VerifyImportsInSettingsAsync(run);
+        await VerifyImportsInSettingsAsync(this, run);
         timer.Stop();
         connection?.Dispose();
         connection = null;
     }
 
-    private async Task VerifyImportsInSettingsAsync(Task run)
+    private static async Task VerifyImportsInSettingsAsync(Workbench window, Task run)
     {
-        Frame.RequestedTheme = ElementTheme.Light;
-        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 550, 680));
+        window.Frame.RequestedTheme = ElementTheme.Light;
+        window.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 550, 680));
         await Task.Delay(300);
-        InvokeButton(SettingsButton);
-        var settings = await WaitForWorkflowDialogAsync(run);
-        Ensure(settingsDialog == settings && settings.SecondaryButtonText == "Repositories…");
+        InvokeButton(window.SettingsButton);
+        var settings = await window.WaitForWorkflowDialogAsync(run);
+        Ensure(window.settingsDialog == settings && settings.SecondaryButtonText == "Repositories…");
         if (SmokeCapture) await RenderProofAsync("import-settings", settings, true);
         InvokeButton(LinkedButtons(settings).Single(button => button.Name == "SecondaryButton"));
-        var imports = await WaitForWorkflowDialogAsync(run, settings);
+        var imports = await window.WaitForWorkflowDialogAsync(run, settings);
         Ensure(imports.Content is RepositoryCatalogPanel);
         if (SmokeCapture) await RenderProofAsync("import-offline", imports, true);
         imports.Hide();
-        var restored = await WaitForWorkflowDialogAsync(run, imports);
+        var restored = await window.WaitForWorkflowDialogAsync(run, imports);
         Ensure(restored == settings);
         restored.Hide();
-        await AwaitVoiceAsync(() => settingsDialog == null, "Close settings");
+        await AwaitVoiceAsync(() => window.settingsDialog == null, "Close settings");
     }
 }
