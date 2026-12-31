@@ -169,9 +169,7 @@ public sealed class SharedBrowserViewModel(IBrowserLink link) : IDisposable
 
             // Input belongs to a page. Taking back control and stopping apply across page changes.
             if (disposed || source != null && NeedsRefresh) return false;
-            if (source != null && (source.Id != Session?.Id || source.Version != Session.Version ||
-                source.Controller != Session.Controller || operation is not ("close" or "takeover") &&
-                !SamePage(source, Session, operation)))
+            if (source != null && !MatchesSession(source, operation))
             {
                 Notice = "The browser changed. Check the current page before trying again.";
                 return false;
@@ -193,6 +191,11 @@ public sealed class SharedBrowserViewModel(IBrowserLink link) : IDisposable
             if (!disposed) Changed?.Invoke();
         }
     }
+
+    private bool MatchesSession(CodeBrowserSession source, string? operation) =>
+        Session is { } current && source.Id == current.Id && source.Version == current.Version &&
+        source.Controller == current.Controller &&
+        (operation is "close" or "takeover" || SamePage(source, current, operation));
 
     private static bool SamePage(CodeBrowserSession previous, CodeBrowserSession next, string? operation)
     {

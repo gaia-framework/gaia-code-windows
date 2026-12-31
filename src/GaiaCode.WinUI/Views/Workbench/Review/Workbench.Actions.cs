@@ -167,12 +167,12 @@ public sealed partial class Workbench
                 request.Text, new(request.Model, request.Reasoning)),
             { } prior => await peer.Sessions.SubmitTurnAsync(prior.Id, key, prior.Version,
                 request.Text, options, prior.CanQueue ? prior.Attempt : null),
-            null when request.Target == null && ChatWithoutRepository => await peer.Sessions.StartChatAsync(
+            _ when request.Target == null && ChatWithoutRepository => await peer.Sessions.StartChatAsync(
                 capabilities, key, request.Text, new(request.Model, request.Reasoning)),
-            null when request.Target == null => throw new InvalidDataException("Choose a repository to start a task."),
-            null when request.Base != null => await peer.CreateLocalTurnAsync(
+            _ when request.Target == null => throw new InvalidDataException("Choose a repository to start a task."),
+            _ when request.Base != null => await peer.CreateLocalTurnAsync(
                 key, request.Target, request.Text, request.Base, options, agents),
-            null => await peer.Sessions.CreateTurnAsync(key, request.Target, request.Text, options, agents)
+            _ => await peer.Sessions.CreateTurnAsync(key, request.Target, request.Text, options, agents)
         };
 
         lastTurn = null;
