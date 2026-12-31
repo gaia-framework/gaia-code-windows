@@ -54,6 +54,7 @@ $outputs = python eng/code_version.py --branch develop
 if ($LASTEXITCODE) { throw 'Version check failed.' }
 $plan = ConvertFrom-StringData ($outputs -join "`n")
 $env:GaiaCodeVersion = $plan.version
+$env:VERSION = $plan.product_version
 ./eng/Build-Preview.ps1 -WindowsRepository ../gaia-windows -Configuration Release
 ./eng/Test-PreviewPackage.ps1 -ProductVersion $plan.product_version
 ```

@@ -45,7 +45,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gaia-framework/gaia-windows
-          ref: 7b06c45e27db96bffdd5f69c718a50a60fbcc3e6
+          ref: e56336f8d2010633c3ce48b19ce78711fafc1064
           path: sdk
           persist-credentials: false
 
@@ -82,6 +82,8 @@ jobs:
 
       - name: Build the release and run unit tests
         env:
+          # Mirror the manual payload job to catch app version leakage into Gaia.Sdk.
+          VERSION: ${{ steps.plan.outputs.product_version }}
           GaiaCodeVersion: ${{ steps.plan.outputs.version }}
         run: |
           $env:NUGET_PACKAGES = Join-Path $PWD 'artifacts/nuget-packages'

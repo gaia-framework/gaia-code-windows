@@ -115,7 +115,7 @@ The composer requires explicit permission for model access to debugging. The cho
 
 ## Build and test
 
-The local pilot depends on the companion `gaia-windows` feature branch. Use [Build-Preview.ps1](../eng/Build-Preview.ps1) with the matching checkout. It packs the exact pilot version pinned in the shared library, then verifies that the binary used by the app matches the fresh SDK build. The [NuGet configuration](../src/NuGet.Config) scopes the local feed to that package ID. Use the [build commands](development.md) to restore with this feed and run both test layers. The smoke sources are conditional. A smoke build cannot be published.
+The client pins the Gaia.Sdk release and its exact source commit. Use [Build-Preview.ps1](../eng/Build-Preview.ps1) with the matching checkout. It packs the stable version referenced by the shared library, then verifies that the binary used by the app matches the fresh SDK build. The [NuGet configuration](../src/NuGet.Config) scopes the local feed to that package ID. Use the [build commands](development.md) to restore with this feed and run both test layers. The smoke sources are conditional. A smoke build cannot be published.
 
 ## Linked tasks and workflows
 
