@@ -28,7 +28,7 @@ $options = @{
 $hashes = @{}
 foreach ($file in $files) {
     $hashes[$file.Name] = (Get-FileHash -LiteralPath $file.FullName).Hash
-    & "$Tools/Invoke-ArtifactSigning.ps1" @options -File $file.FullName
+    & "$Tools/Invoke-ArtifactSigning.ps1" @options -File $file.FullName -ExpectedSha256 $hashes[$file.Name]
 }
 if (-not $Sign) { return }
 
@@ -39,7 +39,7 @@ $receipts = foreach ($file in $files) {
     if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne $hashes[$file.Name]) {
         throw 'A staged file changed after review.'
     }
-    & "$Tools/Invoke-ArtifactSigning.ps1" @options -File $file.FullName -Sign | Out-Host
+    & "$Tools/Invoke-ArtifactSigning.ps1" @options -File $file.FullName -ExpectedSha256 $hashes[$file.Name] -Sign | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Signing failed.' }
     if ($Stage -eq 'Installer') {
         & "$Tools/Test-SignedInstaller.ps1" -Package $file.FullName -Product $Product -Publisher $options.Publisher -Wix "$Tools/wix/tools/net472/x64/wix.exe"

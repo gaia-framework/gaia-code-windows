@@ -6,7 +6,7 @@ param([Parameter(Mandatory)][string] $Destination)
 $ErrorActionPreference = 'Stop'
 $root = (New-Item -ItemType Directory -Path $Destination).FullName
 $framework = 'https://raw.githubusercontent.com/gaia-framework/gaia-framework/' +
-    '5e67e7f0eb345ee4d52f4d80b395c22de8678dd5/apps/local-agent/installers/windows'
+    '5710658e4a13532d3ffc037fb7f55c4bfdc62503/apps/local-agent/installers/windows/Signing'
 
 function Get-VerifiedFile([string] $Url, [string] $Name, [string] $Digest) {
     $path = Join-Path $root $Name
@@ -17,8 +17,8 @@ function Get-VerifiedFile([string] $Url, [string] $Name, [string] $Digest) {
 }
 
 $helpers = @{
-    'Invoke-ArtifactSigning.ps1' = '370C2B341C67953B8EC415A423F3B26FA06E5B3861F5304337F0E16F6FE3D5D8'
-    'Test-SignedInstaller.ps1' = '714211E945028BB36B093A584B682ED9CBD7476F74ADA697F55BD2A16FF455B1'
+    'Invoke-ArtifactSigning.ps1' = '5C368422C70F341D14EF9534E90FD3C8A2B576DEC8B54A7F9E141679CE5BB0EC'
+    'Test-SignedInstaller.ps1' = '735F847815BE49CC90DD9329A61BFD3397DF2DAE602F12506DB6015EAEF4F41C'
     'Test-PublisherSubject.ps1' = 'D40D8D6A2DF421CFE2515AF2B4908AEFB64DB25238D84B75A3D32E3DBD40F1C5'
 }
 foreach ($name in $helpers.Keys) {

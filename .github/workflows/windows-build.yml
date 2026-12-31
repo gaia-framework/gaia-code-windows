@@ -70,7 +70,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gaia-framework/gaia-windows
-          ref: 7b06c45e27db96bffdd5f69c718a50a60fbcc3e6
+          ref: e56336f8d2010633c3ce48b19ce78711fafc1064
           path: sdk
           persist-credentials: false
       - name: Build and test unsigned Code
@@ -91,7 +91,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gaia-framework/gaia-framework
-          ref: 5e67e7f0eb345ee4d52f4d80b395c22de8678dd5
+          ref: 5710658e4a13532d3ffc037fb7f55c4bfdc62503
           path: framework
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
