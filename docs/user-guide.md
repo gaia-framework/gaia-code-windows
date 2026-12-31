@@ -194,6 +194,8 @@ The **Files** and **Terminal** tabs require a reviewable session and an interact
 
 Use **Copy path** beside the open file tabs or on a file header in **Changes** to copy a repository-relative path. A check mark confirms the copy. Renamed files use their new path. The separate **Copy file contents** button includes unsaved changes. Both commands opt out of clipboard history and device sync.
 
+Select an HTTPS link in a reply to inspect the destination before opening your browser. **Cancel** leaves the page closed. A GitHub pull request labeled with its exact repository and number can open directly. Mismatched pull requests, local paths and other protocols remain selectable text. Images in Markdown do not load automatically.
+
 In a reply, **Copy code** copies one complete fenced snippet, preserving indentation and internal line endings. It omits the fences and the line break that introduces the closing fence. **Copy response** still copies the complete Markdown answer. An unfinished snippet remains plain text until its closing fence arrives.
 
 ### Share a browser

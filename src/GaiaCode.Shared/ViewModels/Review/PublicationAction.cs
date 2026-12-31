@@ -51,14 +51,7 @@ public sealed record PublicationAction(string Action, string Label, string Promp
     }
 
     /// <summary>Bind a direct composer send to the published head the user saw, independent of action grants.</summary>
-    public static string? ComposerHead(CodeSession? session)
-    {
-        if (session is not { State: "review", Github: true })
-            return null;
-
-        return !string.IsNullOrWhiteSpace(session.CommitSha) && session.Pushed == session.CommitSha
-            ? session.Pushed : null;
-    }
+    public static string? ComposerHead(CodeSession? session) => session?.FollowUpGithubHead;
 
     public static string Status(CodeSession? session)
     {

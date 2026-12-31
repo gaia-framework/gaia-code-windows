@@ -3,6 +3,7 @@ using System.Text.Json;
 using Gaia.Sdk.Code;
 using GaiaCode.Services;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
@@ -476,11 +477,28 @@ public sealed partial class Workbench
             Text = $"Workspace checks passed.\r\n\r\n- [example/calendar #7]({target})\r\n- {mismatch}\r\n- {external}"
         };
         var list = (TextBlock)((StackPanel)reply.Content).Children[1];
-        var link = list.Inlines.OfType<Hyperlink>().Single();
+        var links = list.Inlines.OfType<Hyperlink>().ToArray();
+        Ensure(links.Length == 2);
+        var link = links[0];
         Ensure(link.NavigateUri?.AbsoluteUri == target);
         Ensure(link.Inlines.OfType<Run>().Single().Text == "example/calendar #7");
         var literal = list.Inlines.OfType<Run>().Select(run => run.Text).ToArray();
-        Ensure(literal.Contains(mismatch) && literal.Contains(external));
+        Ensure(literal.Contains($"Calendar #7 ({target})"));
+        Ensure(links[1].NavigateUri == null && links[1].Inlines.OfType<Run>().Single().Text == "Notes");
+        Ensure(AutomationProperties.GetHelpText(links[1]) == "https://example.org/notes");
+
+        reply.Text = "Read [the guide](https://example.org/guide) first.";
+        var single = (TextBlock)((StackPanel)reply.Content).Children.Single();
+        var guide = single.Inlines.OfType<Hyperlink>().Single();
+        Ensure(guide.NavigateUri == null && guide.Inlines.OfType<Run>().Single().Text == "the guide");
+        Ensure(AutomationProperties.GetName(guide).Contains("example.org"));
+        reply.Text = "1. [**Release** notes](https://example.org/notes)\n2. [Local](file:///calendar.md)";
+        var ordered = (TextBlock)((StackPanel)reply.Content).Children.Single();
+        Ensure(ordered.Inlines.OfType<Hyperlink>().Single().Inlines.OfType<Run>().Single().Text == "Release notes");
+        Ensure(ordered.Inlines.OfType<Run>().Any(run => run.Text == "Local (file:///calendar.md)"));
+        reply.Text = "`[sample](https://example.org)` and ![image](https://example.org/image.png)";
+        var inert = (TextBlock)((StackPanel)reply.Content).Children.Single();
+        Ensure(!inert.Inlines.OfType<Hyperlink>().Any());
         reply.Text = "One.\r\n\r\nTwo.\n\n- Three\n- Four";
         var blocks = (StackPanel)reply.Content;
         Ensure(blocks.Children.Count == 3 && blocks.Spacing > 0);

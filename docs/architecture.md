@@ -58,7 +58,7 @@ is stored separately from account-specific audio preferences.
 
 ## Speech and calls
 
-`ReplyText` renders assistant paragraphs, inline emphasis, inline code and fenced code as selectable WinUI text using the existing Markdig parser. Large or complex replies fall back to selectable source. Links, images and HTML stay inert. This view never creates a WebView or supplies its formatted text to the server. Copy uses the original answer and read aloud identifies the original saved turn.
+`ReplyText` renders assistant paragraphs, inline emphasis, inline code and fenced code as selectable WinUI text using the existing Markdig parser. Large or complex replies fall back to selectable source. Simple lists and inline links use native text elements. A canonical GitHub pull request opens directly only when its label matches the repository and number. Other supported HTTPS links use [ReplyLink](../src/GaiaCode.Shared/Services/Conversation/ReplyLink.cs) and require confirmation of the destination. Unverified pull requests, unsupported URLs, images and HTML stay inert. This view never creates a WebView or supplies its formatted text to the server. Copy uses the original answer and read aloud identifies the original saved turn.
 
 `Workbench.Speech` scopes UI state and preferences to one pairing. The optional speech catalog loads independently of session history. `SpeechSettings` resolves model and voice choices against that catalog. The preference store uses a hashed server and account key and writes only theme and selection IDs. `ReplyActions` identifies the original history index for each saved answer, and `ClipPlayback` owns one cancellable stream at a time. The SDK reads a single audio part from the server on demand.
 
