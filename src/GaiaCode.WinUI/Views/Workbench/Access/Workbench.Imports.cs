@@ -21,7 +21,7 @@ public sealed partial class Workbench
         }
         var imported = false;
         var filter = "";
-        var title = "GitHub repositories";
+        var title = RepositoryCatalogPanel.CatalogTitle;
         while (!closed && connection is { } peer && access is { CanManageRepositories: true } capabilities)
         {
             var dialog = new ContentDialog
@@ -40,9 +40,8 @@ public sealed partial class Workbench
             if (closed || connection != peer || panel.Selection is not { } source) return;
             imported = panel.ShowImported;
             filter = panel.Filter;
-            if (!await ConfirmRepositoryAsync(panel.Action, source)) continue;
-            if (panel.Action == RepositoryChange.Remove && source is CodeManagedRepository saved &&
-                saved.TargetId == detail?.TargetId && !await MayLeaveAsync()) continue;
+            title = RepositoryCatalogPanel.CatalogTitle;
+            if (!await ApproveRepositoryChangeAsync(panel.Action, source)) continue;
             if (closed || connection != peer || !await ReadyToSubmitAsync(peer)) return;
             title = await ApplyRepositoryAsync(peer.Sessions, capabilities, source, panel.Action);
             if (closed || connection != peer) return;
@@ -50,6 +49,14 @@ public sealed partial class Workbench
             imported = true;
             filter = "";
         }
+    }
+
+    private async Task<bool> ApproveRepositoryChangeAsync(RepositoryChange action, CodeGitHubRepository source)
+    {
+        if (!await ConfirmRepositoryAsync(action, source)) return false;
+        if (action == RepositoryChange.Remove && source is CodeManagedRepository saved && saved.TargetId == detail?.TargetId)
+            return await MayLeaveAsync();
+        return true;
     }
 
     private Task<bool> ConfirmRepositoryAsync(RepositoryChange action, CodeGitHubRepository source)

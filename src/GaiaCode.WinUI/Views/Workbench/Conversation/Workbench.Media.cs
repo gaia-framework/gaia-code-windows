@@ -19,7 +19,7 @@ public sealed partial class Workbench
     private string[] kinds = [];
     private CodeCapabilities? mediaCapabilities;
     private string? mediaModel;
-    private bool workspaceMedia;
+    private bool cachedMediaAvailable;
 
     private void ConnectAttachments(object sender, RoutedEventArgs args)
     {
@@ -73,10 +73,10 @@ public sealed partial class Workbench
 
     private void UpdateMediaFormats()
     {
-        if (ReferenceEquals(mediaCapabilities, access) && mediaModel == ActiveModel && workspaceMedia == WorkspaceMedia) return;
+        if (ReferenceEquals(mediaCapabilities, access) && mediaModel == ActiveModel && cachedMediaAvailable == WorkspaceMedia) return;
         mediaCapabilities = access;
         mediaModel = ActiveModel;
-        workspaceMedia = WorkspaceMedia;
+        cachedMediaAvailable = WorkspaceMedia;
         kinds = WorkspaceMedia ? access?.MediaFor(mediaModel) ?? [] : [];
         string hint = kinds.Length == 0 ? "Choose a model with media support." : $"Attach {string.Join(", ", kinds)}";
         if (kinds.Contains("image")) hint += " or paste an image (Ctrl+V)";

@@ -146,6 +146,7 @@ public sealed partial class Workbench
 
     private async Task PostTurnAsync(CodeConnection peer, TurnRequest request, Guid[] files, ProjectChoice? project)
     {
+        var capabilities = access ?? throw new InvalidOperationException("Reconnect to send this turn.");
         var key = lastTurn is { } last && last.Request == request ? last.Key : Guid.NewGuid();
         lastTurn = (request, key);
 
@@ -162,12 +163,12 @@ public sealed partial class Workbench
         var next = detail switch
         {
             { ChatOnly: true } chat when request.Target != null => await peer.Sessions.AttachRepositoryAsync(
-                access!, chat, key, new(request.Target, request.BranchName, request.Checkout, request.Base),
-                request.Text, request.Model, request.Reasoning),
+                capabilities, chat, key, new(request.Target, request.BranchName, request.Checkout, request.Base),
+                request.Text, new(request.Model, request.Reasoning)),
             { } prior => await peer.Sessions.SubmitTurnAsync(prior.Id, key, prior.Version,
                 request.Text, options, prior.CanQueue ? prior.Attempt : null),
             null when request.Target == null && ChatWithoutRepository => await peer.Sessions.StartChatAsync(
-                access!, key, request.Text, request.Model, request.Reasoning),
+                capabilities, key, request.Text, new(request.Model, request.Reasoning)),
             null when request.Target == null => throw new InvalidDataException("Choose a repository to start a task."),
             null when request.Base != null => await peer.CreateLocalTurnAsync(
                 key, request.Target, request.Text, request.Base, options, agents),

@@ -8,6 +8,8 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private const string ImportOperation = "import";
+
     private sealed partial class ToolsFixture
     {
         public bool WithImports { get; init; }
@@ -15,24 +17,28 @@ public sealed partial class Workbench
         public List<string> ImportActions { get; } = [];
         private CodeManagedRepository? imported;
 
+        private const string CatalogPath = "/api/v1/code/github/repositories";
+        private const string CalendarRepository = "team/calendar";
+        private const string CalendarTarget = "managed-calendar";
+
+        private static bool IsCatalogRoute(string route) => route is "/api/v1/code/capabilities" or SessionsPath ||
+            route.StartsWith(CatalogPath, StringComparison.Ordinal);
+
         private object ManagedReply(string method, string route, JsonElement body)
         {
-            const string path = "/api/v1/code/github/repositories";
-            const string repository = "team/calendar";
-            const string targetId = "managed-calendar";
-            if (route == "/api/v1/code/sessions") return new CodeSessionList([]);
+            if (route == SessionsPath) return new CodeSessionList([]);
             if (route == "/api/v1/code/capabilities")
                 return CapabilitiesReply() with
                 {
                     ManagedRepositories = true, RepositoryOptional = true,
-                    Targets = imported == null ? [] : [new(targetId, "Calendar", "main", "Managed Docker")]
+                    Targets = imported == null ? [] : [new(CalendarTarget, "Calendar", "main", "Managed Docker")]
                 };
 
             if (method == "GET")
             {
                 CodeGitHubRepository[] available =
                 [
-                    new(repository, "321", "main", true), new("team/agenda", "432", "develop", false),
+                    new(CalendarRepository, "321", "main", true), new("team/agenda", "432", "develop", false),
                     new("team/notifications", "543", "main", true)
                 ];
                 if (route.Contains("q=cal", StringComparison.Ordinal)) available = [available[0]];
@@ -40,18 +46,23 @@ public sealed partial class Workbench
                     GitHubOffline ? [] : available, 1, false, 8);
             }
 
-            Ensure(method == "POST" && route == path);
-            var action = body.GetProperty("action").GetString()!;
-            if (action == "import")
-                Ensure(body.GetProperty("repository").GetString() == repository && body.GetProperty("repositoryId").GetString() == "321");
+            Ensure(method == "POST" && route == CatalogPath);
+            RecordRepositoryChange(body);
+            return new { ok = true };
+        }
+
+        private void RecordRepositoryChange(JsonElement body)
+        {
+            var action = body.GetProperty("action").GetString() ?? throw new InvalidDataException("Missing repository action.");
+            if (action == ImportOperation)
+                Ensure(body.GetProperty("repository").GetString() == CalendarRepository && body.GetProperty("repositoryId").GetString() == "321");
             else
-                Ensure(body.GetProperty("targetId").GetString() == targetId &&
+                Ensure(body.GetProperty("targetId").GetString() == CalendarTarget &&
                     body.GetProperty("revision").GetString() == imported?.Revision);
             Ensure(!GitHubOffline || action == "remove");
             ImportActions.Add(action);
-            imported = action == "remove" ? null : new(repository, "321", "main", true, targetId,
-                action == "import" ? "58ab567491456914f3194b147ffdb52c120ffebb" : "23ea567491456914f3194b147ffdb52c120ffebb", DateTimeOffset.UtcNow);
-            return new { ok = true };
+            var revision = action == ImportOperation ? "58ab567491456914f3194b147ffdb52c120ffebb" : "23ea567491456914f3194b147ffdb52c120ffebb";
+            imported = action == "remove" ? null : new(CalendarRepository, "321", "main", true, CalendarTarget, revision, DateTimeOffset.UtcNow);
         }
     }
 
@@ -103,10 +114,11 @@ public sealed partial class Workbench
         await AwaitVoiceAsync(() => ((TextBlock)updated.FindName("Status")).Text.Contains("disconnected", StringComparison.Ordinal), "GitHub disconnected");
         Ensure(!LinkedButtons(updated).Any(button => button.Content?.ToString() == "Refresh"));
         await ChangeAsync("Remove", true);
-        Ensure(fixture.ImportActions.SequenceEqual(["import", "refresh"]));
+        Ensure(fixture.ImportActions.SequenceEqual([ImportOperation, "refresh"]));
+        Ensure(dialog.Title as string == RepositoryCatalogPanel.CatalogTitle);
         await CatalogAsync("disconnected");
         await ChangeAsync("Remove");
-        Ensure(fixture.ImportActions.SequenceEqual(["import", "refresh", "remove"]));
+        Ensure(fixture.ImportActions.SequenceEqual([ImportOperation, "refresh", "remove"]));
         dialog.Hide();
         await AwaitVoiceAsync(() => !busy, "Close imports");
         Ensure(access?.Targets?.Length == 0 && !useRepository && UseRepository.Visibility == Visibility.Collapsed);
@@ -123,7 +135,7 @@ public sealed partial class Workbench
         await Task.Delay(300);
         InvokeButton(SettingsButton);
         var settings = await WaitForWorkflowDialogAsync(run);
-        Ensure(settings.SecondaryButtonText == "Repositories…");
+        Ensure(settingsDialog == settings && settings.SecondaryButtonText == "Repositories…");
         if (SmokeCapture) await RenderProofAsync("import-settings", settings, true);
         InvokeButton(LinkedButtons(settings).Single(button => button.Name == "SecondaryButton"));
         var imports = await WaitForWorkflowDialogAsync(run, settings);

@@ -8,10 +8,10 @@ public sealed partial class Workbench
 {
     private bool useRepository;
 
-    private bool CanAttachRepository => access?.CanAttachRepository(detail) is true;
+    private bool CanAttachRepository => access != null && access.CanAttachRepository(detail);
 
     private bool ChoosingRepository => (detail == null || CanAttachRepository) &&
-        (access?.RepositoryOptional != true || useRepository);
+        (access is not { RepositoryOptional: true } || useRepository);
 
     private bool ChatWithoutRepository => detail == null && access is { RepositoryOptional: true } && !ChoosingRepository;
 
@@ -22,7 +22,7 @@ public sealed partial class Workbench
 
     private void FitRepositoryOptions(object sender, SizeChangedEventArgs args)
     {
-        if (sender is StackPanel panel)
+        if (!closed && sender is StackPanel panel)
             panel.Orientation = args.NewSize.Width < 365 ? Orientation.Vertical : Orientation.Horizontal;
     }
 
@@ -38,9 +38,10 @@ public sealed partial class Workbench
 
     private void RenderRepositoryPicker(bool create, CodeSession? session)
     {
+        var hasTargets = access is { Targets.Length: > 0 };
         var optional = access is { RepositoryOptional: true };
         var choosing = ChoosingRepository;
-        var manage = access?.CanManageRepositories is true;
+        var manage = access is { CanManageRepositories: true };
         var suggestImport = manage && session is { ChatOnly: true, CanContinue: true };
         StartPanel.Visibility = Show((create || manage) && (session == null || CanAttachRepository || suggestImport));
         StartLogo.Visibility = StartHeading.Visibility = Show(session == null);
@@ -48,7 +49,7 @@ public sealed partial class Workbench
         RepositoryHeading.Visibility = Show(!optional);
         ChatOptions.Visibility = Show(optional || manage);
         ImportGitHub.Visibility = Show(manage);
-        UseRepository.Visibility = Show(optional && (access?.Targets?.Length > 0 || choosing));
+        UseRepository.Visibility = Show(optional && (hasTargets || choosing));
         RepositoryIcon.Glyph = choosing ? "\uE711" : "\uE8B7";
         RepositoryLabel.Text = choosing ? "Remove selection" : "Choose repository";
         ChatHint.Text = optional ? ChatDescription(session, choosing) : "";

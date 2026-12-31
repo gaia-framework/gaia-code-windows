@@ -21,6 +21,7 @@ public sealed partial class Workbench
     // Test-only peer. Listen on an ephemeral loopback port and never execute commands or write a checkout.
     private sealed partial class ToolsFixture : IDisposable
     {
+        private const string SessionsPath = "/api/v1/code/sessions";
         private const string ReviewModel = "Review";
         private const string Success = "200 OK";
         private const string ServiceUnavailable = "503 Service Unavailable";
@@ -177,7 +178,7 @@ public sealed partial class Workbench
                 Ensure(authenticated);
                 return (Publication with { Id = "child", Title = "Child session" }, Success);
             }
-            if (Publication != null && method == "POST" && route.StartsWith("/api/v1/code/sessions", StringComparison.Ordinal))
+            if (Publication != null && method == "POST" && route.StartsWith(SessionsPath, StringComparison.Ordinal))
             {
                 Ensure(authenticated);
                 return (PublicationReply(route, payload), Success);
@@ -187,13 +188,12 @@ public sealed partial class Workbench
 
         private (object Body, string Status) SessionResponse(string method, string route, bool authenticated, JsonElement payload)
         {
-            if (WithImports && (route is "/api/v1/code/capabilities" or "/api/v1/code/sessions" ||
-                route.StartsWith("/api/v1/code/github/repositories", StringComparison.Ordinal)))
+            if (WithImports && IsCatalogRoute(route))
             {
                 Ensure(authenticated);
                 return (ManagedReply(method, route, payload), Success);
             }
-            if (WithChat && route.StartsWith("/api/v1/code/sessions", StringComparison.Ordinal))
+            if (WithChat && route.StartsWith(SessionsPath, StringComparison.Ordinal))
             {
                 Ensure(authenticated);
                 return (ChatReply(method, route, payload), Success);
@@ -300,7 +300,7 @@ public sealed partial class Workbench
         private object Respond(string route, JsonElement payload)
         {
             var endpoint = route.Split('?')[0].Split('/')[^1];
-            if (SessionLoad != null && route.StartsWith("/api/v1/code/sessions", StringComparison.Ordinal))
+            if (SessionLoad != null && route.StartsWith(SessionsPath, StringComparison.Ordinal))
                 return LoadedSessionReply(endpoint);
 
             if (Scale && endpoint == "history")
@@ -356,7 +356,12 @@ public sealed partial class Workbench
                     [ReviewModel] = ["image", "audio", "video"],
                     ["Compact"] = ["image"]
                 } : null,
-                Model = WithChat ? "gpt-5.4" : WithQuestions ? "Calendar QA" : ReviewModel,
+                Model = WithChat switch
+                {
+                    true => "gpt-5.4",
+                    _ when WithQuestions => "Calendar QA",
+                    _ => ReviewModel
+                },
                 Models = WithQuestions switch
                 {
                     true => ["Calendar QA"],

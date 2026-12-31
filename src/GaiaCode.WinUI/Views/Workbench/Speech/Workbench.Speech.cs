@@ -90,25 +90,27 @@ public sealed partial class Workbench
                 XamlRoot = Frame.XamlRoot,
                 Content = panel,
                 PrimaryButtonText = "Save",
-                SecondaryButtonText = access?.CanManageRepositories is true ? "Repositories…" : "",
+                SecondaryButtonText = access is { CanManageRepositories: true } ? "Repositories…" : "",
                 CloseButtonText = "Cancel"
             };
-            while (!closed && peer == connection)
-            {
-                var result = await settingsDialog.ShowAsync();
-                if (peer != connection || closed) return;
-                if (result != ContentDialogResult.Secondary)
-                {
-                    if (result == ContentDialogResult.Primary) SaveSettings(edit, panel);
-                    return;
-                }
-                await GuardedAsync(ManageImportsAsync);
-            }
+            await EditSettingsAsync(peer, settingsDialog, edit, panel);
         }
         finally
         {
             SettingsButton.IsEnabled = true;
             settingsDialog = null;
+        }
+    }
+
+    private async Task EditSettingsAsync(CodeConnection peer, ContentDialog dialog, SpeechSettings edit, SpeechSettingsPanel panel)
+    {
+        while (!closed && peer == connection)
+        {
+            var result = await dialog.ShowAsync();
+            if (peer != connection || closed) return;
+            if (result == ContentDialogResult.Primary) SaveSettings(edit, panel);
+            if (result != ContentDialogResult.Secondary) return;
+            await GuardedAsync(ManageImportsAsync);
         }
     }
 

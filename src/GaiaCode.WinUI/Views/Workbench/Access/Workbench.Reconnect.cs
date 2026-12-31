@@ -139,10 +139,7 @@ public sealed partial class Workbench
         // but before the editor loads. Keep the original, complete draft.
         if (resume == null && AccountScope is { } scope && HasWorkspaceDraft)
         {
-            EditorDraft? fallback = null;
-            if (dirty && CurrentDraft is { } file && !await PersistDraftAsync(file, debounce: false) &&
-                opened != null && file == CurrentDraft)
-                fallback = file.Capture(opened, EditedText(), mergeDraft?.MergeRevision, DateTimeOffset.UtcNow);
+            var fallback = await CaptureUnsavedFileAsync();
 
             var target = detail != null ? detail.TargetId : (Target.SelectedItem as CodeTarget)?.Id;
             resume = new(pairedEndpoint, scope, detail?.Id, target, Prompt.Text,
@@ -163,6 +160,14 @@ public sealed partial class Workbench
         Ticket.Focus(FocusState.Programmatic);
     }
 
+    private async Task<EditorDraft?> CaptureUnsavedFileAsync()
+    {
+        if (!dirty || CurrentDraft is not { } file || await PersistDraftAsync(file, debounce: false)) return null;
+        return opened != null && file == CurrentDraft
+            ? file.Capture(opened, EditedText(), mergeDraft?.MergeRevision, DateTimeOffset.UtcNow)
+            : null;
+    }
+
     private async Task ResumeAsync(Resume prior)
     {
         if (prior.Id != null)
@@ -170,20 +175,7 @@ public sealed partial class Workbench
             await OpenAsync(prior.Id);
             if (detail == null || detail.Id != prior.Id || detail.TargetId != prior.Target) return;
         }
-        if (prior.Id == null || CanAttachRepository)
-        {
-            var selected = prior.Id == null ? prior.Target : prior.AttachTarget;
-            useRepository = prior.Checkout != null || selected != null;
-            Target.SelectedItem = access?.Targets?.FirstOrDefault(target => target.Id == selected);
-            if (Target.SelectedItem is CodeTarget target && prior.Checkout is { } checkout)
-            {
-                Checkout.Restore(target, checkout);
-                UpdatePermissions();
-            }
-            TaskBranch.Text = prior.BranchName ?? "";
-            Render();
-            if (ChoosingRepository && Target.SelectedItem == null) Warn("Choose a repository for your restored draft.");
-        }
+        if (prior.Id == null || CanAttachRepository) RestoreRepository(prior);
         RestoreComposer(prior);
         if (detail == null) return;
 
@@ -193,6 +185,21 @@ public sealed partial class Workbench
         DisplayPanel();
         await LoadFilesAsync();
         await RestoreFileAsync(prior.File.Path);
+    }
+
+    private void RestoreRepository(Resume prior)
+    {
+        var selected = prior.Id == null ? prior.Target : prior.AttachTarget;
+        useRepository = prior.Checkout != null || selected != null;
+        Target.SelectedItem = access?.Targets?.FirstOrDefault(target => target.Id == selected);
+        if (Target.SelectedItem is CodeTarget target && prior.Checkout is { } checkout)
+        {
+            Checkout.Restore(target, checkout);
+            UpdatePermissions();
+        }
+        TaskBranch.Text = prior.BranchName ?? "";
+        Render();
+        if (ChoosingRepository && Target.SelectedItem == null) Warn("Choose a repository for your restored draft.");
     }
 
     private void RestoreComposer(Resume prior)

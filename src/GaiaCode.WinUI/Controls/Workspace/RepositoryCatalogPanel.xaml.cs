@@ -9,11 +9,12 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace GaiaCode.Controls;
 
-/// <summary>Browse GitHub with the paired account. Only the parent can confirm and submit a change.</summary>
 internal enum RepositoryChange { Import, Refresh, Remove }
 
+/// <summary>Browse GitHub with the paired account. Only the parent can confirm and submit a change.</summary>
 public sealed partial class RepositoryCatalogPanel : UserControl
 {
+    internal const string CatalogTitle = "GitHub repositories";
     private readonly WorkbenchOperation reads = new();
     private readonly CodeSessionsClient client;
     private readonly CodeCapabilities access;
@@ -22,8 +23,8 @@ public sealed partial class RepositoryCatalogPanel : UserControl
     private bool ready;
     internal RepositoryChange Action { get; private set; }
     internal CodeGitHubRepository? Selection { get; private set; }
-    internal bool ShowImported => Tabs.SelectedItem == Imports;
-    internal string Filter => Search.Text;
+    internal bool ShowImported { get; private set; }
+    internal string Filter { get; private set; }
 
     internal RepositoryCatalogPanel(ContentDialog owner, CodeSessionsClient client, CodeCapabilities access,
         string endpoint, bool imported, string filter)
@@ -34,8 +35,9 @@ public sealed partial class RepositoryCatalogPanel : UserControl
         dialog = owner;
         GitHub.NavigateUri = CheckoutSettings.GitHubSettings(endpoint);
         GitHub.Visibility = GitHub.NavigateUri == null ? Visibility.Collapsed : Visibility.Visible;
+        ShowImported = imported;
         Tabs.SelectedItem = imported ? Imports : Browse;
-        Search.Text = filter;
+        Filter = Search.Text = filter;
         dialog.Opened += async (_, _) => { ready = true; await LoadAsync(1); };
         dialog.Closed += (_, _) => { ready = false; reads.Reset(); };
     }
@@ -44,19 +46,27 @@ public sealed partial class RepositoryCatalogPanel : UserControl
     {
         if (!ready) return;
         ready = false;
-        Search.Text = "";
+        dialog.Title = CatalogTitle;
+        ShowImported = sender.SelectedItem == Imports;
+        Filter = Search.Text = "";
         ready = true;
         if (ShowImported && listing != null) Display(listing);
         else await LoadAsync(1);
     }
 
-    private async void ReloadClick(object sender, RoutedEventArgs args) => await LoadAsync(1);
+    private async void ReloadClick(object sender, RoutedEventArgs args)
+    {
+        dialog.Title = CatalogTitle;
+        await LoadAsync(1);
+    }
     private async void NextClick(object sender, RoutedEventArgs args) => await LoadAsync((listing?.Page ?? 0) + 1);
     private async void PreviousClick(object sender, RoutedEventArgs args) => await LoadAsync((listing?.Page ?? 2) - 1);
 
     private async void SearchChanged(object sender, TextChangedEventArgs args)
     {
         if (!ready) return;
+        dialog.Title = CatalogTitle;
+        Filter = Search.Text;
         if (ShowImported && listing != null) Display(listing);
         else await LoadAsync(1, delayed: true);
     }
@@ -103,6 +113,13 @@ public sealed partial class RepositoryCatalogPanel : UserControl
         Previous.IsEnabled = data.Page > 1;
         Next.IsEnabled = data.HasMore && data.Page < 1000;
         Page.Text = $"Page {data.Page}";
+        PopulateRows(data, full);
+        Empty.Text = CatalogNote(data, full);
+        Empty.Visibility = Empty.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void PopulateRows(CodeRepositoryCatalog data, bool full)
+    {
         if (ShowImported)
         {
             foreach (var item in data.Imported.Where(item => item.Repository.Contains(Filter.Trim(), StringComparison.OrdinalIgnoreCase)))
@@ -115,14 +132,12 @@ public sealed partial class RepositoryCatalogPanel : UserControl
                 AddRepository(item, !full, ids.Contains(item.RepositoryId));
         }
 
-        var note = !data.Connected ? "Connect GitHub in GAIA Assistant, then reload here. You can still remove imported repositories." :
-            full && !ShowImported ? "Remove an import before adding another repository." : "";
-        Empty.Text = note.Length > 0 ? note : EmptyMessage(data);
-        Empty.Visibility = Empty.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private string EmptyMessage(CodeRepositoryCatalog data)
+    private string CatalogNote(CodeRepositoryCatalog data, bool full)
     {
+        if (!data.Connected) return "Connect GitHub in GAIA Assistant, then reload here. You can still remove imported repositories.";
+        if (full && !ShowImported) return "Remove an import before adding another repository.";
         if (Rows.Children.Count > 0) return "";
         if (!string.IsNullOrWhiteSpace(Filter)) return "No matching repositories. Try another name.";
         if (ShowImported) return "No repositories imported yet. Choose From GitHub to add one.";

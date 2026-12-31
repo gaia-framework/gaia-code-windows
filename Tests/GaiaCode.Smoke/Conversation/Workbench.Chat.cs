@@ -7,6 +7,8 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private const string ReminderSession = "three";
+
     private sealed partial class ToolsFixture
     {
         public bool WithChat { get; init; }
@@ -27,36 +29,37 @@ public sealed partial class Workbench
 
         private object ChatReply(string method, string route, JsonElement payload)
         {
-            const string path = "/api/v1/code/sessions";
             if (method == "GET")
             {
                 ChatReads.Add(route);
                 return route switch
                 {
-                    path => new CodeSessionList([Conversation("one"), Conversation("two")]),
-                    path + "/one" => Conversation("one"),
-                    path + "/two" => Conversation("two"),
+                    SessionsPath => new CodeSessionList([Conversation("one"), Conversation("two")]),
+                    SessionsPath + "/one" => Conversation("one"),
+                    SessionsPath + "/two" => Conversation("two"),
                     _ => throw new InvalidOperationException("Unexpected read for a session outside the paired account.")
                 };
             }
 
             Ensure(method == "POST" && payload.GetProperty("requestId").GetGuid() != Guid.Empty);
             ChatWrites.Add(route);
-            if (route == path)
+            if (route == SessionsPath)
             {
                 Ensure(payload.GetProperty("chatOnly").GetBoolean());
                 Ensure(payload.EnumerateObject().All(item => item.Name is "requestId" or "prompt" or "chatOnly" or "model" or "reasoningEffort"));
-                return Conversation("three");
+                return Conversation(ReminderSession);
             }
 
-            Ensure(route == path + "/three/turns" && payload.GetProperty("targetId").GetString() == "managed");
+            Ensure(route == SessionsPath + "/" + ReminderSession + "/turns" && payload.GetProperty("targetId").GetString() == "managed");
             Ensure(!payload.TryGetProperty("chatOnly", out _) && payload.GetProperty("version").GetInt64() == 1);
-            return Conversation("three") with
+            var chat = Conversation(ReminderSession);
+            return chat with
             {
                 ChatOnly = false, Version = 2, TargetId = "managed", Repository = "Calendar", Host = "Managed",
                 Branch = "feature/reminders", SuggestedTargetId = null,
                 Review = new CodeReview("abc123", "", false, [new("Calendar", "passed", "All tests passed")]),
-                History = [.. Conversation("three").History!, new("Find the reminder code.", "See calendar/reminders.ts.")]
+                History = [.. chat.History ?? throw new InvalidDataException("Missing chat history."),
+                    new("Find the reminder code.", "See calendar/reminders.ts.")]
             };
         }
     }
@@ -66,8 +69,9 @@ public sealed partial class Workbench
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-28000, -28000, 1120, 850));
         AppWindow.Show(false);
         await AwaitVoiceAsync(() => Frame.IsLoaded, "Load chat");
+        ArgumentNullException.ThrowIfNull(requested);
         Ensure(requested == "two");
-        await ReceiveSessionAsync(requested!);
+        await ReceiveSessionAsync(requested);
         Ensure(connection == null && pendingLink == "two");
         if (SmokeCapture) await CaptureAsync("link-pair", ElementTheme.Dark);
 
@@ -78,13 +82,7 @@ public sealed partial class Workbench
         await ReceiveSessionAsync("not-listed");
         Ensure(detail?.Id == "two" && !fixture.ChatReads.Any(route => route.EndsWith("/not-listed", StringComparison.Ordinal)));
 
-        var launch = new ProcessStartInfo(Environment.ProcessPath!, "--open-session \"gaia-code://session/one\"")
-        {
-            UseShellExecute = false,
-            WindowStyle = ProcessWindowStyle.Hidden
-        };
-        using var child = Process.Start(launch)!;
-        await AwaitVoiceAsync(() => child.HasExited && detail?.Id == "one" && !busy, "Receive redirected session", 45);
+        await VerifyWarmActivationAsync();
         Ensure(connection != null && fixture.ChatWrites.Count == 0);
 
         InvokeButton(Create);
@@ -94,7 +92,7 @@ public sealed partial class Workbench
         await AwaitVoiceAsync(() => Send.IsEnabled, "Ready to chat");
         if (SmokeCapture) await CaptureAsync("start-chat", ElementTheme.Dark);
         InvokeButton(Send);
-        await AwaitVoiceAsync(() => detail?.Id == "three" && !busy, "Start without a checkout");
+        await AwaitVoiceAsync(() => detail?.Id == ReminderSession && !busy, "Start without a checkout");
         Ensure(RepositoryRow.Visibility == Visibility.Collapsed && Target.SelectedItem == null &&
             CheckCard.Visibility == Visibility.Collapsed);
         if (SmokeCapture) await CaptureAsync("suggested-repo", ElementTheme.Dark);
@@ -108,11 +106,23 @@ public sealed partial class Workbench
         await AwaitVoiceAsync(() => Send.IsEnabled, "Explicit repository");
         if (SmokeCapture) await CaptureAsync("attach-repo", ElementTheme.Dark);
         InvokeButton(Send);
-        await AwaitVoiceAsync(() => detail is { Id: "three", Version: 2 } && !busy, "Attach repository");
+        await AwaitVoiceAsync(() => detail is { Id: ReminderSession, Version: 2 } && !busy, "Attach repository");
         Ensure(StartPanel.Visibility == Visibility.Collapsed && detail?.History?.Length == 2 && fixture.ChatWrites.Count == 2);
         if (SmokeCapture) await CaptureAsync("attached", ElementTheme.Dark);
         timer.Stop();
         connection?.Dispose();
         connection = null;
+    }
+
+    private async Task VerifyWarmActivationAsync()
+    {
+        var exe = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot locate this process.");
+        var launch = new ProcessStartInfo(exe, "--open-session \"gaia-code://session/one\"")
+        {
+            UseShellExecute = false,
+            WindowStyle = ProcessWindowStyle.Hidden
+        };
+        using var child = Process.Start(launch) ?? throw new InvalidOperationException("Cannot launch the second process.");
+        await AwaitVoiceAsync(() => child.HasExited && detail?.Id == "one" && !busy, "Receive redirected session", 45);
     }
 }

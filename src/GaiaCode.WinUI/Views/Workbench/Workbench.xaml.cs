@@ -795,7 +795,7 @@ public sealed partial class Workbench : Window
     {
         branchRequest.Reset();
         useRepository = false;
-        if (access?.RepositoryOptional is true) Target.SelectedItem = null;
+        if (access is { RepositoryOptional: true }) Target.SelectedItem = null;
         BranchFlyout.Hide();
         BrowserView.Disconnect();
         applyNewTaskDefault = true;

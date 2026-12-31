@@ -132,6 +132,7 @@
               <File Id="PaneDivider" Source="$(var.CodeDirectory)\Controls\Workspace\PaneDivider.xbf"/>
               <File Id="WorkspaceTabs" Source="$(var.CodeDirectory)\Controls\Workspace\WorkspaceTabs.xbf"/>
               <File Id="Repository" Source="$(var.CodeDirectory)\Controls\Workspace\RepositoryAccess.xbf"/>
+              <File Id="RepositoryCatalogPanel" Source="$(var.CodeDirectory)\Controls\Workspace\RepositoryCatalogPanel.xbf"/>
             </Component>
           </Directory>
           <Directory Id="AgentsFolder" Name="Agents">
