@@ -11,6 +11,7 @@ public sealed partial class Workbench
 {
     private async void RebaseClick(object sender, RoutedEventArgs args)
     {
+        RevisionFlyout.Hide();
         if (dirty || stale || requiresRefresh || sending || connection == null ||
             detail is not { } session || access?.CanRebase(session) is not true)
             return;

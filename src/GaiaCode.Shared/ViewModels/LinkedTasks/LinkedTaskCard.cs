@@ -18,9 +18,13 @@ public sealed class LinkedTaskCard
         var review = session?.Review;
         Repository = session?.Repository ?? "Task unavailable";
         Location = session == null ? "" : $"{session.Host}  /  {session.Branch}";
-        State = session == null ? "" : $"{session.StateLabel}  ·  {session.Model}";
+        State = session == null ? "" : $"{SessionStatus.Label(session)}  ·  {session.Model}";
         Title = session?.Title ?? "";
-        Message = session?.Message ?? "";
+        var pullRequest = PullRequestSummary.For(session);
+        PullRequestLink = pullRequest?.Link;
+        PullRequestTitle = pullRequest?.Title ?? "";
+        var status = new ReviewChecks(review);
+        Message = SessionStatus.Message(session, status.Heading);
         var summary = session?.History?.LastOrDefault()?.Summary;
         Summary = summary == Message ? "" : summary ?? "";
         Revision = "";
@@ -32,7 +36,6 @@ public sealed class LinkedTaskCard
         var files = (review?.Files ?? []).OfType<CodeChange>().ToArray();
         FileHeading = $"Changed files ({files.Length})";
         Files = string.Join("\n", files.Select(item => $"{item.Status}   {item.Path}"));
-        var status = new ReviewChecks(review);
         CheckSummary = status.Heading;
         Checks = (review?.Checks ?? []).OfType<CodeCheck>().Select(item => new LinkedCheck(
             $"{item.Name}  ·  {(item.Status is "passed" or "failed" ? item.Status : "incomplete")}", item.Output switch
@@ -55,6 +58,9 @@ public sealed class LinkedTaskCard
     public string Location { get; }
     public string State { get; }
     public string Title { get; }
+    public Uri? PullRequestLink { get; }
+    public string PullRequestTitle { get; }
+    public bool HasPullRequest => PullRequestLink != null;
     public string Message { get; }
     public string Summary { get; }
     public string Revision { get; }

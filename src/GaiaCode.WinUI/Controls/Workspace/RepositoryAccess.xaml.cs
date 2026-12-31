@@ -9,6 +9,7 @@ public sealed partial class RepositoryAccess : UserControl
 {
     private readonly Window owner;
     private bool Revoke => this.Mode.SelectedItem == this.Mode.Items[1];
+    private bool ParentScope => this.Scope.SelectedIndex == 1;
 
     public RepositoryAccess(Window window)
     {
@@ -21,13 +22,22 @@ public sealed partial class RepositoryAccess : UserControl
     }
 
     public LocalGrant Read() => new(
-        Executable.Text, Config.Text.Trim(), Handle.Text.Trim(), Revoke,
-        Repository.Text, Branch.Text.Trim(), Worktrees.Text,
-        CheckSettings.IsExpanded ? Check.Text.Trim() : "", CheckSettings.IsExpanded ? Image.Text.Trim() : "");
+        Executable.Text, Config.Text.Trim(), ParentScope ? "" : Handle.Text.Trim(), Revoke,
+        ParentScope ? ParentFolder.Text.Trim() : Repository.Text, ParentScope ? "" : Branch.Text.Trim(), Worktrees.Text,
+        CheckSettings.IsExpanded && !Revoke ? Check.Text.Trim() : "",
+        CheckSettings.IsExpanded && !Revoke ? Image.Text.Trim() : "",
+        CheckSettings.IsExpanded && !Revoke && !ParentScope ? GitHubRepository.Text.Trim() : "", ParentScope);
+
+    private void ScopeChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (Issue == null) return;
+        CheckSettings.IsExpanded = false;
+        Describe();
+    }
 
     private void ChangeMode(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
-        if (Grant != null) Describe();
+        if (Issue != null) Describe();
     }
 
     private void Describe()
@@ -35,6 +45,18 @@ public sealed partial class RepositoryAccess : UserControl
         Issue.Visibility = Visibility.Collapsed;
         Grid.SetColumnSpan(Handle, Revoke ? 2 : 1);
         Branch.Visibility = Grant.Visibility = Revoke ? Visibility.Collapsed : Visibility.Visible;
+        ParentPicker.Visibility = ParentScope ? Visibility.Visible : Visibility.Collapsed;
+        ParentFolder.IsReadOnly = !Revoke;
+        SingleRepository.Visibility = RepositoryPicker.Visibility = ExportSettings.Visibility =
+            ParentScope ? Visibility.Collapsed : Visibility.Visible;
+        CheckSettings.Header = ParentScope ? "Shared Docker check (optional)" : "Docker check and GitHub (optional)";
+        if (ParentScope)
+        {
+            Intro.Text = Revoke
+                ? "Choose the original parent folder or enter its full path to review the folder grants. Individual grants stay in place."
+                : "Use a separate private file for folder access. Review the Git repositories found in this folder and its subfolders. New repositories need another review. GitHub export stays off.";
+            return;
+        }
         Intro.Text = Revoke
             ? "Remove a local grant from the selected configuration. Choose the existing private configuration and enter its handle."
             : "Choose a trusted executable and a private folder for this device’s configuration. The agent can create the JSON file there. Keep it outside the repository and worktrees.";
@@ -71,6 +93,7 @@ public sealed partial class RepositoryAccess : UserControl
             {
                 case "Config": Config.Text = Path.Combine(folder.Path, "gaia-code.json"); break;
                 case "Repo": Repository.Text = folder.Path; break;
+                case "Parent": ParentFolder.Text = folder.Path; break;
                 case "Worktrees": Worktrees.Text = folder.Path; break;
             }
         }

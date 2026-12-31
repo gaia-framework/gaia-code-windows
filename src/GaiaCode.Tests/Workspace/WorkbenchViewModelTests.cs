@@ -102,14 +102,15 @@ public sealed class WorkbenchViewModelTests
 
     [Theory]
     [InlineData("Ready for review.")]
+    [InlineData("Completed.")]
     [InlineData("READY FOR REVIEW")]
-    [InlineData("Checks passed")]
+    [InlineData("Workspace checks passed")]
     public void OmitsRedundantReviewStatusAfterAReply(string message)
     {
         var conversation = new ConversationViewModel(Session with { Message = message });
         Assert.Equal("Done", conversation.TurnSummary);
         Assert.Empty(conversation.Summary);
-        Assert.Equal("Checks passed", conversation.Checks.Heading);
+        Assert.Equal("Workspace checks passed", conversation.Checks.Heading);
     }
 
     [Fact]
@@ -225,7 +226,7 @@ public sealed class WorkbenchViewModelTests
     {
         var model = new WorkbenchViewModel();
         model.Accept(Session with { Review = new("old", "", false, [new("unit", "failed", "old failure")]) });
-        Assert.Equal("Checks failed", model.Conversation.Checks.Heading);
+        Assert.Equal("Workspace checks failed", model.Conversation.Checks.Heading);
         model.Accept(Session with { Version = 6, Review = new("latest", "", false, []) });
         var checks = model.Conversation.Checks;
         Assert.Equal("No test results", checks.Heading);
@@ -254,11 +255,11 @@ public sealed class WorkbenchViewModelTests
     public void UnknownIsIncompleteAndPartialDiffDoesNotInventATestFailure()
     {
         var pending = new ReviewChecks(new("abc", "", false, [new("build", "unknown", null)]));
-        Assert.Equal("Checks incomplete", pending.Heading);
+        Assert.Equal("Workspace checks incomplete", pending.Heading);
         Assert.False(pending.HasOutput);
         Assert.Contains("no final result", pending.Guidance(true, false));
         var partial = new ReviewChecks(Session.Review! with { Truncated = true });
-        Assert.Equal("Checks passed", partial.Heading);
+        Assert.Equal("Workspace checks passed", partial.Heading);
         Assert.Contains("diff is incomplete", partial.Guidance(true, false));
         Assert.Contains("saved review", partial.Guidance(true, true));
         Assert.DoesNotContain("passed", partial.Guidance(true, true));

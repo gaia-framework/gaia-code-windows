@@ -20,6 +20,67 @@ public sealed class RunActivityTests
     private static CodeTurn Turn => new("Fix the layout", "Fixed", "Calendar QA") { Activity = Example };
 
     [Fact]
+    public void ResolutionsSplitToolsAndUseTheMarkerTimeOncePerAnswer()
+    {
+        var at = Start.AddSeconds(8);
+        var read = new CodeRunEntry("tool", "Read source", Start) { Operation = "read", State = "completed" };
+        var edit = read with { Text = "Edited calendar", Operation = "edit", At = at.AddSeconds(1) };
+        var marker = new CodeRunEntry("clarification", "Question answered", at) { Id = "clarification:0" };
+        var skip = marker with { Text = "Question skipped", Id = "clarification:1" };
+        var turn = Turn with
+        {
+            Clarifications = [new("Which spacing?", "8 px"), new("Which spacing?")],
+            Activity = Example with { Entries = [read, marker, skip, marker, skip with { Id = "clarification:9" }, edit] }
+        };
+
+        var run = RunActivityViewModel.FromTurn(turn)!;
+        Assert.Equal(["tool", "clarification", "clarification", "tool"], run.Timeline.Select(row => row.Kind));
+        Assert.Equal(["8 px", "Skipped"], run.Timeline.Where(row => row.IsClarification).Select(row => row.Response));
+        Assert.Equal("Which spacing?", run.Timeline[1].Text);
+        Assert.Equal(at.ToLocalTime().ToString("T"), run.Timeline[1].Time);
+        Assert.Equal("Edited a file", run.Latest);
+        Assert.DoesNotContain(run.Updates, row => row.IsClarification);
+    }
+
+    [Fact]
+    public void PollsReconcileAnswersAndMoveThemIntoEarlierActivityWithoutDuplicatingThem()
+    {
+        var marker = new CodeRunEntry("clarification", "Question answered", Start) { Id = "clarification:0" };
+        var activity = Example with { Entries = [marker, .. Example.Entries] };
+        var turn = Turn with { Activity = activity };
+        var before = RunActivityViewModel.FromTurn(turn)!;
+        Assert.DoesNotContain(before.Timeline, row => row.IsClarification);
+        before.Reasoning.Single().ReasoningExpanded = true;
+        turn = turn with { Clarifications = [new("Which layout?", "Compact")] };
+        var resolved = RunActivityViewModel.FromTurn(turn, before)!;
+        Assert.Equal("Compact", resolved.Timeline[0].Response);
+        Assert.True(resolved.Reasoning.Single().ReasoningExpanded);
+        Assert.Same(resolved, RunActivityViewModel.FromTurn(turn, resolved));
+
+        var session = new CodeSession("id", "Calendar", "Calendar", "main", "QA", "QA", "running", 4, Start,
+            History: [turn]);
+        var live = new ConversationViewModel(session);
+        Assert.Empty(live.Clarifications);
+        var later = new ConversationViewModel(session with { History = [turn, new("Follow up", "")] }, live);
+        var previous = Assert.Single(later.History);
+        Assert.Null(previous.Clarifications);
+        Assert.Equal("Compact", Assert.Single(previous.Run!.Timeline, row => row.IsClarification).Response);
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(2, 0)]
+    public void UnmarkedRepliesAppearInsideUpdatesWithoutInventingATime(long omitted, int replyIndex)
+    {
+        var activity = Example with { Omitted = omitted, Entries = [Example.Entries[0]] };
+        var turn = Turn with { Activity = activity, Clarifications = [new("Confirm?", "Yes")] };
+        var run = RunActivityViewModel.FromTurn(turn)!;
+        Assert.Equal("Yes", run.Timeline[replyIndex].Response);
+        Assert.Empty(run.Timeline[replyIndex].Time);
+        Assert.Equal("Preparing a test", run.Latest);
+    }
+
+    [Fact]
     public void SummariesStayBetweenOperationsAndOnlyOpenOnExplicitDisclosure()
     {
         var prior = RunActivityViewModel.FromTurn(Turn)!;

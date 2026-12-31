@@ -12,6 +12,10 @@
                 <TextBlock Text="{x:Bind Location}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                 <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" FontWeight="SemiBold"/>
                 <TextBlock Text="{x:Bind State}" TextWrapping="Wrap" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                <HyperlinkButton Visibility="{x:Bind HasPullRequest}" NavigateUri="{x:Bind PullRequestLink}"
+                                 ToolTipService.ToolTip="Open this task’s pull request on GitHub">
+                    <TextBlock Text="{x:Bind PullRequestTitle}" TextWrapping="Wrap"/>
+                </HyperlinkButton>
                 <TextBlock Text="{x:Bind Message}" Visibility="{x:Bind HasMessage}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                 <Expander Header="Last agent summary" Visibility="{x:Bind HasSummary}" HorizontalAlignment="Stretch">
                     <TextBlock Text="{x:Bind Summary}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>

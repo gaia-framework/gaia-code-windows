@@ -4,6 +4,16 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Grid x:Name="Frame" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" RowDefinitions="Auto,Auto,*">
         <Grid.Resources>
+            <!-- Match the content and presenter radii, including the overlay scroll region. -->
+            <Style x:Key="SettingsSurface" TargetType="StackPanel">
+                <Setter Property="CornerRadius" Value="10"/>
+                <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
+            </Style>
+            <Style x:Key="SettingsPresenter" TargetType="FlyoutPresenter">
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="CornerRadius" Value="10"/>
+                <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
+            </Style>
             <Style x:Key="ReusePromptButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
                 <Setter Property="Width" Value="32"/>
                 <Setter Property="Height" Value="32"/>
@@ -32,12 +42,13 @@
                 </Grid>
             </DataTemplate>
             <DataTemplate x:Key="ClarificationTemplate">
-                <StackPanel Padding="12,2,0,2" Spacing="4" Margin="0,0,0,10"
-                            BorderThickness="2,0,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-                    <TextBlock Text="{Binding Question}" Style="{ThemeResource BodyStrongTextBlockStyle}"
-                               IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding Answer, TargetNullValue=Skipped}" IsTextSelectionEnabled="True"
-                               TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <StackPanel x:Name="ClarificationRail" Style="{StaticResource ConversationRail}">
+                    <StackPanel Spacing="4" Margin="6,3">
+                        <TextBlock Text="{Binding Question}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   AutomationProperties.HelpText="Question" IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Answer, TargetNullValue=Skipped}" Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                   AutomationProperties.HelpText="Your response" IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
+                    </StackPanel>
                 </StackPanel>
             </DataTemplate>
         </Grid.Resources>
@@ -165,16 +176,22 @@
                             </Grid>
                             <Grid Grid.Row="1" Margin="0,0,0,3">
                                 <TextBox x:Name="Search" Padding="34,5,8,5" PlaceholderText="Search sessions"
-                                         TextChanged="Filter" AutomationProperties.Name="Filter sessions"/>
+                                         TextChanged="Filter" AutomationProperties.Name="Filter sessions"
+                                         AutomationProperties.HelpText="Find a title, project, repository, branch, host, model, status or #ID"
+                                         ToolTipService.ToolTip="Search by title, project, repository, branch, host, model, status or #ID"/>
                                 <FontIcon Glyph="&#xE721;" FontSize="14" HorizontalAlignment="Left" Margin="11,0,0,0"
                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" IsHitTestVisible="False"/>
                             </Grid>
-                            <Grid Grid.Row="2" x:Name="ProjectsBar" RowDefinitions="Auto,Auto,Auto" Visibility="Collapsed">
+                            <Grid Grid.Row="2" x:Name="ProjectsBar" RowDefinitions="Auto,Auto,Auto" Visibility="Collapsed" SizeChanged="FitSidebar">
                                 <Grid.Resources>
-                                    <Style x:Key="NavigationItem" TargetType="ListViewItem">
-                                        <Setter Property="MinHeight" Value="34"/>
-                                        <Setter Property="Padding" Value="10,4"/>
-                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                    <!-- The native item presenter draws its rounded highlight four pixels inside
+                                         each edge. Offset the lists to align the fill with the search field. -->
+                                    <Style x:Key="NavigationItem" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                        <Setter Property="MinHeight" Value="38"/>
+                                        <Setter Property="Padding" Value="16,4"/>
+                                    </Style>
+                                    <Style x:Key="ProjectItem" TargetType="ListViewItem" BasedOn="{StaticResource NavigationItem}">
+                                        <Setter Property="Padding" Value="32,4,16,4"/>
                                     </Style>
                                     <DataTemplate x:Key="NavigationLabel" x:DataType="vm:ProjectChoice">
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" AutomationProperties.Name="{Binding AccessibleTitle}"
@@ -186,7 +203,7 @@
                                     </DataTemplate>
                                 </Grid.Resources>
                                 <ListView x:Name="SessionFilter" SelectionMode="Single" SelectionChanged="ChooseProject"
-                                          AutomationProperties.Name="Session filters" Padding="0,0,8,6"
+                                          AutomationProperties.Name="Session filters" Margin="-4,0,-4,6"
                                           ItemContainerStyle="{StaticResource NavigationItem}" ItemTemplate="{StaticResource NavigationLabel}"
                                           ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"/>
                                 <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="2" Padding="0,5,0,0"
@@ -194,11 +211,11 @@
                                     <Button x:Name="ToggleProjects" Style="{StaticResource SubtleButtonStyle}" Click="ToggleProjectList"
                                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="6,4"
                                             AutomationProperties.Name="Collapse projects">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                             <FontIcon x:Name="ProjectChevron" Glyph="&#xE70D;" FontSize="11"/>
-                                            <TextBlock x:Name="ProjectTitle" Text="Projects" FontSize="13" FontWeight="SemiBold"
+                                            <TextBlock Grid.Column="1" x:Name="ProjectTitle" Text="Projects" FontSize="13" FontWeight="SemiBold"
                                                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                        </StackPanel>
+                                        </Grid>
                                     </Button>
                                     <Button Grid.Column="1" x:Name="AddProject" Click="CreateProject" Style="{StaticResource SubtleButtonStyle}"
                                             AutomationProperties.Name="New project" ToolTipService.ToolTip="New project">
@@ -219,39 +236,38 @@
                                         </Button.Flyout>
                                     </Button>
                                 </Grid>
-                                <Grid Grid.Row="2" x:Name="ProjectList" Margin="16,0,0,0">
+                                <Grid Grid.Row="2" x:Name="ProjectList">
                                     <ListView x:Name="Project" SelectionMode="Single" SelectionChanged="ChooseProject"
-                                              ItemContainerStyle="{StaticResource NavigationItem}" ItemTemplate="{StaticResource NavigationLabel}"
-                                              AutomationProperties.Name="Filter by Code project" MaxHeight="170" Padding="0,0,8,0"/>
-                                    <TextBlock x:Name="NoProjects" Text="No projects yet" Margin="10,4,8,8" Visibility="Collapsed"
+                                              ItemContainerStyle="{StaticResource ProjectItem}" ItemTemplate="{StaticResource NavigationLabel}"
+                                              AutomationProperties.Name="Filter by Code project" MaxHeight="190" Margin="-4,0"/>
+                                    <TextBlock x:Name="NoProjects" Text="No projects yet" Margin="28,4,8,8" Visibility="Collapsed"
                                                Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                 </Grid>
                             </Grid>
-                            <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
-                                <TextBlock x:Name="SessionHeading" Text="Recent" Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}"/>
-                                <ToggleButton x:Name="ActiveOnly" Grid.Column="1" Visibility="Collapsed" Click="ChooseActive"
-                                              FontSize="12" Padding="8,3" ToolTipService.ToolTip="Filter to queued, running and stopping sessions"/>
-                                <ToggleButton x:Name="Archived" Grid.Column="2" Content="Archived" ToolTipService.ToolTip="Show or hide archived sessions" Click="ChooseArchive" Visibility="Collapsed" FontSize="12" Padding="8,3" AutomationProperties.Name="Show archived sessions"/>
+                            <Grid Grid.Row="3" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="6" SizeChanged="FitSidebar">
+                                <TextBlock x:Name="SessionHeading" Text="Recent" Margin="6,0,0,0" VerticalAlignment="Center"
+                                           TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}"/>
+                                <ToggleButton x:Name="Archived" Grid.Column="1" Content="Archived" ToolTipService.ToolTip="Show or hide archived sessions" Click="ChooseArchive" Visibility="Collapsed" FontSize="12" Padding="8,3" AutomationProperties.Name="Show archived sessions"/>
+                                <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                    <ToggleButton x:Name="ActiveOnly" Visibility="Collapsed" Click="ChooseActive" Margin="0,6,0,0"
+                                                  FontSize="12" Padding="8,3" ToolTipService.ToolTip="Show queued, running and stopping sessions"/>
+                                    <ToggleButton x:Name="AttentionOnly" Grid.Column="1" Visibility="Collapsed" Click="ChooseAttention" Margin="0,6,0,0"
+                                                  FontSize="12" Padding="8,3" ToolTipService.ToolTip="Show questions, approvals and blocked sessions"/>
+                                </Grid>
                             </Grid>
-                            <ListView x:Name="Sessions" Grid.Row="4" Padding="0,0,8,4" IsItemClickEnabled="True" ItemClick="OpenSession" SelectionMode="Single" AutomationProperties.Name="Sessions">
-                                <ListView.GroupStyle>
-                                    <GroupStyle>
-                                        <GroupStyle.HeaderTemplate>
-                                            <DataTemplate>
-                                                <TextBlock Text="{Binding Heading}" Margin="5,6,6,4"
-                                                           Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold"
-                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                           AutomationProperties.HeadingLevel="Level2" TextTrimming="CharacterEllipsis"/>
-                                            </DataTemplate>
-                                        </GroupStyle.HeaderTemplate>
-                                    </GroupStyle>
-                                </ListView.GroupStyle>
+                            <ListView x:Name="Sessions" Grid.Row="4" Margin="-4,0" Padding="0,0,0,4" IsItemClickEnabled="True" ItemClick="OpenSession" SelectionMode="Single" AutomationProperties.Name="Sessions">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="vm:SessionRow">
                                         <Grid RowDefinitions="Auto,Auto" RowSpacing="5" Padding="0,9,4,9"
                                               ToolTipService.ToolTip="{Binding Details}" AutomationProperties.Name="{Binding Details}"
                                               ContextRequested="SessionMenu">
-                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+                                                <FontIcon Grid.Column="1" Glyph="&#xE840;" FontSize="12" Margin="6,0,0,0"
+                                                          Visibility="{x:Bind Pinned}" AutomationProperties.AccessibilityView="Raw"
+                                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            </Grid>
                                             <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                                                 <FontIcon Glyph="{Binding ActivityIcon}" FontSize="12" VerticalAlignment="Center"
                                                           AutomationProperties.Name="{Binding Activity}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
@@ -265,7 +281,7 @@
                                 </ListView.ItemTemplate>
                             </ListView>
                             <Border Grid.Row="4" VerticalAlignment="Bottom" Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" IsHitTestVisible="False"/>
-                            <StackPanel Grid.Row="5" x:Name="SidebarActions" Spacing="6">
+                            <StackPanel Grid.Row="5" x:Name="SidebarActions" Spacing="6" SizeChanged="FitSidebar">
                                 <Button x:Name="LinkedButton" Click="LinkedClick" Visibility="Collapsed"
                                         AutomationProperties.Name="Linked tasks" ToolTipService.ToolTip="Linked tasks"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Style="{StaticResource SubtleButtonStyle}">
@@ -481,10 +497,6 @@
                                     <TextBlock x:Name="CompactionStatus" Text="{x:Bind ViewModel.Conversation.Compaction, Mode=OneWay}"
                                                Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
                                                Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                    <StackPanel x:Name="WorktreeActions" Orientation="Horizontal" Spacing="8">
-                                        <Button x:Name="Worktree" Content="Worktree location" Click="ViewWorktree" Visibility="Collapsed"/>
-                                        <Button x:Name="CheckWorkspace" Content="Verify" Click="CheckLocal" Visibility="Collapsed" ToolTipService.ToolTip="Compare the agent worktree with the last review"/>
-                                    </StackPanel>
                                     <StackPanel x:Name="LatestAnswer">
                                         <controls:ReplyText x:Name="TurnSummary" Text="{x:Bind ViewModel.Conversation.TurnSummary, Mode=OneWay}"/>
                                         <controls:ReplyActions x:Name="TurnActions" Loaded="ConnectAnswer"/>
@@ -512,44 +524,89 @@
                                     </Grid>
                                 </Button>
                                 <StackPanel x:Name="DebugEvidence" Visibility="Collapsed" Spacing="10"/>
-                                <Button x:Name="ShowReview" Click="OpenPane" HorizontalContentAlignment="Stretch"
-                                        HorizontalAlignment="Stretch" Padding="12,10">
-                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                                        <FontIcon x:Name="ReviewIcon" Glyph="&#xE8A5;" FontSize="15"/>
-                                        <TextBlock x:Name="ReviewLabel" Grid.Column="1" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                                        <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="11"
-                                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                    </Grid>
-                                </Button>
+                                <HyperlinkButton x:Name="BackToConversation" Content="Return to parent conversation"
+                                                 Visibility="Collapsed" Click="OpenParentConversation"/>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                    <Button x:Name="ShowReview" Click="OpenPane" HorizontalContentAlignment="Stretch"
+                                            HorizontalAlignment="Stretch" Padding="12,10">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                            <FontIcon x:Name="ReviewIcon" Glyph="&#xE8A5;" FontSize="15"/>
+                                            <TextBlock x:Name="ReviewLabel" Grid.Column="1" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                            <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="11"
+                                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button x:Name="RepositoryListButton" Click="OpenRepositories" Padding="12,10"
+                                            Visibility="{x:Bind ViewModel.Related.Visible, Mode=OneWay}"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                            <FontIcon Glyph="&#xE8B7;" FontSize="15"/>
+                                            <StackPanel Grid.Column="1" Spacing="2">
+                                                <TextBlock Text="{x:Bind ViewModel.Related.Title, Mode=OneWay}" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{x:Bind ViewModel.Related.Progress, Mode=OneWay}"
+                                                           Visibility="{x:Bind ViewModel.Related.HasProgress, Mode=OneWay}"
+                                                           TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            </StackPanel>
+                                            <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="11"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button x:Name="RepositoryMenu" Grid.Column="1" AutomationProperties.Name="Workspace actions"
+                                            ToolTipService.ToolTip="Workspace actions" VerticalAlignment="Stretch">
+                                        <FontIcon Glyph="&#xE712;" FontSize="16"/>
+                                        <Button.Flyout>
+                                            <Flyout x:Name="RevisionFlyout">
+                                                <ScrollViewer MaxHeight="370">
+                                                    <StackPanel x:Name="ReviewActions" Width="242" Spacing="4"
+                                                                AutomationProperties.Name="Revision actions">
+                                                        <TextBlock x:Name="PublicationStatus" TextWrapping="Wrap"
+                                                                   Style="{StaticResource BodyStrongTextBlockStyle}" AutomationProperties.LiveSetting="Polite"/>
+                                                        <TextBlock x:Name="PublicationTarget" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                                                   Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                        <HyperlinkButton x:Name="OpenPullRequest" Visibility="Collapsed"/>
+                                                        <Button x:Name="HostedChecks" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Style="{StaticResource SubtleButtonStyle}" Visibility="Collapsed" Content="GitHub checks" Click="HostedChecksClick"
+                                                                ToolTipService.ToolTip="Read hosted CI for the pushed commit"/>
+                                                        <Button x:Name="Push" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Style="{StaticResource SubtleButtonStyle}" Content="Push…" Click="PushClick"/>
+                                                        <Button x:Name="Commit" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Style="{StaticResource SubtleButtonStyle}" Content="Commit…" Click="CommitClick"/>
+                                                        <Button x:Name="RebaseBranch" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Style="{StaticResource SubtleButtonStyle}" Visibility="Collapsed" Content="Preview rebase" Click="RebaseClick"
+                                                                ToolTipService.ToolTip="Review unpublished commits against the latest source branch"/>
+                                                        <Button x:Name="Rerun" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Style="{StaticResource SubtleButtonStyle}" Content="Rerun checks" Click="RunChecks"/>
+                                                        <ToggleButton x:Name="ToggleComment" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Session note" Click="ToggleReviewComment"
+                                                                      ToolTipService.ToolTip="Save a note on this revision in GAIA only"/>
+                                                    </StackPanel>
+                                                </ScrollViewer>
+                                            </Flyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </Grid>
                                 <Border x:Name="CheckCard" Visibility="Collapsed" Padding="12" CornerRadius="8"
                                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
                                     <StackPanel Spacing="5">
-                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                             <FontIcon x:Name="CheckSuccess" Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
                                             <FontIcon x:Name="CheckFailure" Glyph="&#xEA39;" FontSize="14" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
                                             <FontIcon x:Name="CheckUnfinished" Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
                                             <FontIcon x:Name="CheckMissing" Glyph="&#xE946;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                            <TextBlock Grid.Column="1" x:Name="CheckHeading" TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" AutomationProperties.LiveSetting="Polite"/>
+                                            <TextBlock Grid.Column="1" x:Name="CheckHeading" VerticalAlignment="Center" TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" AutomationProperties.LiveSetting="Polite"/>
+                                            <Button Grid.Column="2" x:Name="ViewOutput" Style="{StaticResource SubtleButtonStyle}" Click="OpenCheckOutput" Content="View checks"/>
                                         </Grid>
-                                        <TextBlock Text="{x:Bind ViewModel.Conversation.Checks.Detail, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                         <TextBlock x:Name="CheckAdvice" TextWrapping="Wrap"/>
-                                        <Button x:Name="ViewOutput" Content="View check output" Click="OpenCheckOutput" HorizontalAlignment="Left"/>
                                     </StackPanel>
                                 </Border>
-                                <StackPanel x:Name="ReviewActions" Spacing="6" Orientation="Horizontal">
-                                    <Button x:Name="Rerun" Content="Rerun checks" Click="RunChecks"/>
-                                    <Button x:Name="Commit" Content="Commit" Click="CommitClick"/>
-                                    <Button x:Name="Push" Content="Push" Click="PushClick"/>
-                                </StackPanel>
-                                <Button x:Name="HostedChecks" Visibility="Collapsed" Content="View GitHub checks" Click="HostedChecksClick" ToolTipService.ToolTip="Read hosted CI for the pushed commit"/>
-                                <Button x:Name="RebaseBranch" Visibility="Collapsed" Content="Preview rebase" Click="RebaseClick"
-                                        ToolTipService.ToolTip="Review unpublished commits against the latest source branch"/>
-                                <TextBlock x:Name="Discussion" Text="{x:Bind ViewModel.Conversation.Discussion, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" x:Name="CommentForm">
-                                    <TextBox x:Name="Comment" TextChanged="DraftChanged" PreviewKeyDown="DraftShortcut" AutomationProperties.Name="Review comment" PlaceholderText="Comment on this revision…" TextWrapping="Wrap" AcceptsReturn="True" MaxHeight="110"/>
-                                    <Button x:Name="SendComment" Grid.Column="1" Content="Comment" Click="AddComment" VerticalAlignment="Bottom" ToolTipService.ToolTip="Add comment (Ctrl+Enter)"/>
+                                <Grid x:Name="WorktreeActions" HorizontalAlignment="Left" ColumnDefinitions="Auto,*" ColumnSpacing="4">
+                                    <Button x:Name="Worktree" Style="{StaticResource SubtleButtonStyle}" Content="Worktree location" Click="ViewWorktree" Visibility="Collapsed"/>
+                                    <Button x:Name="CheckWorkspace" Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" Content="Verify worktree"
+                                            Click="CheckLocal" Visibility="Collapsed" ToolTipService.ToolTip="Compare the agent worktree with the last review"/>
                                 </Grid>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" x:Name="CommentForm" Visibility="Collapsed" Margin="0,3,0,0">
+                                    <TextBox x:Name="Comment" TextChanged="DraftChanged" PreviewKeyDown="DraftShortcut"
+                                             AutomationProperties.Name="Session note for this revision" PlaceholderText="Add a note in GAIA only…"
+                                             TextWrapping="Wrap" AcceptsReturn="True" MaxHeight="110"/>
+                                    <Button x:Name="SendComment" Grid.Column="1" Content="Save note" Click="AddComment"
+                                            VerticalAlignment="Bottom" ToolTipService.ToolTip="Save in this GAIA session (Ctrl+Enter)"/>
+                                </Grid>
+                                <TextBlock x:Name="Discussion" Text="{x:Bind ViewModel.Conversation.Discussion, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                               </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
@@ -562,31 +619,146 @@
                                   HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Padding="16,0" Spacing="10">
                             <StackPanel x:Name="StartPanel" Spacing="10" Margin="0,12,0,0">
-                                <Image Source="ms-appx:///Assets/Gaia.png" Width="42" Height="42" AutomationProperties.AccessibilityView="Raw"/>
-                                <TextBlock Text="Where should we start?" Style="{StaticResource TitleTextBlockStyle}"
+                                <Image x:Name="StartLogo" Source="ms-appx:///Assets/Gaia.png" Width="42" Height="42" AutomationProperties.AccessibilityView="Raw"/>
+                                <TextBlock x:Name="StartHeading" Text="Where should we start?" Style="{StaticResource TitleTextBlockStyle}"
                                            TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,8" AutomationProperties.HeadingLevel="Level1"/>
                                 <TextBlock x:Name="NewSessionProject" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                <ComboBox x:Name="Target" Header="Repository" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,8,32,8"
-                                          ToolTipService.ToolTip="{Binding SelectedItem.Caption, ElementName=Target}" SelectionChanged="TargetChanged">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" ToolTipService.ToolTip="{Binding Caption}">
-                                                <FontIcon Glyph="&#xE8B7;" FontSize="17" VerticalAlignment="Top" Margin="0,2,0,0"/>
-                                                <StackPanel Grid.Column="1" Spacing="4">
-                                                    <TextBlock Text="{Binding Name}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
-                                                    <controls:ChoicePanel>
-                                                        <TextBlock Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="WrapWholeWords" Margin="0,0,10,0">
-                                                            <Run Text="Base branch " Foreground="{ThemeResource TextFillColorSecondaryBrush}"/><Run Text="{Binding Branch}"/>
-                                                        </TextBlock>
-                                                        <TextBlock Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="WrapWholeWords">
-                                                            <Run Text="Workspace " Foreground="{ThemeResource TextFillColorSecondaryBrush}"/><Run Text="{Binding Host}"/>
-                                                        </TextBlock>
-                                                    </controls:ChoicePanel>
+                                <StackPanel x:Name="ChatOptions" Spacing="5" Visibility="Collapsed">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" SizeChanged="FitRepositoryOptions">
+                                        <Button x:Name="UseRepository" Click="ChooseRepository">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <FontIcon x:Name="RepositoryIcon" Glyph="&#xE8B7;" FontSize="15"/>
+                                                <TextBlock x:Name="RepositoryLabel" Text="Choose repository"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="ImportGitHub" Visibility="Collapsed" Click="ManageGitHub"
+                                                AutomationProperties.Name="Import or manage GitHub repositories">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <FontIcon Glyph="&#xE896;" FontSize="15"/>
+                                                <TextBlock Text="Import from GitHub"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                    <TextBlock x:Name="ChatHint" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                                <TextBlock x:Name="RepositoryHeading" Text="Repository" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                <Grid x:Name="RepositoryRow" ColumnDefinitions="*,Auto">
+                                    <ComboBox x:Name="Target" AutomationProperties.Name="Repository" PlaceholderText="Choose repository" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,8,32,8"
+                                              ToolTipService.ToolTip="{Binding SelectedItem.Caption, ElementName=Target}" SelectionChanged="TargetChanged">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" ToolTipService.ToolTip="{Binding Caption}">
+                                                    <FontIcon Glyph="&#xE8B7;" FontSize="17" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                                                    <StackPanel Grid.Column="1" Spacing="4">
+                                                        <TextBlock Text="{Binding Name}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
+                                                        <controls:ChoicePanel>
+                                                            <TextBlock Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="WrapWholeWords" Margin="0,0,10,0">
+                                                                <Run Text="Base branch " Foreground="{ThemeResource TextFillColorSecondaryBrush}"/><Run Text="{Binding Branch}"/>
+                                                            </TextBlock>
+                                                            <TextBlock Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="WrapWholeWords">
+                                                                <Run Text="Runs on " Foreground="{ThemeResource TextFillColorSecondaryBrush}"/><Run Text="{Binding Host}"/>
+                                                            </TextBlock>
+                                                        </controls:ChoicePanel>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                <Button x:Name="BranchOptions" Grid.Column="1" Visibility="Collapsed" VerticalAlignment="Center"
+                                        Margin="8,0,0,0" Height="36" Width="36" Padding="0" ToolTipService.ToolTip="Workspace settings"
+                                        AutomationProperties.Name="Workspace settings">
+                                    <FontIcon Glyph="&#xE712;" FontSize="16"/>
+                                    <Button.Flyout>
+                                        <Flyout x:Name="BranchFlyout" Placement="BottomEdgeAlignedRight"
+                                                FlyoutPresenterStyle="{StaticResource SettingsPresenter}">
+                                            <ScrollViewer x:Name="BranchScroll" MaxHeight="560" HorizontalScrollBarVisibility="Disabled">
+                                            <StackPanel x:Name="BranchSheet" Width="390" Spacing="12" Padding="18" Style="{StaticResource SettingsSurface}">
+                                                <TextBlock Text="Workspace settings" Style="{ThemeResource SubtitleTextBlockStyle}"/>
+                                                <StackPanel Spacing="6">
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                        <TextBlock Text="Starting branch"/>
+                                                        <ProgressRing x:Name="BranchLoading" Grid.Column="1" Visibility="Collapsed" IsActive="False"
+                                                                      Height="18" Width="18" AutomationProperties.Name="Loading starting branches"/>
+                                                    </Grid>
+                                                    <DropDownButton x:Name="BranchSelector" HorizontalAlignment="Stretch"
+                                                                    HorizontalContentAlignment="Stretch" AutomationProperties.Name="Starting branch">
+                                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
+                                                            <Path Width="16" Height="16" StrokeThickness="1.35"
+                                                                  Stroke="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                  Data="M 4 2 V 10 M 4 10 C 4 5 12 9 12 5 M 4 10 A 2 2 0 1 1 4 14 A 2 2 0 1 1 4 10 M 12 1 A 2 2 0 1 1 12 5 A 2 2 0 1 1 12 1"/>
+                                                            <TextBlock x:Name="BranchBase" Grid.Column="1" TextTrimming="CharacterEllipsis"/>
+                                                        </Grid>
+                                                        <DropDownButton.Flyout>
+                                                            <Flyout x:Name="BranchChoices" Placement="BottomEdgeAlignedLeft"
+                                                                    FlyoutPresenterStyle="{StaticResource SettingsPresenter}">
+                                                                <StackPanel x:Name="BranchList" Padding="8" Spacing="6" Style="{StaticResource SettingsSurface}">
+                                                                    <TextBox x:Name="BranchSearch" TextChanged="SearchStartingBranches"
+                                                                             PlaceholderText="Search branches" AutomationProperties.Name="Search starting branches"
+                                                                             KeyDown="BranchSearchKeyDown" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
+                                                                    <TextBlock x:Name="BranchMatches" Margin="7,3" AutomationProperties.LiveSetting="Polite"
+                                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                               Style="{ThemeResource CaptionTextBlockStyle}"/>
+                                                                    <ListView x:Name="StartingBranch" AutomationProperties.Name="Available starting branches"
+                                                                              SelectionMode="Single" MaxHeight="200" IsItemClickEnabled="True"
+                                                                              ItemClick="ChooseStartingBranch">
+                                                                        <ListView.ItemTemplate>
+                                                                            <DataTemplate>
+                                                                                <TextBlock Text="{Binding}" ToolTipService.ToolTip="{Binding}" FontFamily="Consolas"
+                                                                                           TextTrimming="CharacterEllipsis"/>
+                                                                            </DataTemplate>
+                                                                        </ListView.ItemTemplate>
+                                                                    </ListView>
+                                                                </StackPanel>
+                                                            </Flyout>
+                                                        </DropDownButton.Flyout>
+                                                    </DropDownButton>
                                                 </StackPanel>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
+                                                <TextBlock x:Name="BranchNotice" Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{ThemeResource CaptionTextBlockStyle}"/>
+                                                <TextBox x:Name="TaskBranch" Header="New task branch (optional)" AutomationProperties.Name="Optional task branch name"
+                                                         PlaceholderText="Automatic · gaia/&lt;session-id&gt;"
+                                                         TextChanged="BranchChanged" KeyDown="BranchKeyDown"
+                                                         IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
+                                                <TextBlock x:Name="BranchHint" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                           Text="GAIA creates a separate checkout. Leave this blank to generate a name."/>
+                                                <TextBlock x:Name="BranchIssue" Visibility="Collapsed" TextWrapping="Wrap"
+                                                           AutomationProperties.LiveSetting="Polite" Style="{ThemeResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                                                <Expander x:Name="MoreRepositories" Visibility="Collapsed" Header="Additional repositories"
+                                                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                                    <StackPanel Spacing="6">
+                                                        <CheckBox x:Name="AllEligible" Content="Allow all eligible repositories"
+                                                                  Click="UseEligibleRepositories"/>
+                                                        <ListView x:Name="RepositoryChoices" SelectionMode="Multiple" MaxHeight="165"
+                                                                  AutomationProperties.Name="Additional repositories"
+                                                                  SelectionChanged="SelectAdditionalRepositories">
+                                                            <ListView.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <TextBlock Text="{Binding Caption}" TextWrapping="Wrap" Margin="0,5"/>
+                                                                </DataTemplate>
+                                                            </ListView.ItemTemplate>
+                                                        </ListView>
+                                                        <TextBlock x:Name="RepositoryScope" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"/>
+                                                    </StackPanel>
+                                                </Expander>
+                                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                                    <Button x:Name="AutomaticBranch" Content="Use automatic" Click="ResetTaskBranch"/>
+                                                    <Button x:Name="BranchDone" Content="Done" Click="CloseBranchOptions" Style="{StaticResource AccentButtonStyle}"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                            </ScrollViewer>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                                </Grid>
+                                <Grid x:Name="BranchSummary" Visibility="Collapsed" ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                    <Path Width="16" Height="16" StrokeThickness="1.4" Stroke="{ThemeResource TextFillColorSecondaryBrush}"
+                                          Data="M 4,5 L 4,11 M 4,10 C 4,7 12,10 12,5 M 2,3 A 2,2 0 1 0 6,3 A 2,2 0 1 0 2,3 M 10,3 A 2,2 0 1 0 14,3 A 2,2 0 1 0 10,3 M 2,13 A 2,2 0 1 0 6,13 A 2,2 0 1 0 2,13"/>
+                                    <TextBlock x:Name="BranchCaption" Grid.Column="1" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                               AutomationProperties.LiveSetting="Polite"/>
+                                </Grid>
                                 <TextBlock x:Name="TargetDescription" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             </StackPanel>
                             <Border x:Name="ApprovalCard" Visibility="Collapsed" CornerRadius="14" Padding="12"
@@ -684,9 +856,9 @@
                                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                                         <StackPanel Spacing="2">
                                                             <TextBlock Text="{Binding Title}" TextWrapping="Wrap"
-                                                                       Style="{ThemeResource BodyStrongTextBlockStyle}"/>
-                                                            <TextBlock Text="{Binding Answer, TargetNullValue=Skipped}" TextWrapping="Wrap"
                                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                            <TextBlock Text="{Binding Answer, TargetNullValue=Skipped}" TextWrapping="Wrap"
+                                                                       Style="{ThemeResource BodyStrongTextBlockStyle}"/>
                                                         </StackPanel>
                                                         <FontIcon Grid.Column="1" Glyph="&#xE70F;" FontSize="14" Margin="0,2"
                                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
@@ -726,19 +898,38 @@
                                                        VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Grid x:Name="ReplyInput" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="0">
-                                        <TextBox x:Name="AgentAnswer" AutomationProperties.Name="Reply to question" AutomationProperties.LabeledBy="{Binding ElementName=AgentQuestion}"
+                                    <Grid x:Name="ReplyInput" ColumnDefinitions="*,Auto,Auto" Padding="3" CornerRadius="18"
+                                          BorderThickness="1" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                          Background="{ThemeResource ControlFillColorDefaultBrush}">
+                                        <TextBox x:Name="AgentAnswer" AutomationProperties.Name="Reply to question"
+                                                 AutomationProperties.LabeledBy="{Binding ElementName=AgentQuestion}"
+                                                 AutomationProperties.HelpText="{Binding Text, ElementName=ResponseHint}"
                                                  PlaceholderText="Reply…" AcceptsReturn="True" TextWrapping="Wrap"
-                                                 MaxHeight="100" MaxLength="4000" TextChanged="AnswerChanged" PreviewKeyDown="DraftShortcut"/>
+                                                 MinHeight="34" MaxHeight="100" MaxLength="4000"
+                                                 Background="Transparent" BorderThickness="0" UseSystemFocusVisuals="False"
+                                                 GotFocus="ReplyFocused" LostFocus="ReplyUnfocused"
+                                                 TextChanged="AnswerChanged" PreviewKeyDown="DraftShortcut">
+                                            <TextBox.Resources>
+                                                <!-- The editor and its actions share a single input surface. -->
+                                                <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent"/>
+                                                <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent"/>
+                                                <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent"/>
+                                                <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                                            </TextBox.Resources>
+                                        </TextBox>
                                         <Button Grid.Column="1" x:Name="SkipQuestion" Content="Skip" Click="RespondToQuestion"
-                                                Style="{StaticResource SubtleButtonStyle}" Margin="6,0" AutomationProperties.Name="Skip question"
-                                                ToolTipService.ToolTip="Skip without starting a follow-up"/>
-                                        <Button Grid.Column="2" x:Name="SendAnswer" IsEnabled="False"
+                                                Style="{StaticResource SubtleButtonStyle}" VerticalAlignment="Bottom"
+                                                Margin="2,0,4,0" Padding="8,4" MinHeight="34" CornerRadius="14"
+                                                AutomationProperties.Name="Skip question" ToolTipService.ToolTip="Skip without starting a follow-up"/>
+                                        <Button Grid.Column="2" x:Name="SendAnswer" IsEnabled="False" VerticalAlignment="Bottom"
                                                 Style="{StaticResource SendAction}" Click="RespondToQuestion"
                                                 AutomationProperties.Name="Send reply" ToolTipService.ToolTip="Send reply (Ctrl+Enter)">
                                             <Path Width="16" Height="16" Data="M1,8 L8,1 L15,8 M8,1 V15" StrokeThickness="2" StrokeLineJoin="Round"
                                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stroke="{Binding Foreground,ElementName=SendAnswer}"/>
                                         </Button>
+                                        <Border x:Name="ReplyFocusRing" Grid.ColumnSpan="3" Visibility="Collapsed"
+                                                Margin="-4" CornerRadius="18" BorderThickness="2" IsHitTestVisible="False"
+                                                BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" AutomationProperties.AccessibilityView="Raw"/>
                                     </Grid>
                                     <Grid x:Name="GroupActions" Visibility="Collapsed" ColumnSpacing="6" ColumnDefinitions="*,Auto,Auto">
                                         <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center">
@@ -760,8 +951,8 @@
                                                 Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed"
                                                 AutomationProperties.Name="Submit all answers" ToolTipService.ToolTip="Send all answers and skips together"/>
                                     </Grid>
-                                    <TextBlock x:Name="ResponseHint" Text="Replying after the run ends can start a follow-up."
-                                               TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                                    <TextBlock x:Name="ResponseHint" TextWrapping="Wrap"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                 </StackPanel>
                             </Grid>
@@ -837,16 +1028,27 @@
                                                              Fill="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                                                 </StackPanel>
                                                 <Button.Flyout>
-                                                    <Flyout x:Name="PermissionFlyout" Placement="TopEdgeAlignedLeft" Opening="FitPermissions">
-                                                        <Flyout.FlyoutPresenterStyle>
-                                                            <Style TargetType="FlyoutPresenter">
-                                                                <Setter Property="Padding" Value="0"/>
-                                                            </Style>
-                                                        </Flyout.FlyoutPresenterStyle>
+                                                    <Flyout x:Name="PermissionFlyout" Placement="TopEdgeAlignedLeft" Opening="FitPermissions"
+                                                            FlyoutPresenterStyle="{StaticResource SettingsPresenter}">
                                                         <ScrollViewer x:Name="PermissionViewport" MaxHeight="540" HorizontalScrollBarVisibility="Disabled">
-                                                            <StackPanel x:Name="PermissionSheet" Width="330" Padding="16" Spacing="10"
-                                                                        Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+                                                            <StackPanel x:Name="PermissionSheet" Width="330" Padding="16" Spacing="10" Style="{StaticResource SettingsSurface}">
                                                                 <TextBlock x:Name="OptionsHeading" Text="Permissions" Style="{ThemeResource SubtitleTextBlockStyle}"/>
+                                                                <StackPanel x:Name="AccessLevels" Visibility="Collapsed" Spacing="4">
+                                                                    <RadioButton x:Name="ReadMode" Content="Read only" GroupName="CodeAccess"
+                                                                                 Tag="read" Checked="AccessLevelChanged"/>
+                                                                    <RadioButton x:Name="WorkspaceMode" Content="Workspace access" GroupName="CodeAccess"
+                                                                                 Tag="workspace" Checked="AccessLevelChanged"/>
+                                                                    <RadioButton x:Name="FullMode" Content="Full access" GroupName="CodeAccess"
+                                                                                 Tag="full" Checked="AccessLevelChanged"/>
+                                                                    <TextBlock x:Name="ModeExplanation" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"/>
+                                                                </StackPanel>
+                                                                <StackPanel x:Name="ManageAccess" Spacing="2">
+                                                                    <HyperlinkButton Content="Manage approved folders" Click="ManageApprovedFolders"/>
+                                                                    <HyperlinkButton x:Name="GitHubSettings" Content="Manage GitHub connection ↗"/>
+                                                                </StackPanel>
+                                                                <Expander x:Name="AdvancedOptions" Header="Advanced permissions"
+                                                                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                                                <StackPanel Spacing="10">
                                                                 <StackPanel x:Name="AgentOptions" Visibility="Collapsed" Spacing="6">
                                                                     <TextBlock Text="Delegation" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
                                                                     <ComboBox x:Name="DelegationPicker" HorizontalAlignment="Stretch"
@@ -897,6 +1099,8 @@
                                                                            Style="{ThemeResource CaptionTextBlockStyle}"/>
                                                                 <Button x:Name="Revoke" Content="Revoke session permissions" Click="RevokeSessionPermissions"
                                                                         HorizontalAlignment="Stretch"/>
+                                                                </StackPanel>
+                                                                </Expander>
                                                             </StackPanel>
                                                         </ScrollViewer>
                                                     </Flyout>
@@ -962,9 +1166,76 @@
                             <FontIcon Glyph="&#xE711;" FontSize="14"/>
                         </Button>
                     </Grid>
-                    <Grid x:Name="Review" Margin="12,0" Grid.Row="1" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="6"
+                    <Grid x:Name="Review" Margin="12,0" Grid.Row="1" RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="6"
                           SizeChanged="FitReviewControls">
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
+                        <Expander x:Name="RelatedGroup" Padding="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                  Visibility="{x:Bind ViewModel.Related.Visible, Mode=OneWay}"
+                                  AutomationProperties.Name="{x:Bind ViewModel.Related.Title, Mode=OneWay}">
+                            <Expander.Header>
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="{x:Bind ViewModel.Related.Title, Mode=OneWay}" TextWrapping="Wrap"
+                                               Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                    <TextBlock Text="{x:Bind ViewModel.Related.Progress, Mode=OneWay}"
+                                               Visibility="{x:Bind ViewModel.Related.HasProgress, Mode=OneWay}"
+                                               TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <StackPanel Spacing="4">
+                                <TextBox x:Name="RelatedSearch" Visibility="Collapsed" TextChanged="FilterRelated"
+                                         PlaceholderText="Search repositories, hosts or branches" AutomationProperties.Name="Search repositories"
+                                         IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
+                                <TextBlock x:Name="NoRelatedMatch" Visibility="Collapsed" Text="No matching repositories" Margin="10,6"
+                                           AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <ScrollViewer x:Name="RepositoryScroll" MaxHeight="280" VerticalScrollMode="Enabled"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl x:Name="RelatedRows">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:RelatedRepositoryRow">
+                                                <Grid ColumnDefinitions="*,Auto" Margin="0,1,6,1">
+                                                    <Border Grid.ColumnSpan="2" CornerRadius="5" Visibility="{x:Bind IsCurrent}"
+                                                            Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                                        <Border Width="3" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                                CornerRadius="2" Background="{ThemeResource AccentFillColorDefaultBrush}"/>
+                                                    </Border>
+                                                    <Button x:Name="OpenRepository" Style="{StaticResource SubtleButtonStyle}"
+                                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="10,7,4,7"
+                                                            AutomationProperties.Name="{x:Bind OpenLabel}" ToolTipService.ToolTip="{x:Bind OpenLabel}"
+                                                            Click="OpenRelatedTask">
+                                                        <StackPanel Spacing="2">
+                                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" HorizontalAlignment="Left">
+                                                                <TextBlock Text="{x:Bind Repository}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                                                                <FontIcon Grid.Column="1" Glyph="&#xE76C;" FontSize="10"
+                                                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                            </Grid>
+                                                            <TextBlock Text="{x:Bind Location}" TextTrimming="CharacterEllipsis"
+                                                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                            <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"/>
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" MaxWidth="175">
+                                                        <HyperlinkButton Visibility="{x:Bind HasPullRequest}" Click="OpenRelatedPullRequest"
+                                                                         Padding="7,4" HorizontalAlignment="Right"
+                                                                         AutomationProperties.Name="{x:Bind PullRequestLabel}"
+                                                                         ToolTipService.ToolTip="{x:Bind PullRequestLabel}">
+                                                            <TextBlock Text="{x:Bind PullRequestTitle}" TextWrapping="Wrap" TextAlignment="Right"
+                                                                       Style="{StaticResource CaptionTextBlockStyle}"/>
+                                                        </HyperlinkButton>
+                                                        <Button Visibility="{x:Bind HasChecks}" Style="{StaticResource SubtleButtonStyle}"
+                                                                HorizontalAlignment="Right" Click="OpenRelatedChecks" Padding="7,4"
+                                                                AutomationProperties.Name="{x:Bind ChecksLabel}" ToolTipService.ToolTip="{x:Bind ChecksLabel}">
+                                                            <TextBlock Text="View checks" Style="{StaticResource CaptionTextBlockStyle}"/>
+                                                        </Button>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Expander>
+                        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
                             <ComboBox x:Name="Scope" DisplayMemberPath="Label" AutomationProperties.Name="Review scope" SelectionChanged="ScopeChanged"/>
                             <TextBlock x:Name="Changes" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                        ToolTipService.ToolTip="{Binding Text, ElementName=Changes}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
@@ -1015,7 +1286,7 @@
                                 </Button.Flyout>
                             </Button>
                         </Grid>
-                        <Grid Grid.Row="1" x:Name="RangeBar" ColumnDefinitions="*,*,Auto" RowDefinitions="Auto,Auto" Visibility="Collapsed">
+                        <Grid Grid.Row="2" x:Name="RangeBar" ColumnDefinitions="*,*,Auto" RowDefinitions="Auto,Auto" Visibility="Collapsed">
                             <ComboBox x:Name="RangeFrom" Header="From" HorizontalAlignment="Stretch" Margin="0,0,4,0"
                                       SelectionChanged="RangeChanged" ItemTemplate="{StaticResource RevisionLabel}"
                                       ToolTipService.ToolTip="{Binding SelectedItem.Value, ElementName=RangeFrom}"/>
@@ -1025,12 +1296,12 @@
                             <Button x:Name="CompareRange" Grid.Column="2" Margin="8,0,0,0" HorizontalAlignment="Stretch"
                                     VerticalAlignment="Bottom" Click="CompareSaved" Content="Compare" Style="{StaticResource AccentButtonStyle}"/>
                         </Grid>
-                        <Grid Grid.Row="2" x:Name="DiffNotice" Visibility="Collapsed" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Grid Grid.Row="3" x:Name="DiffNotice" Visibility="Collapsed" ColumnDefinitions="*,Auto" ColumnSpacing="8">
                             <TextBlock TextWrapping="Wrap" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
                                        Text="Some lines are hidden. Counts include all changes. Clear filters to stage changes."/>
                             <Button Grid.Column="1" Content="Clear filters" Click="ClearDiffFilters"/>
                         </Grid>
-                        <controls:ChangesView Grid.Row="3" x:Name="Patch"/>
+                        <controls:ChangesView Grid.Row="4" x:Name="Patch"/>
                     </Grid>
                     <Grid x:Name="SidePane" Margin="12,0" Grid.Row="1" RowDefinitions="Auto,*,Auto" RowSpacing="10" Visibility="Collapsed">
                         <TextBlock Text="Ask about this workspace without changing files." TextWrapping="Wrap"/>

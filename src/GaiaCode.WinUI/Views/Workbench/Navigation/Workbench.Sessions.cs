@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Net;
 using System.Text.Json;
 using Gaia.Sdk.Code;
@@ -6,7 +7,7 @@ using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Controls.Primitives;
 
 namespace GaiaCode.Views;
 
@@ -15,13 +16,20 @@ public sealed partial class Workbench
     private const string StaleSessions = "Other sessions may be out of date. Refresh to try again now.";
     private readonly WorkbenchOperation sidebarRead = new();
     private long nextSidebarRead;
-    private SessionRow[] visibleRows = [];
-    private List<SessionGroup> visibleGroups = [];
+    private ObservableCollection<SessionRow> visibleRows = [];
 
     private void Filter(object sender, TextChangedEventArgs args) => FilterSessions();
 
     private void ChooseActive(object sender, RoutedEventArgs args)
     {
+        AttentionOnly.IsChecked = false;
+        Archived.IsChecked = false;
+        FilterSessions();
+    }
+
+    private void ChooseAttention(object sender, RoutedEventArgs args)
+    {
+        ActiveOnly.IsChecked = false;
         Archived.IsChecked = false;
         FilterSessions();
     }
@@ -33,52 +41,64 @@ public sealed partial class Workbench
         if (Sessions == null) return;
 
         var archived = Archived.IsChecked.GetValueOrDefault();
-        if (archived) ActiveOnly.IsChecked = false;
+        if (archived) ActiveOnly.IsChecked = AttentionOnly.IsChecked = false;
         bool? scope = access != null && access.Archive ? archived : null;
         var matches = navigator.Filter(sessions, Search.Text, CurrentProject?.Id, scope).ToArray();
-        var active = matches.Count(row => row.Session.InProgress);
-        var filter = ActiveOnly.IsChecked.GetValueOrDefault();
-        ActiveOnly.Visibility = Show(filter || active != 0);
-        ActiveOnly.Content = $"Active · {active}";
-        AutomationProperties.SetName(ActiveOnly, $"Show active sessions, {active} available");
+        UpdateSessionFilter(ActiveOnly, "Active", matches.Count(row => row.Session.InProgress));
+        UpdateSessionFilter(AttentionOnly, "Needs you", matches.Count(row => row.NeedsAttention));
+        var active = ActiveOnly.IsChecked.GetValueOrDefault();
+        var attention = AttentionOnly.IsChecked.GetValueOrDefault();
+        IEnumerable<SessionRow> filtered = matches;
+        if (active) filtered = matches.Where(row => row.Session.InProgress);
+        if (attention) filtered = matches.Where(row => row.NeedsAttention);
+        if (!active && !attention && !archived && CurrentProject?.Id != "" && string.IsNullOrWhiteSpace(Search.Text))
+            filtered = Navigator.GroupConversations(matches, detail?.Id);
 
-        // Filter before grouping so a hidden first row never removes a section label.
-        var items = navigator.Sections(filter ? matches.Where(row => row.Session.InProgress) : matches).ToArray();
+        var items = Navigator.DistinguishTitles(filtered);
         if (!revealSelection)
-            items = SessionGroup.KeepOrder(visibleRows, items);
+            items = SessionFeed.KeepOrder(visibleRows, items);
 
-        SessionHeading.Text = items.Length switch
+        UpdateSessionHeading(items.Length, active, attention, archived);
+        DisplaySessions(items, revealSelection);
+    }
+
+    private static void UpdateSessionFilter(ToggleButton button, string label, int count)
+    {
+        button.Visibility = Show(button.IsChecked.GetValueOrDefault() || count > 0);
+        button.Content = $"{label} · {count}";
+        AutomationProperties.SetName(button, $"{label}, {count} sessions");
+    }
+
+    private void UpdateSessionHeading(int count, bool active, bool attention, bool archived)
+    {
+        var searching = !string.IsNullOrWhiteSpace(Search.Text);
+        SessionHeading.Text = count switch
         {
-            0 when Search.Text.Length > 0 => "No matches",
-            0 when filter => "None active",
+            0 when searching => "No matches",
+            0 when active => "No active sessions",
+            0 when attention => "No sessions need you",
             0 when archived => "No archived sessions",
             0 when CurrentProject?.Id == "" => "No pinned sessions",
+            0 when CurrentProject?.Id != null => "No sessions in this project",
             0 => "No sessions yet",
-            _ when archived => $"{items.Length} archived",
-            1 => "1 session",
-            _ => $"{items.Length} sessions"
+            _ when searching => $"Search results · {count}",
+            _ when archived => $"Archived · {count}",
+            _ when active || attention => "Filtered sessions",
+            _ when CurrentProject?.Id == "" => $"Pinned · {count}",
+            _ => $"Recent · {count}"
         };
-        DisplaySessions(items, revealSelection);
     }
 
     private void DisplaySessions(SessionRow[] items, bool revealSelection)
     {
-        if (!SessionGroup.TryRefresh(visibleGroups, items))
+        if (!SessionFeed.TryRefresh(visibleRows, items))
         {
-            visibleGroups = SessionGroup.FromRows(items);
-            var source = new CollectionViewSource
-            {
-                IsSourceGrouped = true,
-                ItemsPath = new PropertyPath(nameof(SessionGroup.Rows)),
-                Source = visibleGroups
-            };
-            Sessions.ItemsSource = source.View;
+            visibleRows = new ObservableCollection<SessionRow>(items);
+            Sessions.ItemsSource = visibleRows;
         }
 
-        visibleRows = items;
-
         // WinUI selection requires the exact bound object, even for equal records.
-        var match = visibleGroups.SelectMany(group => group.Rows).FirstOrDefault(row => row.Session.Id == detail?.Id);
+        var match = visibleRows.FirstOrDefault(row => row.Session.Id == detail?.Id);
         if (!ReferenceEquals(Sessions.SelectedItem, match)) Sessions.SelectedItem = match;
         if (revealSelection && match != null && !closed) Sessions.ScrollIntoView(match);
     }

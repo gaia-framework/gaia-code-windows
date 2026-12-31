@@ -1,10 +1,18 @@
 # Native Windows tests
 
+Set `$env:GAIA_SMOKE_IMPORTS = '1'` on a smoke build to run the offscreen GitHub import fixture. It starts with no targets, filters a simulated GitHub catalog, confirms import and refresh, checks that no target was chosen, then disconnects GitHub. It verifies removal cancellation and explicit removal. It uses a loopback peer and makes no GitHub requests. Clear the variable after the run.
+
 Use the [build guide](development.md) first. The standard helper runs xUnit. To test the native controls, use PowerShell 7 from the repository root and set `$app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'`. Use one fixture per launch, clear previous environment overrides and keep live credentials out of screenshots.
 
 For the native control smoke test, run `dotnet build $app -p:GaiaSmoke=true`. This restores the smoke-only audio dependency and copies the synthetic calendar snapshot to the debug output. Start `GaiaCode.exe` under `src/GaiaCode.WinUI/bin/Debug/net10.0-windows10.0.22621.0/win-x64` and inspect the freshly written `smoke.txt` there. The test instantiates the actual window without activating it, selects the diff, summary and passing test output and closes the review. Rebuild without that flag for interactive use. Smoke builds cannot be published.
 
 ## Local fixtures
+
+For the two-process handoff test, set `$env:GAIA_SMOKE_LINKS = [guid]::NewGuid().ToString('N')` and launch the smoke build with `--open-session gaia-code://session/two`. Use a new GUID each time. The first process pairs with a loopback fixture and rejects an unlisted session. A second process redirects a valid session to the first. The fixture then starts a chat, verifies the request omitted workspace fields and attaches a repository only after explicit selection. This test uses a separate routing key and does not register a protocol. The package check validates the installed command in the MSI database. The lifecycle test checks registration and removal inside Windows Sandbox.
+
+Set `GAIA_SMOKE_PUBLICATION=1` to exercise the new-session branch field and GitHub action confirmations in an offscreen WinUI window. A synthetic loopback peer verifies Local Agent and managed creation requests, then receives the confirmed push, draft and ready requests. The test checks the destination and commit, draft title, exact branch confirmation and cancellation. It never connects to GitHub or sends a merge.
+
+Combine `GAIA_SMOKE_CHECKS=1` and `GAIA_SMOKE_GUTTERS=1` for an isolated WinUI comparison of unified and split diffs. It checks line numbers, selectable indented text, added and removed files, and file navigation.
 
 Set `GAIA_SMOKE_STOP=1` to invoke the native Stop button against the local HTTP fixture. It checks attempt targeting, recovery after a successful stop with a lost response, an interrupted status read, and a replacement run that must stay active. It also checks the chat and workspace at eight window sizes. Use a separate invocation with `GAIA_SMOKE_ENDPOINT`, `GAIA_SMOKE_PIPE` and `GAIA_SMOKE_STOP_SESSION` only to stop a designated disposable loopback task. This mode sends a real stop request and confirms the same attempt with a fresh read. Never supply production data.
 
@@ -30,7 +38,7 @@ For a separate provider test, leave `GAIA_SMOKE_VOICE` unset. Use a synthetic ta
 
 For an optional hardware check on a quiet test PC, set `GAIA_SMOKE_ACOUSTIC=default-devices` for a single smoke launch. This opens the default microphone and monitors the Windows output mix for about 1.25 seconds while playing one quiet 260 ms sweep. Both signals are measured in memory and discarded. The report distinguishes whether Windows rendered the sweep from whether the microphone picked it up. It never sends audio to a provider or changes volume or mute settings. Leave that variable unset for normal smoke runs.
 
-Set `GAIA_SMOKE_SESSIONS=1` for the native session list check. The loopback peer serves 5, 15 and 20 active tasks. Each task reads the local calendar fixture. The test opens a different task, keeps a draft during overlapping refresh requests, checks request counts and captures wide and compact layouts. Times in `smoke.txt` measure summary reads and list updates on this machine. No workload goes to a model provider.
+Set `GAIA_SMOKE_SESSIONS=1` for the native session list check. The loopback peer serves 5, 15 and 20 active tasks. Each task reads the local calendar fixture. The test opens a different task, keeps a draft during overlapping refresh requests, checks request counts and captures wide, compact and short layouts. It also checks the Needs you filter, pinned work, ID and project searches, return to the selected project, and restoring selection after clearing filters. Times in `smoke.txt` measure summary reads and list updates on this machine. No workload goes to a model provider.
 
 Set `GAIA_SMOKE_TIMING=1` for two accelerated hours of PCM packet checks with a virtual clock. This also tests late input, interruption, playback drain, terminal HTTP failures and recovery cancellation. For an uninterrupted real-time loopback run, set `GAIA_SMOKE_ENDURANCE=605` for one launch. The value sets the test duration in seconds (5–1,800). The fixture posts synthetic PCM, simulates lost responses and sends silence to Windows output. Neither test uses a real microphone or a provider account. Check the new `smoke.txt` result and the endurance run's `endurance.txt` progress log.
 

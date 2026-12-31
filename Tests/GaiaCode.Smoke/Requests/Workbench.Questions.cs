@@ -87,7 +87,23 @@ public sealed partial class Workbench
             {
                 Question = null,
                 Version = CurrentSession.Version + 1,
-                History = [turn with { Clarifications = [.. turn.Clarifications ?? [], reply] }]
+                History = [ReplyHistory(turn, reply)]
+            };
+        }
+
+        private static CodeTurn ReplyHistory(CodeTurn turn, params CodeClarification[] replies)
+        {
+            var existing = turn.Clarifications ?? [];
+            var at = DateTimeOffset.UtcNow;
+            var markers = replies.Select((reply, index) => new CodeRunEntry("clarification",
+                reply.Answer == null ? "Question skipped" : "Question answered", at)
+            {
+                Id = $"clarification:{existing.Length + index}"
+            });
+            return turn with
+            {
+                Clarifications = [.. existing, .. replies],
+                Activity = turn.Activity is { } run ? run with { Entries = [.. run.Entries, .. markers] } : null
             };
         }
 
@@ -283,8 +299,8 @@ public sealed partial class Workbench
         await ClickAndWaitAsync(SkipQuestion);
         Ensure(fixture.Replies == 2 && QuestionCard.Visibility == Visibility.Collapsed);
         await CaptureAsync("question-history", ElementTheme.Light);
-        var replyTexts = Descendants<TextBlock>(CurrentReplies).Select(item => item.Text).ToArray();
-        Ensure(replyTexts.Contains("Skipped") && replyTexts.Contains(WideSpacing));
+        Ensure(CurrentReplies.Visibility == Visibility.Collapsed && CurrentReplies.Items.Count == 0);
+        Ensure(((ItemsControl)CurrentRun.FindName("Updates")).Items.Count == 0);
 
         async Task ClickAndWaitAsync(Button button)
         {
@@ -306,7 +322,9 @@ public sealed partial class Workbench
         Ensure(masterLabel.Text == TwoReasoningSummaries);
         Ensure(AutomationProperties.GetName(master).StartsWith("Hide all reasoning"));
         var timeline = (ItemsControl)CurrentRun.FindName("Updates");
-        Ensure(timeline.Items.Count == 7);
+        Ensure(timeline.Items.Count == 9);
+        Ensure(timeline.Items[7] is RunUpdate { IsClarification: true, Response: WideSpacing });
+        Ensure(timeline.Items[8] is RunUpdate { IsClarification: true, Response: "Skipped" });
         Ensure(timeline.Items[2] is RunUpdate { Sequence: 1, ReasoningExpanded: true });
         Ensure(timeline.Items[5] is RunUpdate { Sequence: 2, ReasoningExpanded: true });
         var summaries = Descendants<Button>(timeline).Where(button => button.Name == "ToggleSummary").ToArray();
@@ -318,6 +336,7 @@ public sealed partial class Workbench
         await Task.Delay(250);
         Conversation.ChangeView(null, 0, null, true);
         await CaptureAsync("reasoning-compact", ElementTheme.Light);
+        VerifyReplyAlignment();
         Ensure(timeline.ActualWidth <= Conversation.ActualWidth && summaries.All(row => row.ActualWidth <= timeline.ActualWidth));
         AppWindow.ResizeClient(new((int)(1380 * scale), (int)(920 * scale)));
         await Task.Delay(250);
@@ -442,7 +461,7 @@ public sealed partial class Workbench
             Version = current.Version + 1,
             History =
             [
-                new("Improve the calendar layout", "Updated the layout and tests.", CalendarModel) { Activity = earlier },
+                current.History!.Single() with { Summary = "Updated the layout and tests." },
                 new("Check the landscape layout too.", "Landscape checks passed.", "Tablet QA") { Activity = planned }
             ],
             Message = "Landscape checks passed.",
@@ -464,6 +483,8 @@ public sealed partial class Workbench
         await CaptureAsync("question-earlier", ElementTheme.Light);
         Ensure(Descendants<RunActivityView>(History).Single() == prior);
         Ensure(((RunActivityViewModel)prior.DataContext).Reasoning.Count(entry => entry.ReasoningExpanded) == 2);
+        var replies = Descendants<TextBlock>(History).Where(item => item.Name == "QuestionResponse");
+        Ensure(replies.Select(item => item.Text).SequenceEqual([WideSpacing, "Skipped", "Leave weekends unchanged"]));
         await CaptureDialogAsync("question-earlier-inspection", await ChooseInspectAsync(prior));
     }
 
@@ -502,6 +523,23 @@ public sealed partial class Workbench
         }
 
         throw new TimeoutException(title);
+    }
+
+    private void VerifyReplyAlignment()
+    {
+        double Left(FrameworkElement item) => item.TransformToVisual(Conversation).TransformPoint(default).X;
+
+        var rail = (StackPanel)CurrentRun.FindName("UpdateGroup");
+        var progress = Descendants<TextBlock>(rail).First(block => block.Name == "UpdateText");
+        var replies = Descendants<Grid>(rail).Where(row => row.Name == "ResolvedQuestion").ToArray();
+        Ensure(replies.Length == 2);
+        foreach (var reply in replies)
+        {
+            var text = Descendants<TextBlock>(reply).Where(item => item.Name != "QuestionTime").ToArray();
+            Ensure(text.Length == 2 && text.All(item => Math.Abs(Left(item) - Left(progress)) < 1));
+            Ensure(Descendants<TextBlock>(reply).Single(item => item.Name == "QuestionTime").Text.Length > 0);
+            Ensure(text[1].FontWeight.Weight > text[0].FontWeight.Weight);
+        }
     }
 
     private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject

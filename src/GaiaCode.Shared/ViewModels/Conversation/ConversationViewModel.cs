@@ -37,17 +37,12 @@ public sealed class ConversationViewModel
         Title = turns.LastOrDefault()?.Prompt ?? session?.Title ?? "";
         var files = turns.LastOrDefault()?.Attachments;
         Attachments = prior != null && (files ?? []).SequenceEqual(prior.Attachments ?? []) ? prior.Attachments : files;
-        Clarifications = turns.LastOrDefault()?.Clarifications ?? [];
+        // Only legacy turns without a run need the standalone reply list.
+        Clarifications = Run == null ? turns.LastOrDefault()?.Clarifications ?? [] : [];
         Steering = SteeringMessage.From(session?.Steering ?? turns.LastOrDefault()?.Steering, prior?.Steering);
         Checks = new(session?.Review);
         var latest = turns.LastOrDefault()?.Summary;
-        var message = session?.Message ?? "";
-        var status = message.Trim().TrimEnd('.');
-        bool redundant = session?.State == "review" &&
-            (status.Equals(session.StateLabel, StringComparison.OrdinalIgnoreCase) ||
-             status.Equals(Checks.Heading, StringComparison.OrdinalIgnoreCase));
-        // A server status may repeat the review card. Never hide the actual assistant reply.
-        Summary = redundant ? "" : message;
+        Summary = SessionStatus.Message(session, Checks.Heading);
         TurnSummary = latest == Summary ? "" : latest ?? "";
         Context = session == null ? "" : $"{session.Repository} · {DisplayBranch(session.Branch)} · {session.Host}";
         Compaction = session?.Compaction switch

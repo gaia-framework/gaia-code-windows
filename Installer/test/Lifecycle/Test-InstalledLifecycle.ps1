@@ -98,6 +98,8 @@ try {
     $location = Join-Path $env:LOCALAPPDATA 'GAIA Code Preview'
     $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'GAIA Code Preview.lnk'
     $registry = 'HKCU:\Software\GAIA\CodePreview'
+    $protocol = 'HKCU:\Software\Classes\gaia-code'
+    if (Test-Path -LiteralPath $protocol) { throw 'The sandbox contains a prior protocol registration.' }
     Assert-CodeAbsent
     if (Test-Path -LiteralPath $registry) { throw 'The sandbox contains prior Code settings.' }
     $marker = [guid]::NewGuid().ToString('N')
@@ -113,12 +115,18 @@ try {
     Assert-CodeInstalled $packages.baseline
     Invoke-CodeInstaller 'upgrade' "/i $cache\candidate.msi"
     Assert-CodeInstalled $packages.candidate
+    $command = (Get-Item -LiteralPath "$protocol\shell\open\command").GetValue('')
+    if ($command -ne ('"{0}\GaiaCode.exe" --open-session "%1"' -f $location) -or
+        'URL Protocol' -notin (Get-Item -LiteralPath $protocol).GetValueNames()) {
+        throw 'The GAIA Code protocol must launch the installed client with one quoted URI.'
+    }
     Invoke-CodeInstaller 'downgrade' "/i $cache\baseline.msi" 'A later version of GAIA Code Preview is installed.'
     Assert-CodeInstalled $packages.candidate
     Invoke-CodeInstaller 'rollback' "/i $cache\failure.msi" 'CustomAction CheckCode returned actual error code 41'
     Assert-CodeInstalled $packages.candidate
     Invoke-CodeInstaller 'uninstall' "/x $($packages.candidate.ProductCode)"
     Assert-CodeAbsent
+    if (Test-Path -LiteralPath "$protocol\shell\open\command") { throw 'Protocol handler survived uninstall.' }
     Assert-SiblingData
     'PASS install, upgrade, downgrade rejection, failed-upgrade rollback, uninstall and sibling fixtures' |
         Set-Content -LiteralPath "$results\result.txt"

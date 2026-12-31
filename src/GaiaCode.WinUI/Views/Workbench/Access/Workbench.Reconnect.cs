@@ -25,7 +25,8 @@ public sealed partial class Workbench
     private sealed record Resume(string Endpoint, EditorScope Scope, string? Id, string? Target,
         string Prompt, string? Model, ReasoningOption? Effort, string Comment, string? Revision, CodeFile? File, EditorDraft? Fallback,
         string? QuestionId, string Answer, QuestionGroup? Group, SteeringRequest? PendingSteer,
-        PromptAttachment[] Attachments, string? Delegation, string? AgentWorkspace, bool? LocalTarget);
+        PromptAttachment[] Attachments, string? Delegation, string? AgentWorkspace, bool? LocalTarget, string? BranchName,
+        CodeCheckoutOptions? Checkout = null, string? AttachTarget = null);
     private Resume? resume;
 
     private void OnWindowActivated(object sender, WindowActivatedEventArgs args) =>
@@ -128,23 +129,24 @@ public sealed partial class Workbench
             await GuardedAsync(ExpireAsync);
     }
 
+    private bool HasWorkspaceDraft => detail != null || Prompt.Text.Length > 0 ||
+        TaskBranch.Text.Length > 0 || ViewModel.Attachments.HasItems;
+
     private async Task ExpireAsync()
     {
         if (connection == null) return;
         // A second outage can interrupt reauthorization after the session opens
         // but before the editor loads. Keep the original, complete draft.
-        if (resume == null && AccountScope is { } scope && (detail != null || Prompt.Text.Length > 0 || ViewModel.Attachments.HasItems))
+        if (resume == null && AccountScope is { } scope && HasWorkspaceDraft)
         {
-            EditorDraft? fallback = null;
-            if (dirty && CurrentDraft is { } file && !await PersistDraftAsync(file, debounce: false) &&
-                opened != null && file == CurrentDraft)
-                fallback = file.Capture(opened, EditedText(), mergeDraft?.MergeRevision, DateTimeOffset.UtcNow);
+            var fallback = await CaptureUnsavedFileAsync();
 
             var target = detail != null ? detail.TargetId : (Target.SelectedItem as CodeTarget)?.Id;
             resume = new(pairedEndpoint, scope, detail?.Id, target, Prompt.Text,
                 ActiveModel, ViewModel.Reasoning.Current, Comment.Text, detail?.Review?.Revision, dirty ? opened : null, fallback,
                 displayedQuestion?.Id, AgentAnswer.Text, group, pendingSteer, ViewModel.Attachments.Items,
-                RequestedDelegation, RequestedAgentWorkspace, PermissionTarget?.Local);
+                RequestedDelegation, RequestedAgentWorkspace, PermissionTarget?.Local, ChoosingRepository ? TaskBranch.Text : null,
+                ChoosingRepository ? Checkout.Value : null, CanAttachRepository ? PermissionTarget?.Id : null);
         }
 
         Workspace.Visibility = Visibility.Collapsed;
@@ -158,18 +160,22 @@ public sealed partial class Workbench
         Ticket.Focus(FocusState.Programmatic);
     }
 
+    private async Task<EditorDraft?> CaptureUnsavedFileAsync()
+    {
+        if (!dirty || CurrentDraft is not { } file || await PersistDraftAsync(file, debounce: false)) return null;
+        return opened != null && file == CurrentDraft
+            ? file.Capture(opened, EditedText(), mergeDraft?.MergeRevision, DateTimeOffset.UtcNow)
+            : null;
+    }
+
     private async Task ResumeAsync(Resume prior)
     {
-        if (prior.Id == null)
-        {
-            Target.SelectedItem = access?.Targets?.FirstOrDefault(target => target.Id == prior.Target);
-            if (Target.SelectedItem == null) Warn("Choose a repository for your restored draft.");
-        }
-        else
+        if (prior.Id != null)
         {
             await OpenAsync(prior.Id);
             if (detail == null || detail.Id != prior.Id || detail.TargetId != prior.Target) return;
         }
+        if (prior.Id == null || CanAttachRepository) RestoreRepository(prior);
         RestoreComposer(prior);
         if (detail == null) return;
 
@@ -179,6 +185,21 @@ public sealed partial class Workbench
         DisplayPanel();
         await LoadFilesAsync();
         await RestoreFileAsync(prior.File.Path);
+    }
+
+    private void RestoreRepository(Resume prior)
+    {
+        var selected = prior.Id == null ? prior.Target : prior.AttachTarget;
+        useRepository = prior.Checkout != null || selected != null;
+        Target.SelectedItem = access?.Targets?.FirstOrDefault(target => target.Id == selected);
+        if (Target.SelectedItem is CodeTarget target && prior.Checkout is { } checkout)
+        {
+            Checkout.Restore(target, checkout);
+            UpdatePermissions();
+        }
+        TaskBranch.Text = prior.BranchName ?? "";
+        Render();
+        if (ChoosingRepository && Target.SelectedItem == null) Warn("Choose a repository for your restored draft.");
     }
 
     private void RestoreComposer(Resume prior)
@@ -217,7 +238,11 @@ public sealed partial class Workbench
                 AgentAnswer.Text = prior.Answer;
         }
         if (session.Review?.Revision == prior.Revision && access?.Allows(session, "comment") is true)
+        {
             Comment.Text = prior.Comment;
+            ToggleComment.IsChecked = !string.IsNullOrWhiteSpace(prior.Comment);
+            UpdateCommentEditor();
+        }
     }
 
     private void Poll(object? sender, object args) => PollWorkspace();
@@ -297,7 +322,7 @@ public sealed partial class Workbench
     {
         if (current.State == "review" && next.State != "review") ResetFiles();
         Accept(next);
-        if (HasLocalWorktree && access?.WorktreeStatus is true)
+        if (CanVerifyWorktree)
         {
             stale = agentOffline = true;
             CheckWorkspace.Content = "Verifying…";

@@ -4,10 +4,9 @@ namespace GaiaCode.ViewModels;
 
 public sealed record SessionRow(CodeSession Session, bool Pinned, string? Project)
 {
-    public string Heading { get; init; } = "";
     public string? Reference { get; init; }
+    public int RepositoryCount { get; init; } = 1;
     public string SidebarStamp => Reference ?? Updated;
-    public bool StartsGroup => Heading.Length > 0;
     public string Repository => Session.Repository;
     public string Title => Session.Title;
     public string Branch => Session.Branch;
@@ -15,6 +14,7 @@ public sealed record SessionRow(CodeSession Session, bool Pinned, string? Projec
     private bool HasQuestion => ConversationViewModel.OpenQuestion(Session) != null;
     private bool HasApproval => Session is { State: "running", Approval: not null };
     private bool HasQueue => Session.State == "running" && !string.IsNullOrWhiteSpace(Session.QueuedModel);
+    public bool NeedsAttention => HasQuestion || HasApproval || Session.State == "blocked";
     private string RequestPrefix
     {
         get
@@ -31,12 +31,13 @@ public sealed record SessionRow(CodeSession Session, bool Pinned, string? Projec
             var prefix = RequestPrefix;
             if (prefix.Length > 0) return prefix + Repository;
             if (HasQueue) return $"Follow-up queued · {Repository}";
-            var state = Session.State == "review" ? "Review" : Session.StateLabel;
+            var state = SessionStatus.Label(Session);
+            if (RepositoryCount > 1) return $"{RepositoryCount} repositories · {state}";
             return Reference == null ? $"{Repository} · {state}" : $"{state} · {Repository}";
         }
     }
     public string PinLabel => Pinned ? "Unpin session" : "Pin session";
-    public string Activity => RequestPrefix + Session.StateLabel + (HasQueue ? " · Follow-up queued" : "");
+    public string Activity => RequestPrefix + SessionStatus.Label(Session) + (HasQueue ? " · Follow-up queued" : "");
     public string ActivityIcon => Session.State switch
     {
         _ when HasApproval => "\uEA18",
@@ -45,7 +46,7 @@ public sealed record SessionRow(CodeSession Session, bool Pinned, string? Projec
         "running" => "\uE768",
         "queued" => "\uE823",
         "blocked" or "failed" => "\uE7BA",
-        "review" => "\uE8A5",
+        "review" => "\uE73E",
         _ => "\uE8D7"
     };
 
@@ -61,6 +62,8 @@ public sealed record SessionRow(CodeSession Session, bool Pinned, string? Projec
     }
 
     public string Details => $"{Title}\n{Label}\n{Branch}\n{Status}" +
-        (Reference?.StartsWith('#') is true ? $"\nSession {Reference}" : "");
+        (Project == null ? "" : $"\nProject: {Project}") +
+        (Pinned ? "\nPinned" : "") +
+        (Reference == null ? "" : $"\n{Reference}") + $"\nSession #{Session.Id}";
     public string Status => $"{Activity}  ·  {Session.UpdatedAt.ToLocalTime():G}";
 }

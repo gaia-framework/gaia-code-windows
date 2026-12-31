@@ -1,4 +1,5 @@
 using GaiaCode.Services;
+using GaiaCode.ViewModels;
 using Markdig;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
@@ -12,10 +13,13 @@ using Windows.UI.Text;
 
 namespace GaiaCode.Controls;
 
-/// <summary>Selectable, passive Markdown for answers. No browser, external requests or executable links.</summary>
+/// <summary>Selectable Markdown for answers. Only explicit, canonical GitHub PR links can open externally.</summary>
 public sealed partial class ReplyText : UserControl
 {
-    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().Build();
+    // Unrecognized inlines, including unverified links, render as their original Markdown.
+    // Markdig only tracks exact inline spans when precise source locations are enabled.
+    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
+        .DisableHtml().UsePreciseSourceLocation().Build();
 
     public static readonly DependencyProperty TextProperty = DependencyProperty.Register(
         nameof(Text), typeof(string), typeof(ReplyText),
@@ -44,9 +48,10 @@ public sealed partial class ReplyText : UserControl
             return;
         }
 
-        // Plain messages use one text block. Keep pathological output selectable in full
+        // Single lines can skip parsing. Plain and styled paragraphs share block spacing.
+        // Keep pathological output selectable in full
         // without constructing thousands of native elements on the UI thread.
-        if (source.Length > 65536 || source.AsSpan().IndexOfAny("`*#_~".AsSpan()) < 0)
+        if (source.Length > 65536 || source.AsSpan().IndexOfAny("\r\n`*#_~".AsSpan()) < 0)
         {
             Content = Body(source);
             return;
@@ -57,7 +62,7 @@ public sealed partial class ReplyText : UserControl
             var parsed = Markdown.Parse(source, Pipeline);
             if (parsed.Descendants().Take(513).Count() <= 512)
             {
-                var stack = new StackPanel { Spacing = 8 };
+                var stack = new StackPanel { Spacing = 10 };
                 foreach (var block in parsed)
                     stack.Children.Add(RenderBlock(source, block));
                 Content = stack;
@@ -170,6 +175,12 @@ public sealed partial class ReplyText : UserControl
         {
             switch (item)
             {
+                case LinkInline { IsImage: false, FirstChild: LiteralInline { NextSibling: null } text } link
+                    when PublicationAction.MarkdownPullRequest(link.Url, text.Content.ToString()) is { } destination:
+                    var pullRequest = new Hyperlink { NavigateUri = destination };
+                    pullRequest.Inlines.Add(new Run { Text = text.Content.ToString() });
+                    target.Add(pullRequest);
+                    break;
                 case CodeInline code:
                     target.Add(new Run { Text = code.Content, FontFamily = new FontFamily("Consolas") });
                     break;

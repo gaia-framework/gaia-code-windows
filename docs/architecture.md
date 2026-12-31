@@ -79,7 +79,19 @@ Both conversation answers and saved call lines use `ReplyActions`. Copy is avail
 3. Use the Code operations in Gaia.Sdk for authenticated server traffic. Keep the SDK independent of WinUI. Local grants require separate host approval. An offline review never acquires a writer.
 4. Reconcile a server response against its task and revision before showing results. Read recovery may retry a fetch. Never silently repeat a terminal command, push or other write after a lost reply.
 
+## Task branches and GitHub publication
+
+[CheckoutSettings](../src/GaiaCode.Shared/ViewModels/Composer/CheckoutSettings.cs) validates each new task against the selected target’s advertised permission modes, starting branches and related repositories. An omitted `additionalTargetIds` uses the eligible group, while an explicit empty list selects only the primary repository. Reconnecting a draft clears full access. The Local Agent and backend independently enforce host grants.
+
+The sidebar groups items by `parentTaskId` only when the visible result set contains the parent. The workspace panel reads `relatedTasks` from the current session and revalidates child links against a fresh authorized child session. Conversation Markdown only makes a GitHub PR URL clickable when the entire visible label matches its owner, repository and PR number. The GitHub settings link is derived from the trusted Assistant origin and never forwards a token.
+
+The new-session composer reads `customBranches` from the server. It sends a nonempty `branchName` only on creation, including under `newTask` for voice. Local Agent requests also carry the approved `expectedBase`. The selected name participates in the text submission’s retry identity and the in-memory reconnect draft. After creation the server’s session branch is authoritative.
+
+[PublicationAction](../src/GaiaCode.Shared/ViewModels/Review/PublicationAction.cs) derives one next operation from the global actions, the paired session’s `githubActions`, saved checks and publication state. The SDK rejects operations against an incomplete or mismatched review. A successful push must match `commitSha` before a draft can be created. Each action has its own confirmation and sends the session version, review revision and request ID. Merge also sends the task branch typed by the user. Refresh after uncertain outcomes. The client does not store GitHub credentials.
+
 ## Model choice, permissions and run history
+
+For a direct typed follow-up to a reviewed GitHub task, `githubHead` identifies the exact pushed commit when it still matches `commitSha`. This also works before creating a pull request. Queued messages, voice, delegated work and side chat omit this field. A matching commit is context for the server’s tools and does not authorize an operation.
 
 [ModelMenu](../src/GaiaCode.WinUI/Controls/Composer/ModelMenu.xaml.cs) serves both the composer and linked handoffs. Its search narrows the displayed catalog independently of the chosen model. [ReasoningChoice](../src/GaiaCode.Shared/ViewModels/Composer/ReasoningChoice.cs) resolves the selected effort against the exact model’s supported levels.
 

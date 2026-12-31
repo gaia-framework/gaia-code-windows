@@ -21,7 +21,9 @@ public sealed partial class Workbench
     // Test-only peer. Listen on an ephemeral loopback port and never execute commands or write a checkout.
     private sealed partial class ToolsFixture : IDisposable
     {
+        private const string SessionsPath = "/api/v1/code/sessions";
         private const string ReviewModel = "Review";
+        private const string Success = "200 OK";
         private const string ServiceUnavailable = "503 Service Unavailable";
         private const string VoiceExchangeRoute = "/api/v1/code/voice/exchange";
         private const string VoiceHistoryRoute = "/api/v1/code/voice/history?";
@@ -141,7 +143,7 @@ public sealed partial class Workbench
                     Preparing--;
                     return (new { message = "Attachment is still being prepared" }, "409 Conflict");
                 }
-                return (MediaReply(route, payload), "200 OK");
+                return (MediaReply(route, payload), Success);
             }
             if (Endurance != null && route == VoiceExchangeRoute)
             {
@@ -151,8 +153,52 @@ public sealed partial class Workbench
             return SessionResponse(method, route, authenticated, payload);
         }
 
+        private (object Body, string Status)? PublicationResponse(string method, string route, bool authenticated, JsonElement payload)
+        {
+            if (Publication != null && method == "GET" && route == "/api/v1/code/sessions/id/freshness")
+            {
+                Ensure(authenticated);
+                return (new { current = false, version = 11 }, Success);
+            }
+            if (route == "/api/v1/code/targets/studio/branches")
+            {
+                Ensure(method == "GET" && authenticated);
+                return (new CodeBranches("main", ["main", "develop", "feature/reviews", "release/next", "release/stable",
+                    "mobile", .. Enumerable.Range(1, 250).Select(i => $"feature/calendar-{i:D3}")], false), Success);
+            }
+            if (route == "/api/v1/code/targets/primary/branches")
+                return (new { }, "404 Not Found");
+            if (route == "/api/v1/code/repositories/status?target=studio&baseBranch=release%2Fnext")
+            {
+                Ensure(method == "GET" && authenticated);
+                return (new CodeRepositoryStatus(new string('a', 40), 0, [], true), Success);
+            }
+            if (Publication != null && method == "GET" && route == "/api/v1/code/sessions/child")
+            {
+                Ensure(authenticated);
+                return (Publication with { Id = "child", Title = "Child session" }, Success);
+            }
+            if (Publication != null && method == "POST" && route.StartsWith(SessionsPath, StringComparison.Ordinal))
+            {
+                Ensure(authenticated);
+                return (PublicationReply(route, payload), Success);
+            }
+            return null;
+        }
+
         private (object Body, string Status) SessionResponse(string method, string route, bool authenticated, JsonElement payload)
         {
+            if (WithImports && IsCatalogRoute(route))
+            {
+                Ensure(authenticated);
+                return (ManagedReply(method, route, payload), Success);
+            }
+            if (WithChat && route.StartsWith(SessionsPath, StringComparison.Ordinal))
+            {
+                Ensure(authenticated);
+                return (ChatReply(method, route, payload), Success);
+            }
+            if (PublicationResponse(method, route, authenticated, payload) is { } publication) return publication;
             if (HistoryFailure(method, route, authenticated) is { } failure) return failure;
             if (StopCase != null && route == "/api/v1/code/sessions/demo/stop")
             {
@@ -172,7 +218,7 @@ public sealed partial class Workbench
                 FailStatusRead = false;
                 return (new { message = "Reconnect to read status." }, ServiceUnavailable);
             }
-            return (Respond(route, payload), "200 OK");
+            return (Respond(route, payload), Success);
         }
 
         private (object Body, string Status)? HistoryFailure(string method, string route, bool authenticated)
@@ -254,7 +300,7 @@ public sealed partial class Workbench
         private object Respond(string route, JsonElement payload)
         {
             var endpoint = route.Split('?')[0].Split('/')[^1];
-            if (SessionLoad != null && route.StartsWith("/api/v1/code/sessions", StringComparison.Ordinal))
+            if (SessionLoad != null && route.StartsWith(SessionsPath, StringComparison.Ordinal))
                 return LoadedSessionReply(endpoint);
 
             if (Scale && endpoint == "history")
@@ -301,6 +347,8 @@ public sealed partial class Workbench
             Interactive: true, ReviewScopes: true, Projects: WithQuestions)
             {
                 BrowserSessions = WithBrowser,
+                RepositoryOptional = WithChat,
+                CustomBranches = WithEffort,
                 DelegationModes = WithAgents ? ["standard", "team"] : null,
                 AgentEdits = WithAgents,
                 MediaInputs = WithMedia ? new()
@@ -308,7 +356,12 @@ public sealed partial class Workbench
                     [ReviewModel] = ["image", "audio", "video"],
                     ["Compact"] = ["image"]
                 } : null,
-                Model = WithQuestions ? "Calendar QA" : ReviewModel,
+                Model = WithChat switch
+                {
+                    true => "gpt-5.4",
+                    _ when WithQuestions => "Calendar QA",
+                    _ => ReviewModel
+                },
                 Models = WithQuestions switch
                 {
                     true => ["Calendar QA"],

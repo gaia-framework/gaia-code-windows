@@ -8,6 +8,8 @@
                            Style="{ThemeResource BodyStrongTextBlockStyle}"/>
                 <TextBlock x:Name="Server" TextWrapping="Wrap" IsTextSelectionEnabled="True"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <HyperlinkButton x:Name="GitHubSettings" Content="Manage GitHub connection ↗" Visibility="Collapsed"
+                                 ToolTipService.ToolTip="Open GitHub settings on the paired GAIA server"/>
             </StackPanel>
             <Grid ColumnDefinitions="2*,3*" ColumnSpacing="12">
                 <ComboBox x:Name="ThemePicker" Header="Appearance" HorizontalAlignment="Stretch" Grid.ColumnSpan="2">

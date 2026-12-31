@@ -66,6 +66,18 @@
             <StackPanel>
                 <TextBlock x:Name="UpdateText" Text="{x:Bind Text}" Margin="6,6" x:Load="{x:Bind IsUpdate}" TextWrapping="Wrap"
                            IsTextSelectionEnabled="True" ToolTipService.ToolTip="{x:Bind Time}"/>
+                <Grid x:Name="ResolvedQuestion" x:Load="{x:Bind IsClarification}" Margin="6,6"
+                      RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="3" ColumnSpacing="8">
+                    <TextBlock x:Name="QuestionPrompt" Text="{x:Bind Text}" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               AutomationProperties.HelpText="Question" IsTextSelectionEnabled="True"/>
+                    <TextBlock x:Name="QuestionTime" Grid.Column="1" Text="{x:Bind Time}"
+                               Style="{ThemeResource CaptionTextBlockStyle}" Margin="0,2,0,0"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock x:Name="QuestionResponse" Grid.Row="1" Grid.ColumnSpan="2" Text="{x:Bind Response}"
+                               Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap"
+                               AutomationProperties.HelpText="Your response" IsTextSelectionEnabled="True"/>
+                </Grid>
                 <StackPanel x:Name="SummarySection" x:Load="{x:Bind ShowSummary, Mode=OneWay}"
                             Style="{StaticResource ReasoningInset}">
                     <TextBlock x:Name="SingleSummaryTitle" x:Load="{x:Bind SingleSummary}" Text="{x:Bind SummaryTitle}"
@@ -162,8 +174,7 @@
                           AutomationProperties.AccessibilityView="Raw"/>
             </Grid>
         </Button>
-        <StackPanel x:Name="UpdateGroup" Visibility="Collapsed" Margin="10,0,0,4" Padding="12,0,0,0"
-                    BorderThickness="1,0,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+        <StackPanel x:Name="UpdateGroup" Visibility="Collapsed" Style="{StaticResource ConversationRail}">
             <TextBlock x:Name="Omitted" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
             <ItemsControl x:Name="Updates" ItemTemplate="{StaticResource TimelineTemplate}"/>

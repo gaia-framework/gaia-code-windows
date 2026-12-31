@@ -7,6 +7,48 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
+    private async Task VerifyRevisionActionsAsync()
+    {
+        var previous = access!;
+        access = previous with { Actions = ["rerun", "comment", "commit", "push"] };
+        await AwaitVoiceAsync(() => Frame.XamlRoot != null, "Workbench attached");
+        var scale = Frame.XamlRoot.RasterizationScale;
+        AppWindow.ResizeClient(new((int)(380 * scale), (int)(800 * scale)));
+        paneOpen = false;
+        LayoutPanes();
+        Render();
+        UpdateControls();
+        await CaptureAsync("revision-actions-narrow", ElementTheme.Dark);
+
+        Ensure(Rerun.Visibility == Visibility.Visible && ToggleComment.Visibility == Visibility.Visible);
+        Ensure(Commit.Visibility == Visibility.Visible && Push.Visibility == Visibility.Collapsed);
+        RevisionFlyout.ShowAt(RepositoryMenu);
+        await Task.Delay(350);
+        foreach (var item in ReviewActions.Children.OfType<FrameworkElement>().Where(child => child.Visibility == Visibility.Visible))
+        {
+            var left = item.TransformToVisual(ReviewActions).TransformPoint(default).X;
+            Ensure(left >= 0 && item.ActualWidth > 0 && left + item.ActualWidth <= ReviewActions.ActualWidth);
+        }
+
+        ToggleComment.IsChecked = true;
+        ToggleReviewComment(ToggleComment, new RoutedEventArgs());
+        Comment.Text = "Keep the layout test.";
+        await CaptureAsync("revision-editor", ElementTheme.Light);
+        Ensure(SendComment.IsEnabled && CommentForm.Visibility == Visibility.Visible);
+        ToggleComment.IsChecked = false;
+        ToggleReviewComment(ToggleComment, new RoutedEventArgs());
+        Ensure(CommentForm.Visibility == Visibility.Collapsed && ToggleComment.Content as string == "Edit note");
+        Ensure(Comment.Text == "Keep the layout test.");
+
+        Comment.Text = "";
+        access = previous;
+        Render();
+        UpdateControls();
+        Ensure(ToggleComment.Visibility == Visibility.Collapsed && Commit.Visibility == Visibility.Collapsed);
+        AppWindow.ResizeClient(new((int)(1380 * scale), (int)(900 * scale)));
+        await Task.Delay(250);
+    }
+
     private async Task VerifySidebarAsync()
     {
         var api = connection!;
@@ -36,7 +78,7 @@ public sealed partial class Workbench
             await Task.Delay(200);
             Ensure(ProjectList.Visibility == Visibility.Collapsed && SessionFilter.IsEnabled);
             SessionFilter.SelectedIndex = 1;
-            Ensure(CurrentProject?.Id == "" && Project.SelectedIndex == -1 && visibleRows.Length == 0);
+            Ensure(CurrentProject?.Id == "" && Project.SelectedIndex == -1 && visibleRows.Count == 0);
             store = await api.PinSessionAsync(store.Version, id, true);
             navigator.Load(store);
             RefreshProjects();
@@ -98,7 +140,12 @@ public sealed partial class Workbench
             Within(Thread, ShowReview);
             Within(Thread, CheckCard);
             Within(Thread, CommentForm);
-            Within(Thread, SendComment);
+            if (CommentForm.Visibility == Visibility.Visible) Within(Thread, SendComment);
+            if (CheckCard.Visibility == Visibility.Visible)
+            {
+                Within(CheckCard, ViewOutput);
+                Within(Thread, RepositoryMenu);
+            }
             Within(Thread, Composer);
             Within(Body, DebugPanel);
             Within(Body, View);
