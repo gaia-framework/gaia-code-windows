@@ -2,14 +2,22 @@
 
 [![CI](https://github.com/gaia-framework/gaia-code-windows/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gaia-framework/gaia-code-windows/actions/workflows/ci.yml) [![SonarQube Cloud Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=gaia-framework_gaia-code-windows&metric=alert_status)](https://sonarcloud.io/dashboard?id=gaia-framework_gaia-code-windows)
 
-Review code, steer a running task and inspect changes from a native WinUI 3 desktop app. Connect to a GAIA server with Code enabled, or open a saved review offline. GAIA Code runs on x64 Windows and installs separately from GAIA Assistant and the Local Agent.
+Start with a question, choose a repository when you’re ready and review the diff beside the conversation. GAIA Code is a native WinUI 3 app for x64 Windows. Work in Managed Docker or on a computer you’ve approved through the Local Agent.
+
+[![GAIA Code for Windows showing the CSS and Playwright changes that fit a full week on a phone](docs/media/gaia-code-windows-cover.jpg)](docs/media/gaia-code-windows.mp4)
+
+[Watch the Windows walkthrough (1:28, MP4)](docs/media/gaia-code-windows.mp4) · [Install](#get-started) · [User guide](docs/user-guide.md)
+
+The walkthrough follows a sample calendar task from a layout question through test results and a draft pull request. It then switches to a Local Agent to add a tablet test on a separate branch.
 
 ## Get started
 
 1. [Build the Windows client](docs/development.md) or install a signed **GAIA Code Preview** MSI from [Releases](https://github.com/gaia-framework/gaia-code-windows/releases) or your administrator. Releases without a verified installer contain source only.
 2. In GAIA Assistant on the web, choose **Code → Devices → Pair GAIA Code**. In Windows Assistant, choose **Code → Pair GAIA Code**.
 3. Enter your server’s API endpoint ending in `/api/v1` and the one-time pairing code in the Windows app. Use HTTPS for remote servers. Keep passwords, model keys and Assistant tokens out of the pairing form.
-4. Choose an approved repository, describe the change and review the proposed edits and checks. Available models, tools and approvals depend on the server.
+4. Ask a question, or choose an approved repository and describe the change. Check the host and starting branch before sending. Available models, tools and approvals depend on the server.
+
+Already working in Assistant? Use **Open in GAIA Code** to [continue that session](docs/user-guide.md#open-an-existing-session). The installed app checks access with your paired account.
 
 For an [offline review](docs/user-guide.md#offline-review), open a saved session detail JSON file. No connection is required.
 
@@ -24,7 +32,11 @@ For an [offline review](docs/user-guide.md#offline-review), open a saved session
 | Register a local repository | [Local Agent repositories](docs/user-guide.md#local-agent-repositories) |
 | Recover a draft after a disconnect | [Connection and file recovery](docs/user-guide.md#interrupted-connections-and-work) |
 
-To use your existing Chrome tabs, [install the extension](https://chromewebstore.google.com/detail/gdmfihlgaffpcdicfglppceflbikpmhg) on the computer running Chrome. Follow the [Store or unpacked setup instructions](docs/shared-browser.md#share-a-tab-that-is-already-open) to register the desktop bridge and choose site permissions. Browser sharing is optional.
+## Use Chrome on your computer
+
+To work with an existing tab, [install the Chrome extension](https://chromewebstore.google.com/detail/gdmfihlgaffpcdicfglppceflbikpmhg) in the profile that owns the tab. For a local build, [load the unpacked extension](docs/shared-browser.md#load-an-unpacked-build). Both setups need a [registered desktop bridge](docs/shared-browser.md#register-and-connect-the-desktop), installed separately from the Windows MSI.
+
+With **Connect from chat** enabled, try `@chrome "Field notes" summarize the page`. To choose tabs yourself, [share them from the Chrome toolbar](docs/shared-browser.md#choose-tabs-in-chrome), then open **+ → Browser** in GAIA Code. Review the site and account before sharing. **Stop** ends the share and leaves the tabs open.
 
 ## Develop and release
 

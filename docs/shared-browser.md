@@ -2,6 +2,17 @@
 
 Open a paired task, then choose **+ → Browser** in the workspace pane. An active browser also appears in the conversation with its destination, owner and latest action. Select the card to return to the page.
 
+## Local Chrome checklist
+
+The Windows app, the extension and the desktop bridge have separate roles. Install the extension in the Chrome profile with the tabs you want to share. Register the bridge on that same computer, even if the Code server runs elsewhere. The Windows MSI installs only the Code client.
+
+1. Choose the [Store extension](#install-from-the-store) or a [local unpacked build](#load-an-unpacked-build).
+2. [Register the bridge](#register-and-connect-the-desktop) using the ID from that installation. In Chrome, enable **Toolbar sharing** or **Connect from chat** under **Chrome access**.
+3. For a first check, use a nonsensitive tab on an approved site. Share it from the toolbar, open **+ → Browser** and choose **Refresh destinations**. Verify the site and tab title before handing over control.
+4. Choose **Stop** to end the session. **Pause viewing** only hides the local view.
+
+If a tab is missing, check the Chrome profile, the extension ID in the bridge configuration and the approved sites on both the desktop and server. For chat-only setup, [request a particular tab](#choose-a-tab-in-chat) instead of starting a toolbar share.
+
 ## Choose a destination
 
 The server decides which destinations are available. Each task can have one active shared browser.
