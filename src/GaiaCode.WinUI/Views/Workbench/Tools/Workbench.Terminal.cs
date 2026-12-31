@@ -314,7 +314,7 @@ public sealed partial class Workbench
     {
         // The guest may have applied the gesture before losing the response. The
         // last JPEG in its snapshot can predate that gesture. Capture, never replay.
-        if (result.Id == active?.Id && result.Sequence < active.Sequence)
+        if (active != null && result.Id == active.Id && result.Sequence < active.Sequence)
             throw new JsonException("The reconnect returned an older shell snapshot.");
         if (result.Debug is { Runtime: "browser", State: "running" } &&
             result.AvailableAdapters.Any(adapter => adapter.Id == "browser" && adapter.Offers("browser")))
