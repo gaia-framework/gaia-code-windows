@@ -12,6 +12,28 @@ Start with [desktop pairing](#pair-your-desktop), [browser sharing](shared-brows
 
 The server sets a time limit on each pairing. When renewal is available, the workbench checks on activation, while you are actively working in the foreground and before a message or answer is submitted. A temporary outage delays the next renewal attempt. A poll and a submission share the same pending renewal. The app never replays your message on reconnect. Closing the window ends local access. If access expires, pair again with the same account and server to restore an unsent message, including a new task draft on servers that provide an account scope.
 
+### Open an existing session
+
+Choose **Open in GAIA Code** in Windows Assistant. The per-user MSI registers `gaia-code://session/<id>`. The link carries only a session ID. It cannot sign you in or change the connected server. If GAIA Code is closed, pair with the same account and server before opening the session. If it is running, the app checks the paired account’s session list and reads the session again. Unsaved work still requires your confirmation before switching.
+
+If Windows cannot open the installed app, Assistant offers the server’s configured HTTPS web client when available. Check the displayed host before continuing. Otherwise, install GAIA Code and use the pairing steps above.
+
+### Start with a question
+
+On servers that allow chat without a checkout, **New session** opens a chat composer. Send a question to discuss a plan without opening files. To work on code, choose **Choose repository** before the first message or on a later follow-up. A suggested repository stays unselected until you pick it. Check the repository, host, branch and permissions before sending. **Remove selection** returns to chat before you send.
+
+Sending a message with a repository selected attaches the checkout to this session and keeps the conversation history. To switch to another repository, start a new session. On servers that require a repository, choose an approved target before sending the first message.
+
+### Import from GitHub
+
+When your server allows managed imports, choose **Import from GitHub** in a new session or open **Settings → Repositories…**. This works with an empty repository list. **GitHub settings** opens the paired server’s GAIA Assistant integration. Connect GitHub there, approve only the repositories you need and reload the list in GAIA Code. Never paste GitHub credentials into the client.
+
+1. Search **From GitHub** by owner or repository name. Use the page arrows for more results. Check the private or public label and default branch.
+2. Choose **Import** and verify the repository and server before confirming. The server copies the source for Managed Docker. An import does not start a task or authorize publishing.
+3. Choose **Done**, then **Choose repository** and select the imported target. Review the starting branch and permissions before sending a message. A chat stays unattached until you send with a repository selected.
+
+**Imported** lists your current imports, revisions and server limit. **Refresh** updates the source for new tasks. Existing worktrees keep their files. **Remove** makes sessions for that import unavailable, even if GitHub is disconnected. Save needed work first. The GitHub repository stays intact. If a response is interrupted, reload **Imported** and check the result before trying again.
+
 ### Choose a task branch and publish changes
 
 **Managed Docker** uses a server-managed checkout and runs commands in Docker. **Local Agent** uses the approved computer’s repository and a separate worktree pinned to the base commit you confirm. Neither option publishes changes just because the task finished.

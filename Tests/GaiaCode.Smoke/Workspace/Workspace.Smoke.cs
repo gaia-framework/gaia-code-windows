@@ -187,6 +187,17 @@ public sealed partial class Workbench
 
         private (object Body, string Status) SessionResponse(string method, string route, bool authenticated, JsonElement payload)
         {
+            if (WithImports && (route is "/api/v1/code/capabilities" or "/api/v1/code/sessions" ||
+                route.StartsWith("/api/v1/code/github/repositories", StringComparison.Ordinal)))
+            {
+                Ensure(authenticated);
+                return (ManagedReply(method, route, payload), Success);
+            }
+            if (WithChat && route.StartsWith("/api/v1/code/sessions", StringComparison.Ordinal))
+            {
+                Ensure(authenticated);
+                return (ChatReply(method, route, payload), Success);
+            }
             if (PublicationResponse(method, route, authenticated, payload) is { } publication) return publication;
             if (HistoryFailure(method, route, authenticated) is { } failure) return failure;
             if (StopCase != null && route == "/api/v1/code/sessions/demo/stop")
@@ -336,6 +347,7 @@ public sealed partial class Workbench
             Interactive: true, ReviewScopes: true, Projects: WithQuestions)
             {
                 BrowserSessions = WithBrowser,
+                RepositoryOptional = WithChat,
                 CustomBranches = WithEffort,
                 DelegationModes = WithAgents ? ["standard", "team"] : null,
                 AgentEdits = WithAgents,
@@ -344,7 +356,7 @@ public sealed partial class Workbench
                     [ReviewModel] = ["image", "audio", "video"],
                     ["Compact"] = ["image"]
                 } : null,
-                Model = WithQuestions ? "Calendar QA" : ReviewModel,
+                Model = WithChat ? "gpt-5.4" : WithQuestions ? "Calendar QA" : ReviewModel,
                 Models = WithQuestions switch
                 {
                     true => ["Calendar QA"],

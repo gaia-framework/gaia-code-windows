@@ -163,7 +163,7 @@ public sealed partial class Workbench
         ViewModel.SetPrimaryWorktreeStale(stale);
         UpdateRepositoryList();
         var status = ViewModel.Conversation.Checks;
-        bool ready = detail?.State == "review";
+        bool ready = detail is { State: "review", ChatOnly: false };
         bool canRun = access?.Allows(detail, "rerun") is true;
         bool missing = status.Outcome == CheckOutcome.Missing;
         CheckCard.Visibility = Show(ready && !ViewModel.Related.Visible);

@@ -330,18 +330,26 @@ public sealed partial class Workbench : Window
         Entry.Visibility = Visibility.Collapsed;
         Workspace.Visibility = Visibility.Visible;
         Target.ItemsSource = access.Targets;
-        Target.SelectedIndex = access.Targets?.Length > 0 ? 0 : -1;
+        Target.SelectedIndex = !access.RepositoryOptional && access.Targets?.Length > 0 ? 0 : -1;
         RefreshProjects();
         Render();
         timer.Start();
+        var requested = pendingLink;
+        pendingLink = null;
         if (resume is { } prior && pairedEndpoint == prior.Endpoint && prior.Scope == AccountScope &&
             (prior.Id == null && access.CanCreate || sessions.Any(item => item.Id == prior.Id && item.TargetId == prior.Target)))
         {
             await ResumeAsync(prior);
             resume = null;
+            if (requested != null) await OpenListedSessionAsync(requested, sessions);
             return;
         }
         resume = null;
+        if (requested != null)
+        {
+            await OpenListedSessionAsync(requested, sessions);
+            return;
+        }
         if (Sessions.Items.OfType<SessionRow>().FirstOrDefault() is { } first)
             await OpenAsync(first.Session.Id);
     }
@@ -533,7 +541,7 @@ public sealed partial class Workbench : Window
         LinkedButton.IsEnabled = RelatedRows.IsEnabled = RepositoryListButton.IsEnabled = discoverable;
         bool interactive = Interactive;
         Stop.IsEnabled = discoverable && detail?.CanStop is true;
-        Permissions.IsEnabled = Rerun.IsEnabled = Target.IsEnabled = BranchOptions.IsEnabled = TaskBranch.IsEnabled =
+        ImportGitHub.IsEnabled = UseRepository.IsEnabled = Permissions.IsEnabled = Rerun.IsEnabled = Target.IsEnabled = BranchOptions.IsEnabled = TaskBranch.IsEnabled =
             Generation.IsEnabled = ToggleComment.IsEnabled = Comment.IsEnabled =
             Commit.IsEnabled = Push.IsEnabled = ShowReview.IsEnabled = discoverable;
         Prompt.IsEnabled = discoverable && !awaitingSteerReceipt;
@@ -637,7 +645,7 @@ public sealed partial class Workbench : Window
         if (detail?.CanQueue is true)
             Send.Visibility = Show(!string.IsNullOrWhiteSpace(Prompt.Text));
         Send.IsEnabled = hasPrompt && canAttach &&
-            (detail == null ? Target.SelectedItem is CodeTarget : detail.CanContinue || detail.CanQueue);
+            CanSendToSelection;
         SendComment.IsEnabled = enabled && !string.IsNullOrWhiteSpace(Comment.Text);
     }
 
@@ -690,15 +698,16 @@ public sealed partial class Workbench : Window
     private void RefreshTargets(CodeCapabilities next)
     {
         var selectedTarget = (Target.SelectedItem as CodeTarget)?.Id;
+        if (next.Targets is not { Length: > 0 }) useRepository = false;
         Target.ItemsSource = next.Targets;
         var previous = next.Targets?.FirstOrDefault(item => item.Id == selectedTarget);
-        if (previous == null && detail == null && (!string.IsNullOrWhiteSpace(Prompt.Text) ||
+        if (previous == null && selectedTarget != null && ChoosingRepository && (!string.IsNullOrWhiteSpace(Prompt.Text) ||
             !string.IsNullOrWhiteSpace(TaskBranch.Text) || ViewModel.Attachments.HasItems))
         {
             Target.SelectedItem = null;
             Warn("The selected repository is no longer available. Choose a repository for your draft.");
         }
-        else Target.SelectedItem = previous ?? next.Targets?.FirstOrDefault();
+        else Target.SelectedItem = previous ?? (next.RepositoryOptional ? null : next.Targets?.FirstOrDefault());
     }
 
     private async Task RefreshSelectedSessionAsync(CodeConnection peer, CodeSession selected, CodeCapabilities capabilities)
@@ -738,7 +747,7 @@ public sealed partial class Workbench : Window
         if (BranchFlyout is { IsOpen: true }) BranchFlyout.Hide();
         RefreshBranchOptions();
         UpdateSubmitButtons();
-        if (AgentDebug != null && detail == null) UpdatePermissions();
+        if (AgentDebug != null && ChoosingRepository) UpdatePermissions();
 
         if (TargetDescription != null)
             TargetDescription.Text = Target.SelectedItem switch
@@ -785,6 +794,8 @@ public sealed partial class Workbench : Window
     private void ResetWorkspace()
     {
         branchRequest.Reset();
+        useRepository = false;
+        if (access?.RepositoryOptional is true) Target.SelectedItem = null;
         BranchFlyout.Hide();
         BrowserView.Disconnect();
         applyNewTaskDefault = true;
@@ -897,7 +908,7 @@ public sealed partial class Workbench : Window
     {
         rendering = true;
         var live = detail;
-        bool create = access?.CanCreate is true && access.Targets?.Length > 0;
+        bool create = access is { CanStartSession: true };
         bool interactive = Interactive;
         ThreadTitle.Text = live?.Title ?? (create ? "New session" : "Choose a session");
         var conversation = ViewModel.Conversation;
@@ -936,7 +947,6 @@ public sealed partial class Workbench : Window
         InspectRetained.Visibility = Show(access?.Allows(live, "snapshot") is true);
         Recover.Visibility = Show(access?.Allows(live, "recover") is true);
         UpdateRevisionActions(live);
-        RefreshBranchOptions();
         UpdateReviewChecks();
         RenderComposer(live, create);
         rendering = false;
@@ -971,7 +981,7 @@ public sealed partial class Workbench : Window
         LinkedButton.Visibility = Show(access is { Available: true, Projects: true, CanReview: true });
         HostedChecks.Visibility = Show(access?.CanInspectCi(live) is true);
         RebaseBranch.Visibility = Show(access?.CanRebase(live) is true);
-        StartPanel.Visibility = Show(create && live == null);
+        RenderRepositoryPicker(create, live);
         Grid.SetRow(ComposerViewport, live == null ? 1 : 2);
         Grid.SetRowSpan(ComposerViewport, live == null ? 2 : 1);
         ChooseSessionHint.Visibility = Show(!create && live == null);
@@ -1006,7 +1016,9 @@ public sealed partial class Workbench : Window
         FitComposerActions(ComposerFields.ActualWidth);
         var sendAction = live switch
         {
+            null when ChatWithoutRepository => "Start chat",
             null => "Start task",
+            { ChatOnly: true } when ChoosingRepository => "Attach and send",
             { CanQueue: true } => "Queue follow-up",
             _ => "Send follow-up"
         };
@@ -1033,7 +1045,7 @@ public sealed partial class Workbench : Window
         SidePane.Visibility = Show(View.SelectedItem == SideTab);
         UpdateTerminal();
         Composer.Visibility = Show(Queued.Visibility == Visibility.Visible || HasSavedPermissions || access?.CanCreate is true &&
-            (detail == null ? access.Targets?.Length > 0 : detail.CanContinue || detail.CanQueue || detail.CanStop));
+            (detail == null ? access.CanStartSession : detail.CanContinue || detail.CanQueue || detail.CanStop));
         ComposerViewport.Visibility = Show((detail != null || callPanel == null) &&
             (Composer.Visibility == Visibility.Visible || QuestionCard.Visibility == Visibility.Visible ||
              ApprovalCard.Visibility == Visibility.Visible || StopNotice.Visibility == Visibility.Visible));

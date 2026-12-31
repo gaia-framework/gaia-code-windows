@@ -1,10 +1,14 @@
 # Native Windows tests
 
+Set `$env:GAIA_SMOKE_IMPORTS = '1'` on a smoke build to run the offscreen GitHub import fixture. It starts with no targets, filters a simulated GitHub catalog, confirms import and refresh, checks that no target was chosen, then disconnects GitHub. It verifies removal cancellation and explicit removal. It uses a loopback peer and makes no GitHub requests. Clear the variable after the run.
+
 Use the [build guide](development.md) first. The standard helper runs xUnit. To test the native controls, use PowerShell 7 from the repository root and set `$app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'`. Use one fixture per launch, clear previous environment overrides and keep live credentials out of screenshots.
 
 For the native control smoke test, run `dotnet build $app -p:GaiaSmoke=true`. This restores the smoke-only audio dependency and copies the synthetic calendar snapshot to the debug output. Start `GaiaCode.exe` under `src/GaiaCode.WinUI/bin/Debug/net10.0-windows10.0.22621.0/win-x64` and inspect the freshly written `smoke.txt` there. The test instantiates the actual window without activating it, selects the diff, summary and passing test output and closes the review. Rebuild without that flag for interactive use. Smoke builds cannot be published.
 
 ## Local fixtures
+
+For the two-process handoff test, set `$env:GAIA_SMOKE_LINKS = [guid]::NewGuid().ToString('N')` and launch the smoke build with `--open-session gaia-code://session/two`. Use a new GUID each time. The first process pairs with a loopback fixture and rejects an unlisted session. A second process redirects a valid session to the first. The fixture then starts a chat, verifies the request omitted workspace fields and attaches a repository only after explicit selection. This test uses a separate routing key and does not register a protocol. The package check validates the installed command in the MSI database. The lifecycle test checks registration and removal inside Windows Sandbox.
 
 Set `GAIA_SMOKE_PUBLICATION=1` to exercise the new-session branch field and GitHub action confirmations in an offscreen WinUI window. A synthetic loopback peer verifies Local Agent and managed creation requests, then receives the confirmed push, draft and ready requests. The test checks the destination and commit, draft title, exact branch confirmation and cancellation. It never connects to GitHub or sends a merge.
 

@@ -90,12 +90,20 @@ public sealed partial class Workbench
                 XamlRoot = Frame.XamlRoot,
                 Content = panel,
                 PrimaryButtonText = "Save",
+                SecondaryButtonText = access?.CanManageRepositories is true ? "Repositories…" : "",
                 CloseButtonText = "Cancel"
             };
-            if (await settingsDialog.ShowAsync() != ContentDialogResult.Primary || peer != connection || closed)
-                return;
-
-            SaveSettings(edit, panel);
+            while (!closed && peer == connection)
+            {
+                var result = await settingsDialog.ShowAsync();
+                if (peer != connection || closed) return;
+                if (result != ContentDialogResult.Secondary)
+                {
+                    if (result == ContentDialogResult.Primary) SaveSettings(edit, panel);
+                    return;
+                }
+                await GuardedAsync(ManageImportsAsync);
+            }
         }
         finally
         {
@@ -272,7 +280,7 @@ public sealed partial class Workbench
 
     private async Task<CodeVoiceTask?> PrepareVoiceTaskAsync(CodeConnection peer, CodeCapabilities capabilities)
     {
-        if (!capabilities.CanCreate || Target.SelectedItem is not CodeTarget target ||
+        if (!capabilities.CanCreate || !ChoosingRepository || Target.SelectedItem is not CodeTarget target ||
             (ActiveModel ?? capabilities.Model) is not { Length: > 0 } model)
         {
             Warn("Select a repository and coding model before starting a voice task.");
@@ -385,7 +393,7 @@ public sealed partial class Workbench
         if (callPanel?.HistoryDisabledByServer is true && catalog.Calls.Length == 0 && catalog.Tts.Length == 0)
             canReadHistory = false;
         VoiceHistory.Visibility = Show(!active && canReadHistory && detail != null && callPanel?.HistoryUnavailable is not true);
-        VoiceButton.Visibility = Show(!active && hasCatalog && speech.Call.Available &&
+        VoiceButton.Visibility = Show(WorkspaceMedia && !active && hasCatalog && speech.Call.Available &&
             (detail != null || access?.CanCreate is true));
         SettingsButton.IsEnabled = !active;
         if (changed)

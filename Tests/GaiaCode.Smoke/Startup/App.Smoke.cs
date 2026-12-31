@@ -11,6 +11,30 @@ public partial class App
         var path = Path.Combine(AppContext.BaseDirectory, "smoke.txt");
         try
         {
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_IMPORTS") == "1")
+            {
+                var workbench = new Workbench("imports");
+                try
+                {
+                    await workbench.VerifyManagedRepositoriesAsync();
+                    await File.WriteAllTextAsync(path, "PASS import, refresh, cancel, disconnect and remove");
+                }
+                finally { workbench.Close(); }
+                return;
+            }
+            if (Guid.TryParseExact(Environment.GetEnvironmentVariable("GAIA_SMOKE_LINKS"), "N", out var links))
+            {
+                var workspace = new Workbench("chat");
+                try
+                {
+                    if (await RedirectSessionAsync(workspace, $"Gaia.Code.QA.{links:N}", RequestedSession)) return;
+                    await workspace.VerifyChatHandoffAsync(RequestedSession);
+                    await File.WriteAllTextAsync(path, "PASS cold and warm handoff, account membership, chat and explicit checkout");
+                }
+                finally { workspace.Close(); }
+                return;
+            }
+
             if (int.TryParse(Environment.GetEnvironmentVariable("GAIA_SMOKE_ENDURANCE"), out int seconds))
             {
                 await File.WriteAllTextAsync(path, await Workbench.VerifyEnduranceAsync(seconds));

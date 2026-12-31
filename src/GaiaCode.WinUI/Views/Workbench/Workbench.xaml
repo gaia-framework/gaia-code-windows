@@ -619,13 +619,32 @@
                                   HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Padding="16,0" Spacing="10">
                             <StackPanel x:Name="StartPanel" Spacing="10" Margin="0,12,0,0">
-                                <Image Source="ms-appx:///Assets/Gaia.png" Width="42" Height="42" AutomationProperties.AccessibilityView="Raw"/>
-                                <TextBlock Text="Where should we start?" Style="{StaticResource TitleTextBlockStyle}"
+                                <Image x:Name="StartLogo" Source="ms-appx:///Assets/Gaia.png" Width="42" Height="42" AutomationProperties.AccessibilityView="Raw"/>
+                                <TextBlock x:Name="StartHeading" Text="Where should we start?" Style="{StaticResource TitleTextBlockStyle}"
                                            TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,8" AutomationProperties.HeadingLevel="Level1"/>
                                 <TextBlock x:Name="NewSessionProject" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                <TextBlock Text="Repository" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <ComboBox x:Name="Target" AutomationProperties.Name="Repository" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,8,32,8"
+                                <StackPanel x:Name="ChatOptions" Spacing="5" Visibility="Collapsed">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" SizeChanged="FitRepositoryOptions">
+                                        <Button x:Name="UseRepository" Click="ChooseRepository">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <FontIcon x:Name="RepositoryIcon" Glyph="&#xE8B7;" FontSize="15"/>
+                                                <TextBlock x:Name="RepositoryLabel" Text="Choose repository"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="ImportGitHub" Visibility="Collapsed" Click="ManageGitHub"
+                                                AutomationProperties.Name="Import or manage GitHub repositories">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <FontIcon Glyph="&#xE896;" FontSize="15"/>
+                                                <TextBlock Text="Import from GitHub"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                    <TextBlock x:Name="ChatHint" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                                <TextBlock x:Name="RepositoryHeading" Text="Repository" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                <Grid x:Name="RepositoryRow" ColumnDefinitions="*,Auto">
+                                    <ComboBox x:Name="Target" AutomationProperties.Name="Repository" PlaceholderText="Choose repository" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,8,32,8"
                                               ToolTipService.ToolTip="{Binding SelectedItem.Caption, ElementName=Target}" SelectionChanged="TargetChanged">
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate>

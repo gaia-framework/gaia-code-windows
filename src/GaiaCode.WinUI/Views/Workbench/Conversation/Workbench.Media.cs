@@ -19,6 +19,7 @@ public sealed partial class Workbench
     private string[] kinds = [];
     private CodeCapabilities? mediaCapabilities;
     private string? mediaModel;
+    private bool workspaceMedia;
 
     private void ConnectAttachments(object sender, RoutedEventArgs args)
     {
@@ -50,7 +51,7 @@ public sealed partial class Workbench
         var canCompose = access?.CanCreate is true && (detail == null || detail.CanContinue || detail.CanQueue);
         UpdateMediaFormats();
 
-        var offered = canCompose && access?.MediaInputs?.Count > 0;
+        var offered = canCompose && WorkspaceMedia && access?.MediaInputs?.Count > 0;
         Attach.Visibility = Show(offered);
         Attach.IsEnabled = offered && Prompt.IsEnabled && !choosingMedia && kinds.Length != 0;
         var wasEmpty = SelectedMedia.Visibility == Visibility.Collapsed;
@@ -72,10 +73,11 @@ public sealed partial class Workbench
 
     private void UpdateMediaFormats()
     {
-        if (ReferenceEquals(mediaCapabilities, access) && mediaModel == ActiveModel) return;
+        if (ReferenceEquals(mediaCapabilities, access) && mediaModel == ActiveModel && workspaceMedia == WorkspaceMedia) return;
         mediaCapabilities = access;
         mediaModel = ActiveModel;
-        kinds = access?.MediaFor(mediaModel) ?? [];
+        workspaceMedia = WorkspaceMedia;
+        kinds = WorkspaceMedia ? access?.MediaFor(mediaModel) ?? [] : [];
         string hint = kinds.Length == 0 ? "Choose a model with media support." : $"Attach {string.Join(", ", kinds)}";
         if (kinds.Contains("image")) hint += " or paste an image (Ctrl+V)";
         ToolTipService.SetToolTip(Attach, hint);
@@ -87,6 +89,7 @@ public sealed partial class Workbench
         Steer.Visibility = Show(steer);
         var (placeholder, accessibleName) = (detail?.CanQueue, steer) switch
         {
+            (null, _) when ChatWithoutRepository => ("Ask a question or plan a change…", "Start chat"),
             (null, _) => ("Describe a task…", "Task"),
             (true, true) => ("Steer this task or queue a follow-up…", "Task guidance or follow-up"),
             (false, true) => ("Steer this task…", "Task guidance or follow-up"),

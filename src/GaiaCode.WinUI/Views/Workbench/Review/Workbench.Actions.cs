@@ -75,8 +75,8 @@ public sealed partial class Workbench
     private async void Submit(object sender, RoutedEventArgs args)
     {
         if (access?.CanCreate is not true || connection is not { } peer || !CanSubmitDraft()) return;
-        var target = detail == null ? Target.SelectedItem as CodeTarget : null;
-        if (detail == null && target == null) return;
+        if (!CanSendToSelection) return;
+        var target = ChoosingRepository ? Target.SelectedItem as CodeTarget : null;
         string? branchName = null;
         if (target != null && !TryTaskBranch(target, out branchName)) return;
         var model = access.CanChooseModel(detail) ? Generation.Model : null;
@@ -161,8 +161,13 @@ public sealed partial class Workbench
         };
         var next = detail switch
         {
+            { ChatOnly: true } chat when request.Target != null => await peer.Sessions.AttachRepositoryAsync(
+                access!, chat, key, new(request.Target, request.BranchName, request.Checkout, request.Base),
+                request.Text, request.Model, request.Reasoning),
             { } prior => await peer.Sessions.SubmitTurnAsync(prior.Id, key, prior.Version,
                 request.Text, options, prior.CanQueue ? prior.Attempt : null),
+            null when request.Target == null && ChatWithoutRepository => await peer.Sessions.StartChatAsync(
+                access!, key, request.Text, request.Model, request.Reasoning),
             null when request.Target == null => throw new InvalidDataException("Choose a repository to start a task."),
             null when request.Base != null => await peer.CreateLocalTurnAsync(
                 key, request.Target, request.Text, request.Base, options, agents),
@@ -175,8 +180,9 @@ public sealed partial class Workbench
         Prompt.Text = "";
         TaskBranch.Text = "";
         ResetFiles();
+        useRepository = false;
         Accept(next);
-        if (request.Target == null)
+        if (request.Id != null)
             ReturnToLatest();
         else
             await OrganizeNewSessionAsync(next.Id, project);

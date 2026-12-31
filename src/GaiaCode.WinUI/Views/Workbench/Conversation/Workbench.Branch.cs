@@ -28,12 +28,12 @@ public sealed partial class Workbench
     private void RefreshBranchOptions()
     {
         if (BranchCaption == null) return;
-        var target = Target.SelectedItem as CodeTarget;
-        if (detail == null) Checkout.Select(target);
+        var target = ChoosingRepository ? Target.SelectedItem as CodeTarget : null;
+        if (ChoosingRepository) Checkout.Select(target);
         var choice = BranchSelection(target);
         var options = Checkout.Value;
         var canName = access is { CustomBranches: true } || choice.Name != null;
-        var visible = detail == null && (canName || target?.RelatedTargetIds?.Length > 0 ||
+        var visible = ChoosingRepository && (canName || target?.RelatedTargetIds?.Length > 0 ||
             target?.BaseBranches?.Length > 1 || options.BaseBranch != null || options.AdditionalTargetIds != null);
         BranchOptions.Visibility = BranchSummary.Visibility = Show(visible);
         var issue = choice.Issue ?? (target == null ? null : Checkout.Issue(target, access));
@@ -65,7 +65,7 @@ public sealed partial class Workbench
         if (!request.Finish() || closed) return;
         BranchLoading.IsActive = false;
         BranchLoading.Visibility = Visibility.Collapsed;
-        if (connection != peer || detail != null || Target.SelectedItem is not CodeTarget current ||
+        if (connection != peer || !ChoosingRepository || Target.SelectedItem is not CodeTarget current ||
             current.Id != target.Id || current.Branch != target.Branch) return;
         var live = Checkout.UpdateBranches(current, result);
         branchNotice = (live, result, legacy) switch
@@ -213,7 +213,7 @@ public sealed partial class Workbench
 
     private void SelectStartingBranch(string start)
     {
-        if (updatingCheckout || detail != null || Target.SelectedItem is not CodeTarget target || !BranchChoices.IsOpen) return;
+        if (updatingCheckout || !ChoosingRepository || Target.SelectedItem is not CodeTarget target || !BranchChoices.IsOpen) return;
         if (!Checkout.StartingBranches(target).Contains(start)) return;
         Checkout.SetBase(start == target.Branch ? null : start);
         RefreshBranchOptions();
@@ -226,7 +226,7 @@ public sealed partial class Workbench
 
     private void ChangeRepositoryScope()
     {
-        if (updatingCheckout || !BranchFlyout.IsOpen || detail != null) return;
+        if (updatingCheckout || !BranchFlyout.IsOpen || !ChoosingRepository) return;
         var pick = !AllEligible.IsChecked.GetValueOrDefault();
         RepositoryChoices.IsEnabled = pick;
         Checkout.SetRepositories(pick ? RepositoryChoices.SelectedItems.OfType<CodeTarget>()

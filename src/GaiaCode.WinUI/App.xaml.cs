@@ -50,8 +50,7 @@ public partial class App : Application
             Exit();
             return;
         }
-        workbench.Activate();
-        workbench.StartTray();
+        _ = LaunchWorkspaceAsync(workbench);
 #endif
     }
 }

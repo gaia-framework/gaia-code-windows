@@ -13,12 +13,12 @@ public sealed partial class Workbench
     private (string? Session, long? Version, string? Target, bool? Local, CodePermissions? Permissions,
         bool Debug, bool Paired, string Eligible)? permissionOwner;
 
-    private string? SessionAccess => detail == null ? Checkout.Value.AccessMode : detail.AccessMode;
+    private string? SessionAccess => ChoosingRepository ? Checkout.Value.AccessMode : detail?.AccessMode;
 
-    private bool CanChoosePermissions => access is { CanCreate: true } && SessionAccess != "read" &&
+    private bool CanChoosePermissions => access is { CanCreate: true } && WorkspaceMedia && SessionAccess != "read" &&
         (detail == null || detail.CanContinue);
 
-    private string? RequestedDelegation => detail == null && SessionAccess != "read" &&
+    private string? RequestedDelegation => detail == null && ChoosingRepository && SessionAccess != "read" &&
         DelegationPicker.SelectedItem is DelegationMode mode
         && access?.SupportsDelegation(mode.Id) is true ? mode.Id : null;
 
@@ -64,7 +64,7 @@ public sealed partial class Workbench
     {
         get
         {
-            var id = detail == null ? (Target.SelectedItem as CodeTarget)?.Id : detail.TargetId;
+            var id = ChoosingRepository ? (Target.SelectedItem as CodeTarget)?.Id : detail?.TargetId;
             return access?.Targets?.FirstOrDefault(target => target.Id == id);
         }
     }
@@ -87,7 +87,7 @@ public sealed partial class Workbench
     private void UpdatePermissions()
     {
         var target = PermissionTarget;
-        if (detail == null) Checkout.Select(target);
+        if (ChoosingRepository) Checkout.Select(target);
         var paired = access?.SessionPermissions is true;
         var names = paired ? EligibleNames(target) : [];
         var eligible = string.Join(", ", names);
@@ -127,7 +127,7 @@ public sealed partial class Workbench
         {
             var mode = SessionAccess;
             var choices = target?.AccessModes ?? [];
-            var editable = detail == null && access is { CanCreate: true };
+            var editable = ChoosingRepository && access is { CanCreate: true };
             var shown = false;
             foreach (var radio in new[] { ReadMode, WorkspaceMode, FullMode })
             {
@@ -154,7 +154,7 @@ public sealed partial class Workbench
 
     private void AccessLevelChanged(object sender, RoutedEventArgs args)
     {
-        if (settingAccess || detail != null || sender is not RadioButton { Tag: string mode } ||
+        if (settingAccess || !ChoosingRepository || sender is not RadioButton { Tag: string mode } ||
             !(PermissionTarget?.AccessModes ?? []).Contains(mode)) return;
         Checkout.SetAccess(mode);
         DebugOff.IsChecked = AskRequired.IsChecked = true;
@@ -184,7 +184,7 @@ public sealed partial class Workbench
     private bool UpdateDelegationChoices()
     {
         var modes = DelegationMode.Choices(access, detail);
-        var offered = modes.Length > 0 && SessionAccess != "read";
+        var offered = WorkspaceMedia && modes.Length > 0 && SessionAccess != "read";
         var before = DelegationPicker.ItemsSource as DelegationMode[];
         if (before == null || !before.SequenceEqual(modes))
         {

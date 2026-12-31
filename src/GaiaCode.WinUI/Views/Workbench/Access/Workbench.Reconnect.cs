@@ -26,7 +26,7 @@ public sealed partial class Workbench
         string Prompt, string? Model, ReasoningOption? Effort, string Comment, string? Revision, CodeFile? File, EditorDraft? Fallback,
         string? QuestionId, string Answer, QuestionGroup? Group, SteeringRequest? PendingSteer,
         PromptAttachment[] Attachments, string? Delegation, string? AgentWorkspace, bool? LocalTarget, string? BranchName,
-        CodeCheckoutOptions? Checkout = null);
+        CodeCheckoutOptions? Checkout = null, string? AttachTarget = null);
     private Resume? resume;
 
     private void OnWindowActivated(object sender, WindowActivatedEventArgs args) =>
@@ -148,8 +148,8 @@ public sealed partial class Workbench
             resume = new(pairedEndpoint, scope, detail?.Id, target, Prompt.Text,
                 ActiveModel, ViewModel.Reasoning.Current, Comment.Text, detail?.Review?.Revision, dirty ? opened : null, fallback,
                 displayedQuestion?.Id, AgentAnswer.Text, group, pendingSteer, ViewModel.Attachments.Items,
-                RequestedDelegation, RequestedAgentWorkspace, PermissionTarget?.Local, detail == null ? TaskBranch.Text : null,
-                detail == null ? Checkout.Value : null);
+                RequestedDelegation, RequestedAgentWorkspace, PermissionTarget?.Local, ChoosingRepository ? TaskBranch.Text : null,
+                ChoosingRepository ? Checkout.Value : null, CanAttachRepository ? PermissionTarget?.Id : null);
         }
 
         Workspace.Visibility = Visibility.Collapsed;
@@ -165,22 +165,24 @@ public sealed partial class Workbench
 
     private async Task ResumeAsync(Resume prior)
     {
-        if (prior.Id == null)
+        if (prior.Id != null)
         {
-            Target.SelectedItem = access?.Targets?.FirstOrDefault(target => target.Id == prior.Target);
+            await OpenAsync(prior.Id);
+            if (detail == null || detail.Id != prior.Id || detail.TargetId != prior.Target) return;
+        }
+        if (prior.Id == null || CanAttachRepository)
+        {
+            var selected = prior.Id == null ? prior.Target : prior.AttachTarget;
+            useRepository = prior.Checkout != null || selected != null;
+            Target.SelectedItem = access?.Targets?.FirstOrDefault(target => target.Id == selected);
             if (Target.SelectedItem is CodeTarget target && prior.Checkout is { } checkout)
             {
                 Checkout.Restore(target, checkout);
                 UpdatePermissions();
             }
             TaskBranch.Text = prior.BranchName ?? "";
-            RefreshBranchOptions();
-            if (Target.SelectedItem == null) Warn("Choose a repository for your restored draft.");
-        }
-        else
-        {
-            await OpenAsync(prior.Id);
-            if (detail == null || detail.Id != prior.Id || detail.TargetId != prior.Target) return;
+            Render();
+            if (ChoosingRepository && Target.SelectedItem == null) Warn("Choose a repository for your restored draft.");
         }
         RestoreComposer(prior);
         if (detail == null) return;
