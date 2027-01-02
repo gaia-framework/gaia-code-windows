@@ -249,6 +249,7 @@ public sealed partial class Workbench : Window
                 return;
             }
 
+            if (!await RememberWorkspaceAsync()) return;
             resume = null;
             if (connection != null)
                 await DisconnectAsync(preserveDrafts: true);
@@ -301,14 +302,27 @@ public sealed partial class Workbench : Window
     private async Task ConnectAsync(Uri endpoint, string code)
     {
         var candidate = await CodeConnection.PairAsync(endpoint, code);
+        if (closed)
+        {
+            await RevokeAsync(candidate);
+            return;
+        }
+        if (StaySignedIn.IsChecked.GetValueOrDefault() && await EnrollAsync(endpoint, candidate)) return;
+        await EnterWorkspaceAsync(endpoint, candidate);
+    }
+
+    private async Task EnterWorkspaceAsync(Uri endpoint, CodeConnection candidate)
+    {
         try
         {
-            var capabilities = await candidate.Sessions.DiscoverAsync();
+            var capabilities = await candidate.Sessions.RefreshCapabilitiesAsync();
             if (capabilities?.CanReview is not true)
                 throw new InvalidDataException("Code unavailable.");
 
+            await MatchRegistrationAsync(endpoint, capabilities.DraftScope);
             var list = await candidate.Sessions.ListAsync();
-            if (capabilities.Projects) navigator.Load(await candidate.ProjectsAsync());
+            if (capabilities.Projects || capabilities.Archive)
+                navigator.Load(await LoadOrganizationAsync(candidate));
             access = capabilities;
             ViewModel.ReplaceSessions(list);
             ScheduleSidebarRead(list.Length);
@@ -316,7 +330,8 @@ public sealed partial class Workbench : Window
         }
         catch
         {
-            await RevokeAsync(candidate);
+            if (registration != null) candidate.Dispose();
+            else await RevokeAsync(candidate);
             throw;
         }
 
@@ -324,6 +339,7 @@ public sealed partial class Workbench : Window
         catalogLoad = DiscoverSpeechAsync(candidate);
         pairing.RecordInput(DateTimeOffset.UtcNow);
         pairing.Schedule(DateTimeOffset.UtcNow, candidate.ExpiresAt, candidate.Renewable);
+        SetDisconnectLabel();
         ServerName.Text = endpoint.Authority;
         ToolTipService.SetToolTip(WorkspaceTools, $"Connected to {endpoint.Authority} · Workspace tools");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(WorkspaceTools, $"Connected to {endpoint.Authority}. Workspace tools");
@@ -334,10 +350,15 @@ public sealed partial class Workbench : Window
         RefreshProjects();
         Render();
         timer.Start();
+        await OpenInitialSessionAsync(access);
+    }
+
+    private async Task OpenInitialSessionAsync(CodeCapabilities capabilities)
+    {
         var requested = pendingLink;
         pendingLink = null;
         if (resume is { } prior && pairedEndpoint == prior.Endpoint && prior.Scope == AccountScope &&
-            (prior.Id == null && access.CanCreate || sessions.Any(item => item.Id == prior.Id && item.TargetId == prior.Target)))
+            (prior.Id == null && capabilities.CanCreate || sessions.Any(item => item.Id == prior.Id && item.TargetId == prior.Target)))
         {
             await ResumeAsync(prior);
             resume = null;
@@ -350,6 +371,7 @@ public sealed partial class Workbench : Window
             await OpenListedSessionAsync(requested, sessions);
             return;
         }
+        if (await RestoreBookmarkAsync()) return;
         if (Sessions.Items.OfType<SessionRow>().FirstOrDefault() is { } first)
             await OpenAsync(first.Session.Id);
     }
@@ -357,18 +379,20 @@ public sealed partial class Workbench : Window
     private async void SignOut(object sender, RoutedEventArgs args)
         => await GuardedAsync(async () =>
         {
-            if ((group?.HasLocalChanges is true || windowGroups.Count > 0 || await HasInactiveDraftsAsync()) &&
+            if (registration != null && !await ConfirmAsync("Sign out and forget this device?",
+                "This removes this PC’s key and saved drafts. Running tasks continue. Other devices stay signed in.", "Sign out")) return;
+            if (registration == null && (group?.HasLocalChanges is true || windowGroups.Count > 0 || await HasInactiveDraftsAsync()) &&
                 !await ConfirmAsync("Disconnect and remove saved drafts?",
                 "Disconnecting removes drafts on this PC for every task under this account and server. Save any edits you want to keep first.",
                 "Disconnect")) return;
             if (!await MayLeaveAsync()) return;
-            await DisconnectAsync();
+            await DisconnectAsync(preserveDrafts: false, signOut: true);
             resume = null;
         });
 
-    private Task DisconnectAsync() => DisconnectAsync(preserveDrafts: false);
+    private Task DisconnectAsync() => DisconnectAsync(preserveDrafts: registration != null);
 
-    private async Task DisconnectAsync(bool preserveDrafts)
+    private async Task DisconnectAsync(bool preserveDrafts, bool signOut = false)
     {
         await EndSpeechAsync();
         await EndDraftAccessAsync(preserveDrafts);
@@ -383,7 +407,7 @@ public sealed partial class Workbench : Window
         Forget.Visibility = Visibility.Collapsed;
         access = null;
         ViewModel.Disconnect();
-        ActiveOnly.IsChecked = AttentionOnly.IsChecked = Archived.IsChecked = false;
+        ReadyOnly.IsChecked = ActiveOnly.IsChecked = AttentionOnly.IsChecked = Archived.IsChecked = false;
         SessionFilter.ItemsSource = null;
         Project.ItemsSource = null;
         ProjectList.Visibility = Visibility.Visible;
@@ -399,7 +423,13 @@ public sealed partial class Workbench : Window
         Entry.Visibility = Visibility.Visible;
         ResetWorkspace();
         Render();
-        if (previous != null && !await RevokeAsync(previous))
+        if (registration != null)
+        {
+            previous?.Dispose();
+            if (signOut) await ForgetRegistrationAsync();
+            else if (!closing) ShowRegistration();
+        }
+        else if (previous != null && !await RevokeAsync(previous))
             Warn("Disconnected on this device. Server revocation could not be confirmed.");
     }
 
@@ -450,6 +480,7 @@ public sealed partial class Workbench : Window
 
     private async Task HandleOperationFailureAsync(Exception error, bool submitting)
     {
+        if (ExplainVerification(error)) return;
         if (connection != null && error is (GaiaApiException { StatusCode: HttpStatusCode.Unauthorized }
             or HttpRequestException { StatusCode: HttpStatusCode.Unauthorized }))
         {
@@ -460,13 +491,12 @@ public sealed partial class Workbench : Window
         {
             resume = null;
             await DisconnectAsync();
-            Warn("Access is unavailable. Check your endpoint and pair with a fresh code.");
+            Warn(registration != null ? "Workspace access changed. Reconnect to see your available tasks." :
+                "Access is unavailable. Check your endpoint and pair with a fresh code.");
         }
         else if (connection == null)
             Warn("Couldn’t connect. Check the HTTPS or loopback API endpoint and enter a fresh pairing code.");
-        else if (submitting && ViewModel.Attachments.HasItems &&
-            error is GaiaApiException { StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.UnsupportedMediaType or
-                HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.UnprocessableEntity })
+        else if (AttachmentRejected(error, submitting))
         {
             Warn("The server could not accept these attachments. Check the model, file sizes and formats. Your draft is still here.");
         }
@@ -481,6 +511,13 @@ public sealed partial class Workbench : Window
             Warn(UnconfirmedOperationMessage(error));
         }
     }
+
+    private bool AttachmentRejected(Exception error, bool submitting) =>
+        submitting && ViewModel.Attachments.HasItems && error is GaiaApiException
+        {
+            StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.UnsupportedMediaType or
+                HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.UnprocessableEntity
+        };
 
     private string UnconfirmedOperationMessage(Exception error) => error switch
     {
@@ -514,10 +551,12 @@ public sealed partial class Workbench : Window
         busy = value;
         Progress.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
         Endpoint.IsEnabled = !value && resume == null;
+        ReturnButton.IsEnabled = TemporaryButton.IsEnabled = ForgetDevice.IsEnabled = StaySignedIn.IsEnabled = !value;
         Renew.IsEnabled = Forget.IsEnabled = Ticket.IsEnabled = ConnectButton.IsEnabled = Refresh.IsEnabled = Disconnect.IsEnabled =
             Sessions.IsEnabled = Create.IsEnabled = !value;
         AddProject.IsEnabled = ManageProject.IsEnabled = QuickPinProject.IsEnabled = !value;
-        ActiveOnly.IsEnabled = AttentionOnly.IsEnabled = Archived.IsEnabled = SessionFilter.IsEnabled = Project.IsEnabled =
+        ReadyOnly.IsEnabled = ClearAttention.IsEnabled = ActiveOnly.IsEnabled =
+            AttentionOnly.IsEnabled = Archived.IsEnabled = SessionFilter.IsEnabled = Project.IsEnabled =
             Pin.IsEnabled = Move.IsEnabled = Scope.IsEnabled = Patch.IsEnabled =
             SidePane.IsHitTestVisible = !value;
         UpdateControls();
@@ -548,6 +587,7 @@ public sealed partial class Workbench : Window
         RefreshFollowUpActions();
         Recover.IsEnabled = InspectRetained.IsEnabled = Archive.IsEnabled = Worktree.IsEnabled = CheckWorkspace.IsEnabled = discoverable;
         Commit.IsEnabled = Push.IsEnabled = discoverable && !stale;
+        UpdateRecoveryControls(discoverable);
         UpdateSubmitButtons();
         View.IsEnabled = !busy && !dirty;
         UpdateFileControls(interactive && available && CanSwitchFile);
@@ -673,7 +713,7 @@ public sealed partial class Workbench : Window
         }
 
         var list = await connection.Sessions.ListAsync();
-        navigator.Load(next.Projects ? await connection.ProjectsAsync() : null);
+        navigator.Load(next.Projects || next.Archive ? await connection.ProjectsAsync() : null);
         var selected = list.FirstOrDefault(item => item.Id == detail?.Id);
         access = next;
         ViewModel.ReplaceSessions(list);
@@ -682,7 +722,7 @@ public sealed partial class Workbench : Window
         RefreshTargets(next);
         if (selected != null)
         {
-            await RefreshSelectedSessionAsync(connection, selected, next);
+            await RefreshSelectedSessionAsync(connection, selected);
         }
         else if (detail != null)
         {
@@ -710,7 +750,7 @@ public sealed partial class Workbench : Window
         else Target.SelectedItem = previous ?? (next.RepositoryOptional ? null : next.Targets?.FirstOrDefault());
     }
 
-    private async Task RefreshSelectedSessionAsync(CodeConnection peer, CodeSession selected, CodeCapabilities capabilities)
+    private async Task RefreshSelectedSessionAsync(CodeConnection peer, CodeSession selected)
     {
         var nextDetail = await peer.Sessions.GetAsync(selected.Id);
         if (closed || peer != connection || detail?.Id != selected.Id) return;
@@ -719,7 +759,7 @@ public sealed partial class Workbench : Window
         var path = opened?.Path;
         if (dirty || changed) ResetFiles();
         Accept(nextDetail);
-        if (HasLocalWorktree && capabilities.WorktreeStatus) await VerifyLocalAsync();
+        await VerifyLocalAsync();
         if (previousScope is not ("branch" or "range") && review.Scope != previousScope && Scope.Visibility == Visibility.Visible)
         {
             Scope.SelectedItem = ReviewViewModel.Scopes.First(item => item.Key == previousScope);
@@ -934,7 +974,8 @@ public sealed partial class Workbench : Window
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(RepositoryMenu, scope);
         ToolTipService.SetToolTip(RepositoryMenu, scope);
         BackToConversation.Visibility = Show(VisibleParent() != null);
-        WorktreeActions.Visibility = Worktree.Visibility = Show(HasLocalWorktree);
+        WorktreeActions.Visibility = Show(HasLocalWorktree || CanVerifyWorktree);
+        Worktree.Visibility = Show(HasLocalWorktree);
         UpdatePermissions();
         Observe(RenderEvidenceAsync(live), "Couldn’t display the browser captures.");
         ConversationBody.Visibility = Show(live != null);
@@ -945,7 +986,7 @@ public sealed partial class Workbench : Window
         RenderWorkspaceTabs(live, interactive);
         Discussion.Visibility = Show(conversation.Discussion.Length > 0);
         InspectRetained.Visibility = Show(access?.Allows(live, "snapshot") is true);
-        Recover.Visibility = Show(access?.Allows(live, "recover") is true);
+        Recover.Visibility = Show(access?.Allows(live, "recover") ?? false);
         UpdateRevisionActions(live);
         UpdateReviewChecks();
         RenderComposer(live, create);
@@ -979,7 +1020,7 @@ public sealed partial class Workbench : Window
         SessionsTitle.Visibility = Show(!create);
         RoutinesButton.Visibility = Show(access?.CanRunRoutines is true);
         LinkedButton.Visibility = Show(access is { Available: true, Projects: true, CanReview: true });
-        HostedChecks.Visibility = Show(access?.CanInspectCi(live) is true);
+        HostedChecks.Visibility = Show(access?.CanInspectCi(live) ?? false);
         RebaseBranch.Visibility = Show(access?.CanRebase(live) is true);
         RenderRepositoryPicker(create, live);
         Grid.SetRow(ComposerViewport, live == null ? 1 : 2);

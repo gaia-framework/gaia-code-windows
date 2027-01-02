@@ -71,6 +71,17 @@
         <ScrollViewer Grid.Row="2" x:Name="Entry" MaxWidth="504" HorizontalContentAlignment="Stretch"
                       HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="16" Padding="24,32">
+                <StackPanel x:Name="ReturnDevice" Spacing="12" Visibility="Collapsed">
+                    <TextBlock x:Name="ReturnHeading" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap"
+                               AutomationProperties.HeadingLevel="Level1"/>
+                    <TextBlock x:Name="ReturnMessage" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock x:Name="MatchingCode" FontSize="32" CharacterSpacing="120" HorizontalAlignment="Center"/>
+                    <Button x:Name="ReturnButton" Click="ResumeDevice" Content="Reconnect" HorizontalAlignment="Stretch"
+                            Style="{StaticResource AccentButtonStyle}"/>
+                    <Button x:Name="TemporaryButton" Click="UseTemporary" Content="Switch to a new temporary pairing" HorizontalAlignment="Stretch"/>
+                    <Button x:Name="ForgetDevice" Click="SignOut" Content="Sign out and forget this device" HorizontalAlignment="Stretch"/>
+                </StackPanel>
+                <StackPanel x:Name="PairForm" Spacing="16">
                 <StackPanel Spacing="8">
                     <TextBlock x:Name="PairHeader" Text="Connect a workspace" TextWrapping="Wrap"
                                Style="{StaticResource TitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level1"/>
@@ -84,15 +95,20 @@
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     </Grid>
                 </StackPanel>
-                <TextBox x:Name="Endpoint" KeyDown="PairKeyDown" Header="GAIA API endpoint" PlaceholderText="https://your-server/api/v1"
+                <TextBox x:Name="Endpoint" KeyDown="PairKeyDown" TextChanged="EndpointChanged" LostFocus="ReadDevicePolicy" Header="GAIA API endpoint" PlaceholderText="https://your-server/api/v1"
                          IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
                 <PasswordBox x:Name="Ticket" KeyDown="PairKeyDown" Header="Pairing code" PlaceholderText="One-time code" MaxLength="256"/>
+                <StackPanel x:Name="TrustChoice" Spacing="4" Visibility="Collapsed">
+                    <CheckBox x:Name="StaySignedIn" Content="Stay signed in on this PC" IsChecked="False"/>
+                    <TextBlock x:Name="TrustDetails" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"/>
+                </StackPanel>
                 <StackPanel Spacing="10">
                     <Button x:Name="ConnectButton" Click="Pair" Style="{StaticResource AccentButtonStyle}" Content="Connect"
                             HorizontalAlignment="Stretch" MinHeight="38"/>
                     <Button x:Name="Forget" Visibility="Collapsed" Content="Forget workspace" Click="SignOut" HorizontalAlignment="Stretch"/>
-                    <TextBlock Text="This window uses temporary access. Your task history stays on the server." TextWrapping="Wrap"
+                    <TextBlock Text="Temporary access ends when you quit or your pairing expires. Your task history stays on the server." TextWrapping="Wrap"
                                HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
                 </StackPanel>
                 <TextBlock Text="On this PC" Margin="0,10,0,-6" Style="{StaticResource BodyStrongTextBlockStyle}"/>
                 <Grid x:Name="LocalActions" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto"
@@ -244,7 +260,7 @@
                                                Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                 </Grid>
                             </Grid>
-                            <Grid Grid.Row="3" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="6" SizeChanged="FitSidebar">
+                            <Grid Grid.Row="3" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="6" SizeChanged="FitSidebar">
                                 <TextBlock x:Name="SessionHeading" Text="Recent" Margin="6,0,0,0" VerticalAlignment="Center"
                                            TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}"/>
@@ -252,9 +268,15 @@
                                 <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" ColumnSpacing="6">
                                     <ToggleButton x:Name="ActiveOnly" Visibility="Collapsed" Click="ChooseActive" Margin="0,6,0,0"
                                                   FontSize="12" Padding="8,3" ToolTipService.ToolTip="Show queued, running and stopping sessions"/>
+                                    <Button x:Name="ClearAttention" Grid.Column="1" Visibility="Collapsed" Click="ClearAttentionClick"
+                                            Content="Clear filter" FontSize="12" Padding="8,3" Margin="0,6,0,0"
+                                            AutomationProperties.Name="Clear the Needs you filter"/>
                                     <ToggleButton x:Name="AttentionOnly" Grid.Column="1" Visibility="Collapsed" Click="ChooseAttention" Margin="0,6,0,0"
-                                                  FontSize="12" Padding="8,3" ToolTipService.ToolTip="Show questions, approvals and blocked sessions"/>
+                                                  FontSize="12" Padding="8,3" ToolTipService.ToolTip="Show questions, approvals, blockers and unacknowledged failures"/>
                                 </Grid>
+                                <ToggleButton x:Name="ReadyOnly" Grid.Row="2" Grid.ColumnSpan="2" Click="ChooseReady"
+                                              Visibility="Collapsed" FontSize="12" Padding="8,3" Margin="0,6,0,0"
+                                              ToolTipService.ToolTip="Show sessions ready for review, including failed checks"/>
                             </Grid>
                             <ListView x:Name="Sessions" Grid.Row="4" Margin="-4,0" Padding="0,0,0,4" IsItemClickEnabled="True" ItemClick="OpenSession" SelectionMode="Single" AutomationProperties.Name="Sessions">
                                 <ListView.ItemTemplate>
@@ -500,6 +522,18 @@
                                     <StackPanel x:Name="LatestAnswer">
                                         <controls:ReplyText x:Name="TurnSummary" Text="{x:Bind ViewModel.Conversation.TurnSummary, Mode=OneWay}"/>
                                         <controls:ReplyActions x:Name="TurnActions" Loaded="ConnectAnswer"/>
+                                    </StackPanel>
+                                    <StackPanel x:Name="FailurePanel" Visibility="Collapsed" Padding="12" Spacing="8" CornerRadius="6"
+                                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                                        <TextBlock x:Name="FailureSummary" TextWrapping="Wrap" FontWeight="SemiBold"
+                                                   AutomationProperties.LiveSetting="Polite" AutomationProperties.HeadingLevel="Level3"/>
+                                        <TextBlock x:Name="FailureAdvice" TextWrapping="Wrap"/>
+                                        <Button x:Name="FailureChanges" Content="View changes" Click="OpenPane"/>
+                                        <Button x:Name="RetryVerification" Content="Retry check" Click="RetryVerificationClick"/>
+                                        <Button x:Name="FailureContinue" Content="Continue" Click="ContinueFailure"
+                                                AutomationProperties.Name="Continue with new instructions in this session"/>
+                                        <Button x:Name="FailureAcknowledge" Click="AcknowledgeClick"/>
+                                        <Button x:Name="FailureArchive" Click="ArchiveCurrent"/>
                                     </StackPanel>
                                     <Button x:Name="InspectRetained" Visibility="Collapsed" Content="Inspect retained changes" Click="InspectRetainedClick"/>
                                     <Button x:Name="Recover" Visibility="Collapsed" Content="Verify retained checkout…" Click="RecoverClick"/>

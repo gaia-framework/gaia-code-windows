@@ -11,6 +11,12 @@ public partial class App
         var path = Path.Combine(AppContext.BaseDirectory, "smoke.txt");
         try
         {
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_DEVICE") == "1")
+            {
+                await Workbench.VerifyTrustedDeviceAsync();
+                await File.WriteAllTextAsync(path, "PASS opt-in, pending, CNG proof, re-open, encrypted draft, refresh, offline removal");
+                return;
+            }
             if (Environment.GetEnvironmentVariable("GAIA_SMOKE_IMPORTS") == "1")
             {
                 var workbench = new Workbench("imports");
@@ -27,7 +33,7 @@ public partial class App
                 var workspace = new Workbench("chat");
                 try
                 {
-                    if (await RedirectSessionAsync(workspace, $"Gaia.Code.QA.{links:N}", RequestedSession)) return;
+                    if (await RedirectSessionAsync(workspace, $"Gaia.Code.QA.{links:N}")) return;
                     await workspace.VerifyChatHandoffAsync(RequestedSession);
                     await File.WriteAllTextAsync(path, "PASS cold and warm handoff, account membership, chat and explicit checkout");
                 }
@@ -263,6 +269,17 @@ public partial class App
                     "approval switching, draft retention, new prompt position, resize, grouped keyboard navigation, " +
                     "editable review, dynamic options, five questions and 4,000-character draft, " +
                     "skip and undo, encrypted draft recovery, merged voice drafts and one submission");
+            }
+            finally { workspace.Close(); }
+        }
+        else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_LOCAL_RETRY") == "1")
+        {
+            var workspace = new Workbench("local-retry");
+            try
+            {
+                await workspace.VerifyLocalRetryAsync();
+                await File.WriteAllTextAsync(path, "PASS WinUI local retry blocked on changed and offline worktrees, " +
+                    "fresh check ran once, failure panel cleared, draft preserved");
             }
             finally { workspace.Close(); }
         }

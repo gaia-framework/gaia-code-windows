@@ -11,14 +11,14 @@ namespace GaiaCode.Views;
 
 public sealed partial class Workbench
 {
-    private async Task<bool> MayLeaveAsync()
+    private async Task<bool> MayLeaveAsync(bool keepMessage = false)
     {
         if (resume != null)
             return await ConfirmAsync("Forget this workspace?", "Any drafts held for reconnection will be discarded.", "Forget");
         if (group != null)
             await StoreGroupAsync(debounce: false);
 
-        if (!dirty && !ViewModel.Attachments.HasItems && string.IsNullOrWhiteSpace(Comment.Text) && string.IsNullOrWhiteSpace(Prompt.Text) &&
+        if (!dirty && !ViewModel.Attachments.HasItems && string.IsNullOrWhiteSpace(Comment.Text) && (keepMessage || string.IsNullOrWhiteSpace(Prompt.Text)) &&
             string.IsNullOrWhiteSpace(TaskBranch.Text) && string.IsNullOrWhiteSpace(Command.Text) &&
             string.IsNullOrWhiteSpace(Question.Text) &&
             (group != null || string.IsNullOrWhiteSpace(AgentAnswer.Text))) return true;
@@ -74,7 +74,7 @@ public sealed partial class Workbench
 
     private async void Submit(object sender, RoutedEventArgs args)
     {
-        if (access?.CanCreate is not true || connection is not { } peer || !CanSubmitDraft()) return;
+        if (access is not { CanCreate: true } || connection is not { } peer || !CanSubmitDraft()) return;
         if (!CanSendToSelection) return;
         var target = ChoosingRepository ? Target.SelectedItem as CodeTarget : null;
         string? branchName = null;
