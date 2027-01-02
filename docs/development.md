@@ -30,11 +30,11 @@ packaging. Never distribute smoke builds.
 
 ## Build from source
 
-The client uses Gaia.Sdk 4.13.0 from an exact [Gaia.Sdk source revision](https://github.com/gaia-framework/gaia-windows/tree/92eb33fb1eb86b8c75c80906bd15db80ae8ba49d). Create a separate sibling checkout for that SDK. The helper packs it, restores the solution, builds the app, compares the SDK binary with the fresh build and runs the unit tests.
+The client uses Gaia.Sdk 4.13.0 from an exact [Gaia.Sdk source revision](https://github.com/gaia-framework/gaia-windows/tree/472b24e9d4a6e75dd84a76978c3551c2eab2e467). Create a separate sibling checkout for that SDK. The helper packs it, restores the solution, builds the app, compares the SDK binary with the fresh build and runs the unit tests.
 
 ```powershell
 git clone https://github.com/gaia-framework/gaia-windows.git ../windows-sdk-pinned
-git -C ../windows-sdk-pinned switch --detach 92eb33fb1eb86b8c75c80906bd15db80ae8ba49d
+git -C ../windows-sdk-pinned switch --detach 472b24e9d4a6e75dd84a76978c3551c2eab2e467
 $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
 ./eng/Build-Preview.ps1 -WindowsRepository ../windows-sdk-pinned
 dotnet run --project $app --no-build
