@@ -27,8 +27,8 @@ public sealed partial class WorkbenchViewModel : ObservableObject
 
     public bool CanVerifyWorktree(CodeCapabilities? access)
     {
-        if (access is not { WorktreeStatus: true } || Current?.TargetId is not { } id ||
-            access.Targets?.Any(target => target.Id == id && target.Local) != true)
+        if (access is not { WorktreeStatus: true, Targets: { } targets } || Current?.TargetId is not { } id ||
+            !targets.Any(target => target.Id == id && target.Local))
             return false;
 
         // A failed check can be verified without granting interactive access to the checkout.

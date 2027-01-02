@@ -17,7 +17,8 @@ public sealed partial class Workbench
             JsonElement payload)
         {
             Ensure(authenticated);
-            var failed = LocalRetry!;
+            if (LocalRetry is not { Review: { } review, Failure: { } failure } failed)
+                throw new InvalidOperationException("Missing local retry fixture.");
             if (method == "GET" && route.EndsWith("/freshness", StringComparison.Ordinal))
             {
                 FreshnessReads++;
@@ -28,17 +29,17 @@ public sealed partial class Workbench
 
             CheckRequests++;
             Ensure(method == "POST" && route.EndsWith("/actions", StringComparison.Ordinal));
-            Ensure(WorktreeCurrent == true && payload.GetProperty("action").GetString() == "rerun");
+            Ensure(WorktreeCurrent is true && payload.GetProperty("action").GetString() == "rerun");
             Ensure(payload.GetProperty("version").GetInt64() == failed.Version);
-            Ensure(payload.GetProperty("revision").GetString() == failed.Review!.Revision);
-            Ensure(payload.GetProperty("failureId").GetString() == failed.Failure!.Id);
+            Ensure(payload.GetProperty("revision").GetString() == review.Revision);
+            Ensure(payload.GetProperty("failureId").GetString() == failure.Id);
             Ensure(!payload.TryGetProperty("prompt", out _));
             return (failed with
             {
                 State = "review",
                 Version = failed.Version + 1,
                 Failure = null,
-                Review = failed.Review with { Checks = [new("Layout", "passed", "ok")] }
+                Review = review with { Checks = [new("Layout", "passed", "ok")] }
             }, Success);
         }
     }
