@@ -1,4 +1,6 @@
 using Gaia.Sdk.Code;
+using Gaia.Sdk.Core;
+using System.Net;
 using GaiaCode.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -84,6 +86,7 @@ public sealed partial class Workbench
         ShowSessionShortcuts(SessionHeader.ActualWidth);
         Archive.Visibility = Show(access?.Archive is true && navigator.Projects != null && detail is { InProgress: false });
         Archive.Content = detail != null && navigator.IsArchived(detail) ? "Restore" : "Archive";
+        RenderRecovery(detail);
         var pinned = navigator.Find(detail?.Id)?.Pinned is true;
         PinGlyph.Glyph = pinned ? "\uE77A" : "\uE718";
         AutomationProperties.SetName(Pin, pinned ? "Unpin session" : "Pin session");
@@ -102,7 +105,7 @@ public sealed partial class Workbench
 
     private void SelectAllSessions()
     {
-        ActiveOnly.IsChecked = AttentionOnly.IsChecked = Archived.IsChecked = false;
+        ReadyOnly.IsChecked = ActiveOnly.IsChecked = AttentionOnly.IsChecked = Archived.IsChecked = false;
         if (SessionFilter.Items.Count > 0) SessionFilter.SelectedIndex = 0;
         if (Search.Text.Length > 0) Search.Text = "";
         else FilterSessions();
@@ -114,12 +117,24 @@ public sealed partial class Workbench
     {
         if (detail is not { InProgress: false } snapshot || access?.Archive is not true || dirty || requiresRefresh) return;
         var desired = !navigator.IsArchived(snapshot);
-        await UpdateProjectsAsync(async (api, version) =>
+        await UpdateProjectsAsync((api, version) => SetArchivedAsync(api, version, snapshot, desired),
+            archive: true);
+    }
+
+    private async Task<CodeProjects?> SetArchivedAsync(CodeConnection peer, long version,
+        CodeSession session, bool desired)
+    {
+        try
         {
-            var result = await api.ArchiveSessionAsync(version, snapshot, desired);
-            Archived.IsChecked = desired;
+            var result = await peer.ArchiveSessionAsync(version, session, desired);
+            if (!closed && connection == peer) Archived.IsChecked = desired;
             return result;
-        });
+        }
+        catch (GaiaApiException error) when (error.StatusCode == HttpStatusCode.Conflict)
+        {
+            await RefreshConflictAsync(peer);
+            return null;
+        }
     }
 
     private async void CreateProject(object sender, RoutedEventArgs args)
@@ -227,6 +242,8 @@ public sealed partial class Workbench
             AddAction(menu, "Rename session", () => RenameSessionAsync(session));
         if (navigator.Projects != null)
             AddAction(menu, "Move to project", () => MoveSessionAsync(session.Id));
+        if (navigator.Projects != null && access.CanAcknowledge(session))
+            AddAction(menu, FailureAction(session), () => AcknowledgeAsync(session));
 
         return menu;
     }
@@ -337,12 +354,13 @@ public sealed partial class Workbench
         });
     }
 
-    private Task UpdateProjectsAsync(Func<CodeConnection, long, Task<CodeProjects?>> change)
+    private Task UpdateProjectsAsync(Func<CodeConnection, long, Task<CodeProjects?>> change, bool archive = false)
         => GuardedAsync(async () =>
         {
-            if (navigator.Projects == null || connection == null || access?.Projects is not true) return;
-            var result = await change(connection, navigator.Projects.Version);
-            if (result == null) return;
+            var allowed = archive ? access?.Archive : access?.Projects;
+            if (navigator.Projects is not { } projects || connection is not { } peer || allowed is not true) return;
+            var result = await change(peer, projects.Version);
+            if (result == null || closed || connection != peer || navigator.Projects != projects) return;
             navigator.Load(result);
             RefreshProjects();
         });

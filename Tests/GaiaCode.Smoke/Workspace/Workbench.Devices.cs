@@ -1,4 +1,3 @@
-#if GAIA_TRUSTED_DEVICES
 using Gaia.Sdk.Code;
 using GaiaCode.Services;
 using Microsoft.UI.Xaml;
@@ -171,4 +170,3 @@ public sealed partial class Workbench
         }
     }
 }
-#endif

@@ -16,7 +16,7 @@ public partial class App
         bool ownerReady = false;
         try
         {
-            if (await RedirectSessionAsync(workbench, "Gaia.Code.SessionLinks", requested))
+            if (await RedirectSessionAsync(workbench, "Gaia.Code.SessionLinks"))
             {
                 workbench.Close();
                 Exit();
@@ -37,14 +37,11 @@ public partial class App
         if (ownerReady) await workbench.StartDeviceRestoreAsync();
     }
 
-    private static async Task<bool> RedirectSessionAsync(Workbench workbench, string key, string? requested)
+    private static async Task<bool> RedirectSessionAsync(Workbench workbench, string key)
     {
         var owner = AppInstance.FindOrRegisterForKey(key);
         if (!owner.IsCurrent)
         {
-#if !GAIA_TRUSTED_DEVICES
-            if (requested == null) return false;
-#endif
             await owner.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs());
             return true;
         }

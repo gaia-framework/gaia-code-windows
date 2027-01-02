@@ -133,11 +133,9 @@ public sealed partial class Workbench
         private async Task<(object Body, string Status)> RespondAsync(string method, string route, bool authenticated,
             JsonElement payload, CancellationToken token)
         {
-#if GAIA_TRUSTED_DEVICES
             if (DeviceMode && route.StartsWith("/api/v1/code/devices/", StringComparison.Ordinal))
                 return DeviceResponse(route.Split('/')[^1], authenticated, payload);
             if (DeviceMode && route.EndsWith("/logout", StringComparison.Ordinal)) Logouts++;
-#endif
             if (WithTools && route.EndsWith("/renew", StringComparison.Ordinal)) Ensure(method == "POST" && authenticated);
             if (WithTools && route.Contains("/activity/", StringComparison.Ordinal)) Ensure(method == "GET" && authenticated);
             if (WithMedia && route.Contains("/attachments", StringComparison.Ordinal))

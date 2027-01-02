@@ -14,8 +14,7 @@ The server sets a time limit on each temporary pairing. When renewal is availabl
 
 ### Stay signed in on a trusted PC
 
-In the [trusted-device development build](development.md#test-the-trusted-device-sdk),
-enter your API endpoint and move to the pairing code field. If your server
+Enter your API endpoint and move to the pairing code field. If your server
 supports this feature, **Stay signed in on this PC** appears unchecked.
 Check the PC name, server and inactivity limit before turning it on. Leave
 it off on a shared computer.
@@ -420,6 +419,34 @@ Script execution, network resources, external navigation, forms, permissions and
 disabled. HTML can include inline styles and up to four relative CSS files totaling 256 KiB from
 the same checkout. A relative file link requests a new authorized file read. Interactive applications
 need a separate approved browser session. If WebView2 is unavailable, choose **View source**.
+
+## Recover a failed task
+
+Open the task to see whether setup, execution or verification failed.
+When a diff was saved, choose **View changes** to inspect it. A check
+that ran and failed has a result. Incomplete verification has no verdict.
+If the outcome is unknown, check the host before doing anything else.
+A repository without a configured check cannot report a passing result.
+
+- **Retry check** asks for confirmation and runs only the configured check
+  on the saved revision. A command can have side effects. Reconnect the
+  agent or refresh if the checkout, permission or result has changed.
+  An ordinary failing result in review still uses **Rerun checks**.
+- **Continue** focuses the follow-up field. Write new instructions or
+  leave without sending. If there is no checkout to resume, reconnect
+  the host or start a new task.
+- **Acknowledge failure** clears this alert on your devices after refresh.
+  The task stays in Recent or its project with its history intact. Use
+  **Undo acknowledgment** on the failure or in the session menu to bring
+  it back. A new failure can alert you again, even on identical files.
+- **Archive** removes an inactive task from current counts. Choose
+  **Archived** to find and restore it. A newer version returns to the main
+  list. Archiving and acknowledging are independent.
+
+Search, project and pinned filters apply to the counts. A running task with
+a question appears in both **Active** and **Needs you**. A review with a
+failed check can appear in **Ready for review** and **Needs you**.
+On older servers the new recovery controls are unavailable.
 
 ## Check status
 

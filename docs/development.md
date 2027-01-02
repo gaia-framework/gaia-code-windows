@@ -4,10 +4,10 @@ Run these commands from the root of this repository in PowerShell 7 on x64 Windo
 
 ## Test the trusted device SDK
 
-Place the matching Windows Assistant feature checkout in `../gaia-windows`.
-Its SDK must include `CodeConnection.DeviceRefreshAt`. Keep the stable SDK
-checkout for release packaging in a separate directory. From the Code
-checkout, build the interactive app with the sibling project enabled.
+For SDK development, place a Windows Assistant checkout containing the
+trusted-device and failure recovery APIs in `../gaia-windows`. From the
+Code checkout, build the interactive app with the sibling project enabled.
+The normal [source build](#build-from-source) includes the same features.
 
 ```powershell
 dotnet build src/GaiaCode.sln -p:UseLocalGaiaSdk=true --configfile src/NuGet.Config
@@ -23,19 +23,20 @@ For an account-free [loopback test](testing.md#trusted-device-smoke), use
 the separate smoke build.
 
 The explicit switch prevents another checkout from changing SDK selection.
-Default builds and release workflows continue to use the exact released
-SDK pin until a reviewed SDK revision is available. Rerun the release helper
-against its pinned checkout before packaging. Never distribute smoke builds.
+Default builds, CI and manual builds use the exact SDK source revision
+below. The package is built from that source locally. No published package
+is required. Run the release helper against the pinned checkout before
+packaging. Never distribute smoke builds.
 
 ## Build from source
 
-The client uses Gaia.Sdk 4.12.0 from an exact [Gaia.Sdk source revision](https://github.com/gaia-framework/gaia-windows/tree/e56336f8d2010633c3ce48b19ce78711fafc1064). Create a separate sibling checkout for that SDK. The helper packs it, restores the solution, builds the app, compares the SDK binary with the fresh build and runs the unit tests.
+The client uses Gaia.Sdk 4.13.0 from an exact [Gaia.Sdk source revision](https://github.com/gaia-framework/gaia-windows/tree/b79c02ac5049277ff465368b9ae3232ef921f3f1). Create a separate sibling checkout for that SDK. The helper packs it, restores the solution, builds the app, compares the SDK binary with the fresh build and runs the unit tests.
 
 ```powershell
-git clone https://github.com/gaia-framework/gaia-windows.git ../windows-sdk-stable
-git -C ../windows-sdk-stable switch --detach e56336f8d2010633c3ce48b19ce78711fafc1064
+git clone https://github.com/gaia-framework/gaia-windows.git ../windows-sdk-pinned
+git -C ../windows-sdk-pinned switch --detach b79c02ac5049277ff465368b9ae3232ef921f3f1
 $app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'
-./eng/Build-Preview.ps1 -WindowsRepository ../windows-sdk-stable
+./eng/Build-Preview.ps1 -WindowsRepository ../windows-sdk-pinned
 dotnet run --project $app --no-build
 ```
 
@@ -47,7 +48,7 @@ If a previous build used a different SDK with the same package number, use a fre
 
 ```powershell
 $env:NUGET_PACKAGES = Join-Path $PWD "artifacts/packages-$([guid]::NewGuid())"
-./eng/Build-Preview.ps1 -WindowsRepository ../windows-sdk-stable -Configuration Release
+./eng/Build-Preview.ps1 -WindowsRepository ../windows-sdk-pinned -Configuration Release
 ```
 
 ## Solution layout

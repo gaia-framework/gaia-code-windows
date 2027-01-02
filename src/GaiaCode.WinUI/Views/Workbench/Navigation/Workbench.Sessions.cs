@@ -22,15 +22,28 @@ public sealed partial class Workbench
 
     private void ChooseActive(object sender, RoutedEventArgs args)
     {
-        AttentionOnly.IsChecked = false;
+        ReadyOnly.IsChecked = AttentionOnly.IsChecked = false;
         Archived.IsChecked = false;
         FilterSessions();
     }
 
     private void ChooseAttention(object sender, RoutedEventArgs args)
     {
-        ActiveOnly.IsChecked = false;
+        ReadyOnly.IsChecked = ActiveOnly.IsChecked = false;
         Archived.IsChecked = false;
+        FilterSessions();
+    }
+
+    private void ClearAttentionClick(object sender, RoutedEventArgs args)
+    {
+        AttentionOnly.IsChecked = false;
+        FilterSessions();
+        Search.Focus(FocusState.Programmatic);
+    }
+
+    private void ChooseReady(object sender, RoutedEventArgs args)
+    {
+        ActiveOnly.IsChecked = AttentionOnly.IsChecked = Archived.IsChecked = false;
         FilterSessions();
     }
 
@@ -41,24 +54,28 @@ public sealed partial class Workbench
         if (Sessions == null) return;
 
         var archived = Archived.IsChecked.GetValueOrDefault();
-        if (archived) ActiveOnly.IsChecked = AttentionOnly.IsChecked = false;
-        bool? scope = access != null && access.Archive ? archived : null;
-        var matches = navigator.Filter(sessions, Search.Text, CurrentProject?.Id, scope).ToArray();
-        UpdateSessionFilter(ActiveOnly, "Active", matches.Count(row => row.Session.InProgress));
-        UpdateSessionFilter(AttentionOnly, "Needs you", matches.Count(row => row.NeedsAttention));
+        if (archived) ActiveOnly.IsChecked = AttentionOnly.IsChecked = ReadyOnly.IsChecked = false;
+        var results = navigator.Results(sessions, Search.Text, CurrentProject?.Id, access?.Archive == true);
+        UpdateSessionFilter(ActiveOnly, "Active", results.Active.Length);
+        UpdateSessionFilter(AttentionOnly, "Needs you", results.Attention.Length);
+        ClearAttention.Visibility = Show(AttentionOnly.IsChecked.GetValueOrDefault() && results.Attention.Length == 0);
+        AttentionOnly.Visibility = Show(results.Attention.Length > 0);
+        UpdateSessionFilter(ReadyOnly, "Ready for review", results.Review.Length);
+        Archived.Content = $"Archived · {results.Archived.Length}";
+        AutomationProperties.SetName(Archived, $"Archived, {results.Archived.Length} sessions");
         var active = ActiveOnly.IsChecked.GetValueOrDefault();
         var attention = AttentionOnly.IsChecked.GetValueOrDefault();
+        var ready = ReadyOnly.IsChecked.GetValueOrDefault();
+        var matches = results.Select(archived, attention, active, ready);
         IEnumerable<SessionRow> filtered = matches;
-        if (active) filtered = matches.Where(row => row.Session.InProgress);
-        if (attention) filtered = matches.Where(row => row.NeedsAttention);
-        if (!active && !attention && !archived && CurrentProject?.Id != "" && string.IsNullOrWhiteSpace(Search.Text))
+        if (!active && !attention && !ready && !archived && CurrentProject?.Id != "" && string.IsNullOrWhiteSpace(Search.Text))
             filtered = Navigator.GroupConversations(matches, detail?.Id);
 
         var items = Navigator.DistinguishTitles(filtered);
         if (!revealSelection)
             items = SessionFeed.KeepOrder(visibleRows, items);
 
-        UpdateSessionHeading(items.Length, active, attention, archived);
+        UpdateSessionHeading(matches.Length, active, attention, archived);
         DisplaySessions(items, revealSelection);
     }
 
@@ -75,6 +92,7 @@ public sealed partial class Workbench
         SessionHeading.Text = count switch
         {
             0 when searching => "No matches",
+            0 when ReadyOnly.IsChecked == true => "No sessions ready for review",
             0 when active => "No active sessions",
             0 when attention => "No sessions need you",
             0 when archived => "No archived sessions",
@@ -83,7 +101,7 @@ public sealed partial class Workbench
             0 => "No sessions yet",
             _ when searching => $"Search results · {count}",
             _ when archived => $"Archived · {count}",
-            _ when active || attention => "Filtered sessions",
+            _ when active || attention || ReadyOnly.IsChecked == true => $"Filtered · {count}",
             _ when CurrentProject?.Id == "" => $"Pinned · {count}",
             _ => $"Recent · {count}"
         };

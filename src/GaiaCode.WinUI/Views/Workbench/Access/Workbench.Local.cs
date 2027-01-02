@@ -13,7 +13,7 @@ public sealed partial class Workbench
         access?.Targets?.Any(item => item.Local && item.Id == id) is true;
 
     private bool CanVerifyWorktree => HasLocalWorktree && access is { WorktreeStatus: true } &&
-        detail is { State: "review", Review: not null, Version: > 0 };
+        (detail is { State: "review", Review: not null, Version: > 0 } || access.CanRetryCheck(detail));
 
     private bool stale;
     private bool agentOffline;

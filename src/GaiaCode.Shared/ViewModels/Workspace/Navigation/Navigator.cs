@@ -30,7 +30,15 @@ public sealed class Navigator
     public CodeAssignment? Find(string? sessionId)
         => sessionId == null ? null : assignments.GetValueOrDefault(sessionId);
 
-    public bool IsArchived(CodeSession item) => Find(item.Id)?.ArchivedVersion == item.Version;
+    public bool IsArchived(CodeSession item) => item.Archived(Find(item.Id));
+
+    public SessionResults Results(IEnumerable<CodeSession> sessions, string search, string? projectId, bool archive)
+    {
+        var rows = Filter(sessions, search, projectId, archived: null).ToArray();
+        if (!archive) return new(rows, []);
+        var groups = rows.ToLookup(row => IsArchived(row.Session));
+        return new([.. groups[false]], [.. groups[true]]);
+    }
 
     // Fold only into a visible top-level conversation. Search, filters, pinned
     // tasks and work requiring attention always retain a direct route.
@@ -101,16 +109,23 @@ public sealed class Navigator
 
     private IEnumerable<SessionRow> Matches(IEnumerable<CodeSession> sessions, string search, string? projectId, bool? archived)
     {
-        foreach (var item in sessions)
+        var newest = new Dictionary<string, CodeSession>(StringComparer.Ordinal);
+        foreach (var session in sessions)
+        {
+            if (session.Version > 0 && (!newest.TryGetValue(session.Id, out var prior) || session.Version > prior.Version))
+                newest[session.Id] = session;
+        }
+
+        foreach (var item in newest.Values)
         {
             var relation = Find(item.Id);
-            if (archived.HasValue && (relation?.ArchivedVersion == item.Version) != archived.Value) continue;
+            if (archived.HasValue && item.Archived(relation) != archived.Value) continue;
             var pinned = relation?.Pinned is true;
             if (projectId == "" && !pinned || !string.IsNullOrEmpty(projectId) && relation?.ProjectId != projectId) continue;
 
             var project = relation?.ProjectId is { } id ? projects.GetValueOrDefault(id) : null;
             if (search.Length == 0 || MatchesSearch(item, project, search))
-                yield return new SessionRow(item, pinned, project);
+                yield return new SessionRow(item, pinned, project) { Acknowledged = item.Acknowledged(relation) };
         }
     }
 

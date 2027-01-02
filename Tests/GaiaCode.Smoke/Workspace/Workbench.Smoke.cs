@@ -18,10 +18,8 @@ public sealed partial class Workbench
     {
         var root = Path.Combine(AppContext.BaseDirectory, fixture + "-fixture");
         drafts = new(Path.Combine(root, "Drafts"), new UserProtection());
-#if GAIA_TRUSTED_DEVICES
         pcName = "Windows QA " + fixture[..Math.Min(fixture.Length, 46)];
         devices = new(Path.Combine(root, "Device"), new UserProtection());
-#endif
         preferences = new(Path.Combine(root, "Preferences"));
         trayStore = new(Path.Combine(root, "tray.txt"));
         if (simulatedPlayback)

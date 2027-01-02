@@ -128,8 +128,9 @@ public sealed class NavigatorTests
         var sessions = new[] { task, question, approval, question with { State = "review" },
             task with { State = "blocked" }, approval with { State = "stopped" }, question with { State = "failed" } };
 
-        var rows = new Navigator().Filter(sessions, "", null);
-        Assert.Equal([false, true, true, true, true, false, false], rows.Select(row => row.NeedsAttention));
+        var rows = new Navigator().Filter(sessions.Select((item, index) => item with { Id = $"s{index}" }), "", null);
+        Assert.Equal([false, true, true, true, true, false, true], rows.Select(row => row.NeedsAttention));
+        Assert.Equal("failure", sessions[^1].Attention());
     }
 
     [Fact]

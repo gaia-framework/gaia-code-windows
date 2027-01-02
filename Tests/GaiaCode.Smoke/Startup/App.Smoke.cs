@@ -11,14 +11,12 @@ public partial class App
         var path = Path.Combine(AppContext.BaseDirectory, "smoke.txt");
         try
         {
-#if GAIA_TRUSTED_DEVICES
             if (Environment.GetEnvironmentVariable("GAIA_SMOKE_DEVICE") == "1")
             {
                 await Workbench.VerifyTrustedDeviceAsync();
                 await File.WriteAllTextAsync(path, "PASS opt-in, pending, CNG proof, re-open, encrypted draft, refresh, offline removal");
                 return;
             }
-#endif
             if (Environment.GetEnvironmentVariable("GAIA_SMOKE_IMPORTS") == "1")
             {
                 var workbench = new Workbench("imports");
@@ -35,7 +33,7 @@ public partial class App
                 var workspace = new Workbench("chat");
                 try
                 {
-                    if (await RedirectSessionAsync(workspace, $"Gaia.Code.QA.{links:N}", RequestedSession)) return;
+                    if (await RedirectSessionAsync(workspace, $"Gaia.Code.QA.{links:N}")) return;
                     await workspace.VerifyChatHandoffAsync(RequestedSession);
                     await File.WriteAllTextAsync(path, "PASS cold and warm handoff, account membership, chat and explicit checkout");
                 }

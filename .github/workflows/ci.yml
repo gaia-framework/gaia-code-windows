@@ -45,7 +45,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gaia-framework/gaia-windows
-          ref: e56336f8d2010633c3ce48b19ce78711fafc1064
+          ref: b79c02ac5049277ff465368b9ae3232ef921f3f1
           path: sdk
           persist-credentials: false
 

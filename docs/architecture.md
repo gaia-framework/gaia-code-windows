@@ -14,6 +14,30 @@ Open [GaiaCode.sln](../src/GaiaCode.sln) with the .NET 10 and WinUI 3 toolchain.
 | Contract, state and migration tests | [Unit tests](../src/GaiaCode.Tests) |
 | Native startup and view tests | [Smoke sources](../Tests/GaiaCode.Smoke) |
 
+## Failure recovery and session counts
+
+The workbench uses Gaia.Sdk 4.13.0. Roll out the additive server contract
+first, then its Windows SDK source, then the paired client. No package
+publication is needed to build this revision. Older clients can still
+derive different attention counts until they upgrade.
+
+The SDK merges session pages by ID. Navigator also resolves duplicates at
+the view boundary, preserving first appearance and keeping the newest
+version. It applies the current project, pin and search once. A matching
+assignment archive marker excludes an inactive session only for the
+marked version. The project collection version governs writes independently.
+SessionResults supplies nonarchived totals, status filters and a separate
+restorable archive before any conversation grouping. An initial read of
+the organization must succeed when supported. A transient failure offers
+a retry without exposing unverified rows.
+
+With `failureRecovery`, an acknowledgment writes the exact failure ID to
+the personal organization. It cannot silence a question, approval or
+blocker. Check-only retry binds a request ID to the current task, version,
+failure and revision. A lost response requires refresh. The client never
+replays a prompt or retries a side effect automatically. Existing review
+reruns, local freshness checks and publication gates remain separate.
+
 ## Feature boundaries
 
 Keep related controls and their XAML together by feature. The workbench window owns lifecycle and dispatch. Its [partial classes](../src/GaiaCode.WinUI/Views/Workbench) group interaction code by feature and share the window namespace. Folder names follow ownership within each layer. They do not require a new XAML prefix for each control.

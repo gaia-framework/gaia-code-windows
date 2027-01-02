@@ -1,5 +1,23 @@
 # Native Windows tests
 
+## Failure recovery
+
+Run the [source build](development.md#build-from-source) to execute
+`SessionResultsTests`. These tests cover the three-task archive and restore
+sequence, reload, overlapping pages, active and outdated markers, search,
+project and pin filters, and a new alert on the same revision.
+
+To check the native UI, use a disposable configured checkout and an
+incomplete verification fixture with retained changes. In narrow and wide
+windows verify the failure summary, accessible action names and a saved
+diff. Enter an unsent follow-up and choose Continue. Verify the text
+remains unsent. Clear, undo, archive and restore the failure, then refresh
+a second Assistant client. Verify the same alert and all matching counts.
+Confirm a check-only retry once. Inspect the server operations for a
+single additional check on the original revision with no new edit or
+model call. A failing verdict in review must offer its normal review
+rerun instead.
+
 ## Trusted-device smoke
 
 Use the matching Windows SDK source in `../gaia-windows`. This check uses

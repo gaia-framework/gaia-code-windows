@@ -13,7 +13,6 @@ namespace GaiaCode.Views;
 public sealed partial class Workbench
 {
     private DeviceRegistration? registration = null;
-#if GAIA_TRUSTED_DEVICES
     private readonly DeviceStore devices = new(Path.Combine(Environment.GetFolderPath(
         Environment.SpecialFolder.LocalApplicationData), "GAIA Code", "Device"), new UserProtection());
     private CodeConnection? pendingPair;
@@ -401,23 +400,4 @@ public sealed partial class Workbench
             delivering = false;
         }
     }
-#else
-    internal void PrepareDeviceRestore() { }
-    internal Task StartDeviceRestoreAsync() => Task.CompletedTask;
-    private void EndpointChanged(object sender, TextChangedEventArgs args) { }
-    private void ReadDevicePolicy(object sender, RoutedEventArgs args) { }
-    private void ResumeDevice(object sender, RoutedEventArgs args) { }
-    private void UseTemporary(object sender, RoutedEventArgs args) { }
-    private static Task<bool> EnrollAsync(Uri endpoint, CodeConnection candidate) => Task.FromResult(false);
-    private static Task MatchRegistrationAsync(Uri endpoint, string? scope) => Task.CompletedTask;
-    private static void SetDisconnectLabel() { }
-    private static void ShowRegistration() { }
-    private static Task RestoreRegistrationAsync() => Task.CompletedTask;
-    private static Task ForgetRegistrationAsync() => Task.CompletedTask;
-    private static Task<bool> RememberWorkspaceAsync(bool exiting = true) => Task.FromResult(true);
-    private static Task<bool> RestoreBookmarkAsync() => Task.FromResult(false);
-    private static bool ExplainVerification(Exception error) => false;
-    private static void RetryOnActivation() { }
-    private static Task EnsureTrustedAccessAsync(CodeConnection peer, bool active) => Task.CompletedTask;
-#endif
 }

@@ -269,14 +269,7 @@ public sealed partial class Workbench
         {
             var interactive = foreground && Visible &&
                 AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized };
-            if (registration != null)
-            {
-                if (!interactive || !pairing.RecentInput(DateTimeOffset.UtcNow)) return;
-                await RememberWorkspaceAsync(exiting: false);
-                if (closed || busy || sending || connection != peer) return;
-            }
-            await CheckPairingAsync(peer, interactive);
-            if (closed || busy || sending || peer != connection || peer.ExpiresAt <= DateTimeOffset.UtcNow) return;
+            if (!await PreparePollAsync(peer, interactive)) return;
             if (retryRead.Pending && !retryRead.Due(Environment.TickCount64)) return;
             if (interactive && Workspace.IsPaneOpen && !retryRead.Pending)
                 Observe(RefreshActiveSessionsAsync(peer), "Couldn’t update other sessions.");
@@ -286,6 +279,18 @@ public sealed partial class Workbench
                 await ReadStatusAsync(peer, detail);
         }
         finally { polling = false; }
+    }
+
+    private async Task<bool> PreparePollAsync(CodeConnection peer, bool interactive)
+    {
+        if (registration != null)
+        {
+            if (!interactive || !pairing.RecentInput(DateTimeOffset.UtcNow)) return false;
+            await RememberWorkspaceAsync(exiting: false);
+            if (closed || busy || sending || connection != peer) return false;
+        }
+        await CheckPairingAsync(peer, interactive);
+        return !closed && !busy && !sending && peer == connection && peer.ExpiresAt > DateTimeOffset.UtcNow;
     }
 
     private bool ShouldPollSession(CodeSession session) =>

@@ -46,7 +46,9 @@ public sealed record WindowsDeviceKey(Guid Handle, bool Hardware)
         using var key = CngKey.Open(Name, Provider);
         using var signer = new ECDsaCng(key);
         var point = signer.ExportParameters(false).Q;
-        return [4, .. point.X!, .. point.Y!];
+        if (point.X is not { Length: 32 } x || point.Y is not { Length: 32 } y)
+            throw new CryptographicException("Expected a P-256 public key.");
+        return [4, .. x, .. y];
     }
 
     public byte[] Sign(byte[] bytes)

@@ -14,7 +14,13 @@ public sealed record SessionRow(CodeSession Session, bool Pinned, string? Projec
     private bool HasQuestion => ConversationViewModel.OpenQuestion(Session) != null;
     private bool HasApproval => Session is { State: "running", Approval: not null };
     private bool HasQueue => Session.State == "running" && !string.IsNullOrWhiteSpace(Session.QueuedModel);
-    public bool NeedsAttention => HasQuestion || HasApproval || Session.State == "blocked";
+    public bool Acknowledged { get; init; }
+    public bool NeedsAttention => Session.Attention() switch
+    {
+        "none" => false,
+        "failure" => !Acknowledged,
+        _ => true
+    };
     private string RequestPrefix
     {
         get

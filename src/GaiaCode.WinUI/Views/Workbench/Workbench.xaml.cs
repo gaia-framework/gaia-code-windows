@@ -302,7 +302,7 @@ public sealed partial class Workbench : Window
     private async Task ConnectAsync(Uri endpoint, string code)
     {
         var candidate = await CodeConnection.PairAsync(endpoint, code);
-        if (StaySignedIn.IsChecked == true && await EnrollAsync(endpoint, candidate)) return;
+        if (StaySignedIn.IsChecked.GetValueOrDefault() && await EnrollAsync(endpoint, candidate)) return;
         await EnterWorkspaceAsync(endpoint, candidate);
     }
 
@@ -316,7 +316,8 @@ public sealed partial class Workbench : Window
 
             await MatchRegistrationAsync(endpoint, capabilities.DraftScope);
             var list = await candidate.Sessions.ListAsync();
-            if (capabilities.Projects) navigator.Load(await candidate.ProjectsAsync());
+            if (capabilities.Projects || capabilities.Archive)
+                navigator.Load(await LoadOrganizationAsync(candidate));
             access = capabilities;
             ViewModel.ReplaceSessions(list);
             ScheduleSidebarRead(list.Length);
@@ -344,10 +345,15 @@ public sealed partial class Workbench : Window
         RefreshProjects();
         Render();
         timer.Start();
+        await OpenInitialSessionAsync(access);
+    }
+
+    private async Task OpenInitialSessionAsync(CodeCapabilities capabilities)
+    {
         var requested = pendingLink;
         pendingLink = null;
         if (resume is { } prior && pairedEndpoint == prior.Endpoint && prior.Scope == AccountScope &&
-            (prior.Id == null && access.CanCreate || sessions.Any(item => item.Id == prior.Id && item.TargetId == prior.Target)))
+            (prior.Id == null && capabilities.CanCreate || sessions.Any(item => item.Id == prior.Id && item.TargetId == prior.Target)))
         {
             await ResumeAsync(prior);
             resume = null;
@@ -396,7 +402,7 @@ public sealed partial class Workbench : Window
         Forget.Visibility = Visibility.Collapsed;
         access = null;
         ViewModel.Disconnect();
-        ActiveOnly.IsChecked = AttentionOnly.IsChecked = Archived.IsChecked = false;
+        ReadyOnly.IsChecked = ActiveOnly.IsChecked = AttentionOnly.IsChecked = Archived.IsChecked = false;
         SessionFilter.ItemsSource = null;
         Project.ItemsSource = null;
         ProjectList.Visibility = Visibility.Visible;
@@ -485,9 +491,7 @@ public sealed partial class Workbench : Window
         }
         else if (connection == null)
             Warn("Couldn’t connect. Check the HTTPS or loopback API endpoint and enter a fresh pairing code.");
-        else if (submitting && ViewModel.Attachments.HasItems &&
-            error is GaiaApiException { StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.UnsupportedMediaType or
-                HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.UnprocessableEntity })
+        else if (AttachmentRejected(error, submitting))
         {
             Warn("The server could not accept these attachments. Check the model, file sizes and formats. Your draft is still here.");
         }
@@ -502,6 +506,13 @@ public sealed partial class Workbench : Window
             Warn(UnconfirmedOperationMessage(error));
         }
     }
+
+    private bool AttachmentRejected(Exception error, bool submitting) =>
+        submitting && ViewModel.Attachments.HasItems && error is GaiaApiException
+        {
+            StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.UnsupportedMediaType or
+                HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.UnprocessableEntity
+        };
 
     private string UnconfirmedOperationMessage(Exception error) => error switch
     {
@@ -539,7 +550,8 @@ public sealed partial class Workbench : Window
         Renew.IsEnabled = Forget.IsEnabled = Ticket.IsEnabled = ConnectButton.IsEnabled = Refresh.IsEnabled = Disconnect.IsEnabled =
             Sessions.IsEnabled = Create.IsEnabled = !value;
         AddProject.IsEnabled = ManageProject.IsEnabled = QuickPinProject.IsEnabled = !value;
-        ActiveOnly.IsEnabled = AttentionOnly.IsEnabled = Archived.IsEnabled = SessionFilter.IsEnabled = Project.IsEnabled =
+        ReadyOnly.IsEnabled = ClearAttention.IsEnabled = ActiveOnly.IsEnabled =
+            AttentionOnly.IsEnabled = Archived.IsEnabled = SessionFilter.IsEnabled = Project.IsEnabled =
             Pin.IsEnabled = Move.IsEnabled = Scope.IsEnabled = Patch.IsEnabled =
             SidePane.IsHitTestVisible = !value;
         UpdateControls();
@@ -570,6 +582,7 @@ public sealed partial class Workbench : Window
         RefreshFollowUpActions();
         Recover.IsEnabled = InspectRetained.IsEnabled = Archive.IsEnabled = Worktree.IsEnabled = CheckWorkspace.IsEnabled = discoverable;
         Commit.IsEnabled = Push.IsEnabled = discoverable && !stale;
+        UpdateRecoveryControls(discoverable);
         UpdateSubmitButtons();
         View.IsEnabled = !busy && !dirty;
         UpdateFileControls(interactive && available && CanSwitchFile);
@@ -695,7 +708,7 @@ public sealed partial class Workbench : Window
         }
 
         var list = await connection.Sessions.ListAsync();
-        navigator.Load(next.Projects ? await connection.ProjectsAsync() : null);
+        navigator.Load(next.Projects || next.Archive ? await connection.ProjectsAsync() : null);
         var selected = list.FirstOrDefault(item => item.Id == detail?.Id);
         access = next;
         ViewModel.ReplaceSessions(list);
