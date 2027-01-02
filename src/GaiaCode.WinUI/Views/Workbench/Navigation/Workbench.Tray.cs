@@ -76,6 +76,8 @@ public sealed partial class Workbench
         UpdateTerminal();
     }
 
+    internal void RevealWorkspace() => ShowFromTray();
+
     private void ShowFromTray()
     {
         if (closed || closing)

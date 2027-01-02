@@ -41,6 +41,7 @@ public sealed partial class Workbench
             return;
         }
 
+        if (connection == null) RetryOnActivation();
         if (connection != null)
         {
             pairing.RecordInput(DateTimeOffset.UtcNow);
@@ -65,13 +66,18 @@ public sealed partial class Workbench
 
     private async Task RenewIfDueAsync(CodeConnection peer, bool active)
     {
+        if (registration != null)
+        {
+            await EnsureTrustedAccessAsync(peer, active);
+            return;
+        }
         if (renewing is { } pending && pending.Peer == peer)
         {
             await pending.Request;
             return;
         }
         var now = DateTimeOffset.UtcNow;
-        if (!pairing.TryBegin(now, peer.ExpiresAt, active, detail?.InProgress is true || callPanel?.Active is true)) return;
+        if (!pairing.TryBegin(now, peer.ExpiresAt, active, detail is { InProgress: true } || callPanel is { Active: true })) return;
         var request = RefreshTicketAsync(peer);
         renewing = (peer, request);
         try { await request; }
@@ -113,12 +119,13 @@ public sealed partial class Workbench
         }
 
         if (closed || connection != peer || busy) return;
+        if (registration != null && !active) return;
         if (peer.ExpiresAt <= DateTimeOffset.UtcNow)
         {
             await GuardedAsync(ExpireAsync);
             return;
         }
-        Renewal.IsOpen = !peer.Renewable && peer.ExpiresAt - DateTimeOffset.UtcNow <= TimeSpan.FromMinutes(2);
+        Renewal.IsOpen = registration == null && !peer.Renewable && peer.ExpiresAt - DateTimeOffset.UtcNow <= TimeSpan.FromMinutes(2);
         if (Renewal.IsOpen)
             Renewal.Message = $"Pair again after {peer.ExpiresAt.LocalDateTime:t} to continue. Your task history is saved.";
     }
@@ -152,6 +159,11 @@ public sealed partial class Workbench
         Workspace.Visibility = Visibility.Collapsed;
         ClearShell();
         await DisconnectAsync(preserveDrafts: true);
+        if (registration != null)
+        {
+            await RestoreRegistrationAsync();
+            return;
+        }
         PairHeader.Text = "Reconnect to your workspace";
         Forget.Visibility = Show(resume != null);
         Endpoint.Text = pairedEndpoint;
@@ -257,8 +269,7 @@ public sealed partial class Workbench
         {
             var interactive = foreground && Visible &&
                 AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized };
-            await CheckPairingAsync(peer, interactive);
-            if (closed || busy || sending || peer != connection || peer.ExpiresAt <= DateTimeOffset.UtcNow) return;
+            if (!await PreparePollAsync(peer, interactive)) return;
             if (retryRead.Pending && !retryRead.Due(Environment.TickCount64)) return;
             if (interactive && Workspace.IsPaneOpen && !retryRead.Pending)
                 Observe(RefreshActiveSessionsAsync(peer), "Couldn’t update other sessions.");
@@ -268,6 +279,18 @@ public sealed partial class Workbench
                 await ReadStatusAsync(peer, detail);
         }
         finally { polling = false; }
+    }
+
+    private async Task<bool> PreparePollAsync(CodeConnection peer, bool interactive)
+    {
+        if (registration != null)
+        {
+            if (!interactive || !pairing.RecentInput(DateTimeOffset.UtcNow)) return false;
+            await RememberWorkspaceAsync(exiting: false);
+            if (closed || busy || sending || connection != peer) return false;
+        }
+        await CheckPairingAsync(peer, interactive);
+        return !closed && !busy && !sending && peer == connection && peer.ExpiresAt > DateTimeOffset.UtcNow;
     }
 
     private bool ShouldPollSession(CodeSession session) =>
@@ -339,6 +362,7 @@ public sealed partial class Workbench
             await GuardedAsync(ExpireAsync);
         else if (error is GaiaApiException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.NotFound })
         {
+            if (ExplainVerification(error)) return;
             await GuardedAsync(DisconnectAsync);
             Warn("Access to this workspace is no longer available.");
         }

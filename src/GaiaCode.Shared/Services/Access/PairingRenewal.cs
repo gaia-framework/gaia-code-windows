@@ -8,6 +8,8 @@ public sealed class PairingRenewal
     private DateTimeOffset lastInput;
     private int retries;
 
+    public bool RecentInput(DateTimeOffset now) => now - lastInput <= Window;
+
     public void RecordInput(DateTimeOffset now) => lastInput = now;
 
     public void Schedule(DateTimeOffset now, DateTimeOffset expiry, bool renewable)

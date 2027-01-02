@@ -10,7 +10,38 @@ Start with [desktop pairing](#pair-your-desktop), [browser sharing](shared-brows
 4. Review the changes and checks. Add a **Session note**, rerun checks or send a follow-up when available. Session notes stay in GAIA and never post a GitHub review. The **Commit** and **Push** buttons require separate confirmations and server permission. A push also requires a reviewed commit ID and a destination.
 5. Choose **Disconnect** to revoke the session. A failed revocation is reported. The app keeps the Code token in memory only. Never enter an Assistant token or a model credential.
 
-The server sets a time limit on each pairing. When renewal is available, the workbench checks on activation, while you are actively working in the foreground and before a message or answer is submitted. A temporary outage delays the next renewal attempt. A poll and a submission share the same pending renewal. The app never replays your message on reconnect. Closing the window ends local access. If access expires, pair again with the same account and server to restore an unsent message, including a new task draft on servers that provide an account scope.
+The server sets a time limit on each temporary pairing. When renewal is available, the workbench checks on activation, while you are actively working in the foreground and before a message or answer is submitted. A temporary outage delays the next renewal attempt. A poll and a submission share the same pending renewal. The app never replays your message on reconnect. Closing the window ends local access. If access expires, pair again with the same account and server to restore an unsent message, including a new task draft on servers that provide an account scope.
+
+### Stay signed in on a trusted PC
+
+Enter your API endpoint and move to the pairing code field. If your server
+supports this feature, **Stay signed in on this PC** appears unchecked.
+Check the PC name, server and inactivity limit before turning it on. Leave
+it off on a shared computer.
+
+Once you enter the one-time code, compare the six digits with **Assistant →
+Code → Paired devices**. Approve only your own request for this account.
+Some servers also allow you to opt into **Keep signed in until removed**.
+Choose **I’ve approved this PC** in GAIA Code. A failed enrollment can use
+temporary access instead. Cancelling a pending request requires a fresh
+one-time code.
+
+Closing the window or quitting from the tray preserves approval. On return,
+the app proves possession of a Windows key, reloads current access and opens
+the last authorized task. It restores the saved message without sending it.
+A running task alone never keeps the PC signed in. While you work, the app
+refreshes access halfway through the token’s lifetime or five minutes
+before expiry, whichever comes later.
+If the server asks for fresh verification, choose **Verify again** in
+Assistant and refresh before reviewing the action. Network interruption or
+a locked key keeps the protected registration intact.
+
+Choose **Sign out and forget this device** to delete the PC key and saved
+drafts. Offline removal is queued for the next online launch or activation.
+For immediate remote removal, use Assistant on another connected device.
+Signing out of the authorizing Assistant session also revokes linked access.
+Use **Stop** separately if you want a running task to end. Local Agent
+enrollment and browser sharing are managed separately.
 
 ### Open an existing session
 
@@ -388,6 +419,34 @@ Script execution, network resources, external navigation, forms, permissions and
 disabled. HTML can include inline styles and up to four relative CSS files totaling 256 KiB from
 the same checkout. A relative file link requests a new authorized file read. Interactive applications
 need a separate approved browser session. If WebView2 is unavailable, choose **View source**.
+
+## Recover a failed task
+
+Open the task to see whether setup, execution or verification failed.
+When a diff was saved, choose **View changes** to inspect it. A check
+that ran and failed has a result. Incomplete verification has no verdict.
+If the outcome is unknown, check the host before doing anything else.
+A repository without a configured check cannot report a passing result.
+
+- **Retry check** asks for confirmation and runs only the configured check
+  on the saved revision. A command can have side effects. Reconnect the
+  agent or refresh if the checkout, permission or result has changed.
+  An ordinary failing result in review still uses **Rerun checks**.
+- **Continue** focuses the follow-up field. Write new instructions or
+  leave without sending. If there is no checkout to resume, reconnect
+  the host or start a new task.
+- **Acknowledge failure** clears this alert on your devices after refresh.
+  The task stays in Recent or its project with its history intact. Use
+  **Undo acknowledgment** on the failure or in the session menu to bring
+  it back. A new failure can alert you again, even on identical files.
+- **Archive** removes an inactive task from current counts. Choose
+  **Archived** to find and restore it. A newer version returns to the main
+  list. Archiving and acknowledging are independent.
+
+Search, project and pinned filters apply to the counts. A running task with
+a question appears in both **Active** and **Needs you**. A review with a
+failed check can appear in **Ready for review** and **Needs you**.
+On older servers the new recovery controls are unavailable.
 
 ## Check status
 
