@@ -45,13 +45,13 @@ public sealed partial class Workbench
         FailureArchive.Visibility = Archive.Visibility;
         FailureArchive.Content = navigator.IsArchived(session) ? "Restore task" : "Archive task";
         FailureChanges.Visibility = Show(session.Review?.Files?.Length > 0);
-        FailureContinue.Visibility = Show(access?.CanCreate == true && session.CanContinue);
+        FailureContinue.Visibility = Show(access is { CanCreate: true } && session.CanContinue);
         RetryVerification.Visibility = Show(access.CanRetryCheck(session));
         var advice = "";
         if (acknowledge)
             advice = session.Acknowledged(navigator.Find(session.Id)) ? "Alert cleared. The failure stays in history."
                 : "Clear this alert and keep the task in Recent. The failure stays in history.";
-        if (session.ContinuationAllowed == false) advice += " Reconnect the host or start a new task with a new checkout.";
+        if (session is { ContinuationAllowed: false }) advice += " Reconnect the host or start a new task with a new checkout.";
         if (session.Failure?.Outcome == "incomplete" && !access.CanRetryCheck(session))
             advice += " Retry requires a configured check, write access and a verified revision.";
         FailureAdvice.Text = advice.Trim();
@@ -67,7 +67,7 @@ public sealed partial class Workbench
 
     private void ContinueFailure(object sender, RoutedEventArgs args)
     {
-        if (access?.CanCreate != true || detail?.CanContinue != true || !Prompt.IsEnabled) return;
+        if (access is not { CanCreate: true } || detail is not { CanContinue: true } || !Prompt.IsEnabled) return;
         Prompt.Focus(FocusState.Programmatic);
         Prompt.StartBringIntoView();
     }
@@ -125,6 +125,17 @@ public sealed partial class Workbench
         }, submitting: true);
     }
 
+    private Guid CheckRequestId(CodeSession task, CodeFailure failure, string revision)
+    {
+        if (pendingCheck is { } previous && previous.Task == task.Id &&
+            previous.Version == task.Version && previous.Failure == failure.Id && previous.Revision == revision)
+            return previous.Key;
+
+        var key = Guid.NewGuid();
+        pendingCheck = (task.Id, task.Version, failure.Id, revision, key);
+        return key;
+    }
+
     private async Task RetryVerificationAsync(CodeSession task)
     {
         if (connection is not { } peer || access is not { } current || !current.CanRetryCheck(task) ||
@@ -132,10 +143,8 @@ public sealed partial class Workbench
         if (CanVerifyWorktree) await VerifyLocalAsync();
         if (closed || connection != peer || detail != task || stale || agentOffline) return;
 
-        var failure = task.Failure!;
-        var key = pendingCheck is { } previous && previous.Task == task.Id && previous.Version == task.Version &&
-            previous.Failure == failure.Id && previous.Revision == failure.Revision ? previous.Key : Guid.NewGuid();
-        pendingCheck = (task.Id, task.Version, failure.Id, failure.Revision!, key);
+        if (task.Failure is not { Revision: { } revision } failure) return;
+        var key = CheckRequestId(task, failure, revision);
         try
         {
             var result = await peer.Sessions.RetryCheckAsync(key, current, task);

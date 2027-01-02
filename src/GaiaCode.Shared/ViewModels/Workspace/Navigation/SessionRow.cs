@@ -51,7 +51,7 @@ public sealed record SessionRow(CodeSession Session, bool Pinned, string? Projec
         _ when HasQueue => "\uE823",
         "running" => "\uE768",
         "queued" => "\uE823",
-        "blocked" or "failed" => "\uE7BA",
+        _ when SessionStatus.FailedReview(Session) || Session.State is "blocked" or "failed" => "\uE7BA",
         "review" => "\uE73E",
         _ => "\uE8D7"
     };

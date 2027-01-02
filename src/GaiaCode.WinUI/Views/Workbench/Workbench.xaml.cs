@@ -302,6 +302,11 @@ public sealed partial class Workbench : Window
     private async Task ConnectAsync(Uri endpoint, string code)
     {
         var candidate = await CodeConnection.PairAsync(endpoint, code);
+        if (closed)
+        {
+            await RevokeAsync(candidate);
+            return;
+        }
         if (StaySignedIn.IsChecked.GetValueOrDefault() && await EnrollAsync(endpoint, candidate)) return;
         await EnterWorkspaceAsync(endpoint, candidate);
     }
@@ -980,7 +985,7 @@ public sealed partial class Workbench : Window
         RenderWorkspaceTabs(live, interactive);
         Discussion.Visibility = Show(conversation.Discussion.Length > 0);
         InspectRetained.Visibility = Show(access?.Allows(live, "snapshot") is true);
-        Recover.Visibility = Show(access?.Allows(live, "recover") is true);
+        Recover.Visibility = Show(access?.Allows(live, "recover") ?? false);
         UpdateRevisionActions(live);
         UpdateReviewChecks();
         RenderComposer(live, create);
@@ -1014,7 +1019,7 @@ public sealed partial class Workbench : Window
         SessionsTitle.Visibility = Show(!create);
         RoutinesButton.Visibility = Show(access?.CanRunRoutines is true);
         LinkedButton.Visibility = Show(access is { Available: true, Projects: true, CanReview: true });
-        HostedChecks.Visibility = Show(access?.CanInspectCi(live) is true);
+        HostedChecks.Visibility = Show(access?.CanInspectCi(live) ?? false);
         RebaseBranch.Visibility = Show(access?.CanRebase(live) is true);
         RenderRepositoryPicker(create, live);
         Grid.SetRow(ComposerViewport, live == null ? 1 : 2);

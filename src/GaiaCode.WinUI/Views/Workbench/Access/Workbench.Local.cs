@@ -10,7 +10,7 @@ namespace GaiaCode.Views;
 public sealed partial class Workbench
 {
     private bool HasLocalWorktree => Interactive && detail?.TargetId is { } id &&
-        access?.Targets?.Any(item => item.Local && item.Id == id) is true;
+        access?.Targets is { } targets && targets.Any(item => item.Local && item.Id == id);
 
     private bool CanVerifyWorktree => HasLocalWorktree && access is { WorktreeStatus: true } &&
         (detail is { State: "review", Review: not null, Version: > 0 } || access.CanRetryCheck(detail));

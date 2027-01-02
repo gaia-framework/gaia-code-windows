@@ -74,7 +74,7 @@ public sealed partial class Workbench
 
     private async void Submit(object sender, RoutedEventArgs args)
     {
-        if (access?.CanCreate is not true || connection is not { } peer || !CanSubmitDraft()) return;
+        if (access is not { CanCreate: true } || connection is not { } peer || !CanSubmitDraft()) return;
         if (!CanSendToSelection) return;
         var target = ChoosingRepository ? Target.SelectedItem as CodeTarget : null;
         string? branchName = null;

@@ -35,7 +35,7 @@ public sealed partial class Workbench
                 return (new { enabled = true, idleDays = 90, allowUntilRemoved = true }, Success);
             if (route == "enroll" && authorized && body.GetProperty("platform").GetString() == "windows")
             {
-                publicPoint = DecodePoint(body.GetProperty("publicKey").GetString()!);
+                publicPoint = DecodePoint(body.GetProperty("publicKey").GetString() ?? throw new InvalidDataException());
                 return (new { id, verificationCode = "012345", expiresAt = DateTimeOffset.UtcNow.AddMinutes(5) }, Success);
             }
             if (authorized || body.GetProperty("id").GetString() != id || publicPoint is not { Length: 65 } || publicPoint[0] != 4)
@@ -48,14 +48,19 @@ public sealed partial class Workbench
                 return (new { challenge }, Success);
             }
 
+            return VerifyProof(route, id, publicPoint, body);
+        }
+
+        private (object Body, string Status) VerifyProof(string route, string id, byte[] point, JsonElement body)
+        {
             var expected = route == "forget" ? $"GAIA-Code-forget-v1.{id}.offline" : challenge;
             using var verify = ECDsa.Create(new ECParameters
             {
                 Curve = ECCurve.NamedCurves.nistP256,
-                Q = new ECPoint { X = publicPoint[1..33], Y = publicPoint[33..] }
+                Q = new ECPoint { X = point[1..33], Y = point[33..] }
             });
             if (expected == null || body.GetProperty("challenge").GetString() != expected ||
-                !verify.VerifyData(Encoding.UTF8.GetBytes(expected), DecodePoint(body.GetProperty("signature").GetString()!),
+                !verify.VerifyData(Encoding.UTF8.GetBytes(expected), DecodePoint(body.GetProperty("signature").GetString() ?? throw new InvalidDataException()),
                     HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
                 return (new { }, "401 Unauthorized");
 
@@ -69,6 +74,24 @@ public sealed partial class Workbench
             Proofs++;
             return (new { token = FixtureToken, expiresAt = DateTimeOffset.UtcNow.AddMinutes(1), renewable = false }, Success);
         }
+    }
+
+    private static async Task VerifyChallengePurposeAsync(ToolsFixture fixture, Uri endpoint,
+        DeviceRegistration entry, WindowsDeviceKey key)
+    {
+        fixture.WrongPurpose = true;
+        int signatures = 0;
+        try
+        {
+            using var invalid = await CodeConnection.ResumeAsync(endpoint, entry.Id, data =>
+            {
+                signatures++;
+                return key.Sign(data);
+            });
+            throw new InvalidDataException("Wrong purpose accepted.");
+        }
+        catch (JsonException) { Ensure(signatures == 0); }
+        fixture.WrongPurpose = false;
     }
 
     internal static async Task VerifyTrustedDeviceAsync()
@@ -88,7 +111,7 @@ public sealed partial class Workbench
             first.Endpoint.Text = endpoint.AbsoluteUri;
             first.ReadDevicePolicy(first, new RoutedEventArgs());
             for (int count = 0; count < 50 && first.TrustChoice.Visibility != Visibility.Visible; count++) await Task.Delay(50);
-            Ensure(first.TrustChoice.Visibility == Visibility.Visible && first.StaySignedIn.IsChecked == false);
+            Ensure(first.TrustChoice.Visibility == Visibility.Visible && first.StaySignedIn.IsChecked is { } value && !value);
             first.StaySignedIn.IsChecked = true;
             await first.ConnectAsync(endpoint, FixtureToken);
             Ensure(first.connection == null && first.MatchingCode.Text == "012345");
@@ -97,21 +120,9 @@ public sealed partial class Workbench
             await first.RestoreRegistrationAsync();
             Ensure(first.connection == null && fixture.Proofs == 0);
             fixture.Approved = true;
-            fixture.WrongPurpose = true;
-            int signatures = 0;
-            try
-            {
-                using var invalid = await CodeConnection.ResumeAsync(endpoint, entry.Id, data =>
-                {
-                    signatures++;
-                    return key.Sign(data);
-                });
-                throw new InvalidDataException("Wrong purpose accepted.");
-            }
-            catch (JsonException) { Ensure(signatures == 0); }
-            fixture.WrongPurpose = false;
+            await VerifyChallengePurposeAsync(fixture, endpoint, entry, key);
             await first.RestoreRegistrationAsync();
-            Ensure(first.connection?.IsTrusted == true && first.detail?.Id == "demo" && fixture.Proofs == 1);
+            Ensure(first.connection is { IsTrusted: true } && first.detail?.Id == "demo" && fixture.Proofs == 1);
             first.Prompt.Text = "Synthetic unsent message";
             Ensure(await first.RememberWorkspaceAsync());
             first.closing = true;
@@ -156,7 +167,10 @@ public sealed partial class Workbench
                 key.PublicPoint();
                 throw new InvalidDataException("Signing key survived removal.");
             }
-            catch (CryptographicException) { }
+            catch (CryptographicException)
+            {
+                // A removed key can no longer export its public point.
+            }
             fixture.Offline = false;
             await second.DeliverRemovalsAsync();
             Ensure(fixture.Removals == 1 && fixture.Logouts == 0);

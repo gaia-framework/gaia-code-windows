@@ -47,7 +47,7 @@ public sealed partial class Workbench
     private void RefreshProjects()
     {
         ProjectsBar.Visibility = Show(navigator.Projects != null);
-        Archived.Visibility = Show(access?.Archive is true && navigator.Projects != null);
+        Archived.Visibility = Show(access is { Archive: true } && navigator.Projects != null);
         if (Archived.Visibility != Visibility.Visible) Archived.IsChecked = false;
         var selected = CurrentProject?.Id;
         SessionFilter.ItemsSource ??= navigator.Filters;
@@ -79,15 +79,15 @@ public sealed partial class Workbench
 
     private void RefreshPinButtons()
     {
-        var hasMenu = detail != null && (navigator.Projects != null || access?.RenameSessions is true);
+        var hasMenu = detail != null && (navigator.Projects != null || access is { RenameSessions: true });
         SessionActions.IsTabStop = SessionActions.IsHitTestVisible = hasMenu;
         SessionChevron.Visibility = Show(hasMenu);
         AutomationProperties.SetName(SessionActions, hasMenu ? $"{ThreadTitle.Text}, session options" : ThreadTitle.Text);
         ShowSessionShortcuts(SessionHeader.ActualWidth);
-        Archive.Visibility = Show(access?.Archive is true && navigator.Projects != null && detail is { InProgress: false });
+        Archive.Visibility = Show(access is { Archive: true } && navigator.Projects != null && detail is { InProgress: false });
         Archive.Content = detail != null && navigator.IsArchived(detail) ? "Restore" : "Archive";
         RenderRecovery(detail);
-        var pinned = navigator.Find(detail?.Id)?.Pinned is true;
+        var pinned = navigator.Find(detail?.Id) is { Pinned: true };
         PinGlyph.Glyph = pinned ? "\uE77A" : "\uE718";
         AutomationProperties.SetName(Pin, pinned ? "Unpin session" : "Pin session");
         ToolTipService.SetToolTip(Pin, pinned ? "Unpin session" : "Pin session");
@@ -115,7 +115,7 @@ public sealed partial class Workbench
 
     private async Task ArchiveCurrentAsync()
     {
-        if (detail is not { InProgress: false } snapshot || access?.Archive is not true || dirty || requiresRefresh) return;
+        if (detail is not { InProgress: false } snapshot || access is not { Archive: true } || dirty || requiresRefresh) return;
         var desired = !navigator.IsArchived(snapshot);
         await UpdateProjectsAsync((api, version) => SetArchivedAsync(api, version, snapshot, desired),
             archive: true);
@@ -212,7 +212,7 @@ public sealed partial class Workbench
 
     private void SessionMenu(UIElement sender, ContextRequestedEventArgs args)
     {
-        if (sender is FrameworkElement { DataContext: SessionRow row } anchor)
+        if (!closed && sender is FrameworkElement { DataContext: SessionRow row } anchor)
             ShowMenu(BuildSessionMenu(row.Session), anchor, args);
     }
 
@@ -235,10 +235,10 @@ public sealed partial class Workbench
 
         if (navigator.Projects != null)
         {
-            var pinned = navigator.Find(session.Id)?.Pinned is true;
+            var pinned = navigator.Find(session.Id) is { Pinned: true };
             AddAction(menu, pinned ? "Unpin session" : "Pin session", () => SetSessionPinAsync(session.Id, !pinned));
         }
-        if (access?.RenameSessions is true)
+        if (access is { RenameSessions: true })
             AddAction(menu, "Rename session", () => RenameSessionAsync(session));
         if (navigator.Projects != null)
             AddAction(menu, "Move to project", () => MoveSessionAsync(session.Id));
@@ -358,7 +358,7 @@ public sealed partial class Workbench
         => GuardedAsync(async () =>
         {
             var allowed = archive ? access?.Archive : access?.Projects;
-            if (navigator.Projects is not { } projects || connection is not { } peer || allowed is not true) return;
+            if (navigator.Projects is not { } projects || connection is not { } peer || !allowed.GetValueOrDefault()) return;
             var result = await change(peer, projects.Version);
             if (result == null || closed || connection != peer || navigator.Projects != projects) return;
             navigator.Load(result);

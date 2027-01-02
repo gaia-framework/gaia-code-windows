@@ -55,7 +55,7 @@ public sealed partial class Workbench
 
         var archived = Archived.IsChecked.GetValueOrDefault();
         if (archived) ActiveOnly.IsChecked = AttentionOnly.IsChecked = ReadyOnly.IsChecked = false;
-        var results = navigator.Results(sessions, Search.Text, CurrentProject?.Id, access?.Archive == true);
+        var results = navigator.Results(sessions, Search.Text, CurrentProject?.Id, access is { Archive: true });
         UpdateSessionFilter(ActiveOnly, "Active", results.Active.Length);
         UpdateSessionFilter(AttentionOnly, "Needs you", results.Attention.Length);
         ClearAttention.Visibility = Show(AttentionOnly.IsChecked.GetValueOrDefault() && results.Attention.Length == 0);
@@ -92,7 +92,7 @@ public sealed partial class Workbench
         SessionHeading.Text = count switch
         {
             0 when searching => "No matches",
-            0 when ReadyOnly.IsChecked == true => "No sessions ready for review",
+            0 when ReadyOnly.IsChecked.GetValueOrDefault() => "No sessions ready for review",
             0 when active => "No active sessions",
             0 when attention => "No sessions need you",
             0 when archived => "No archived sessions",
@@ -101,7 +101,7 @@ public sealed partial class Workbench
             0 => "No sessions yet",
             _ when searching => $"Search results · {count}",
             _ when archived => $"Archived · {count}",
-            _ when active || attention || ReadyOnly.IsChecked == true => $"Filtered · {count}",
+            _ when active || attention || ReadyOnly.IsChecked.GetValueOrDefault() => $"Filtered · {count}",
             _ when CurrentProject?.Id == "" => $"Pinned · {count}",
             _ => $"Recent · {count}"
         };

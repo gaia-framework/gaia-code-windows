@@ -130,14 +130,27 @@ public sealed partial class Workbench
             return JsonDocument.Parse(content.Length > 0 ? content.ToString() : "{}");
         }
 
+        private (object Body, string Status)? TryDeviceResponse(string route, bool authenticated, JsonElement payload)
+        {
+            if (route.StartsWith("/api/v1/code/devices/", StringComparison.Ordinal))
+                return DeviceResponse(route.Split('/')[^1], authenticated, payload);
+            if (route.EndsWith("/logout", StringComparison.Ordinal)) Logouts++;
+            return null;
+        }
+
+        private void VerifyToolsRequest(string method, string route, bool authenticated)
+        {
+            if (!WithTools) return;
+            if (route.EndsWith("/renew", StringComparison.Ordinal)) Ensure(method == "POST" && authenticated);
+            if (route.Contains("/activity/", StringComparison.Ordinal)) Ensure(method == "GET" && authenticated);
+        }
+
         private async Task<(object Body, string Status)> RespondAsync(string method, string route, bool authenticated,
             JsonElement payload, CancellationToken token)
         {
-            if (DeviceMode && route.StartsWith("/api/v1/code/devices/", StringComparison.Ordinal))
-                return DeviceResponse(route.Split('/')[^1], authenticated, payload);
-            if (DeviceMode && route.EndsWith("/logout", StringComparison.Ordinal)) Logouts++;
-            if (WithTools && route.EndsWith("/renew", StringComparison.Ordinal)) Ensure(method == "POST" && authenticated);
-            if (WithTools && route.Contains("/activity/", StringComparison.Ordinal)) Ensure(method == "GET" && authenticated);
+            if (DeviceMode && TryDeviceResponse(route, authenticated, payload) is { } device)
+                return device;
+            VerifyToolsRequest(method, route, authenticated);
             if (WithMedia && route.Contains("/attachments", StringComparison.Ordinal))
             {
                 Ensure(authenticated);

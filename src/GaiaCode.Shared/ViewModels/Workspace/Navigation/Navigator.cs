@@ -30,7 +30,7 @@ public sealed class Navigator
     public CodeAssignment? Find(string? sessionId)
         => sessionId == null ? null : assignments.GetValueOrDefault(sessionId);
 
-    public bool IsArchived(CodeSession item) => item.Archived(Find(item.Id));
+    public bool IsArchived(CodeSession item) => item.Archived(assignments.GetValueOrDefault(item.Id));
 
     public SessionResults Results(IEnumerable<CodeSession> sessions, string search, string? projectId, bool archive)
     {
@@ -107,7 +107,7 @@ public sealed class Navigator
         => Matches(sessions, search.Trim(), projectId, archived)
             .OrderByDescending(row => row.Session.UpdatedAt);
 
-    private IEnumerable<SessionRow> Matches(IEnumerable<CodeSession> sessions, string search, string? projectId, bool? archived)
+    private static IEnumerable<CodeSession> Latest(IEnumerable<CodeSession> sessions)
     {
         var newest = new Dictionary<string, CodeSession>(StringComparer.Ordinal);
         foreach (var session in sessions)
@@ -116,7 +116,12 @@ public sealed class Navigator
                 newest[session.Id] = session;
         }
 
-        foreach (var item in newest.Values)
+        return newest.Values;
+    }
+
+    private IEnumerable<SessionRow> Matches(IEnumerable<CodeSession> sessions, string search, string? projectId, bool? archived)
+    {
+        foreach (var item in Latest(sessions))
         {
             var relation = Find(item.Id);
             if (archived.HasValue && item.Archived(relation) != archived.Value) continue;

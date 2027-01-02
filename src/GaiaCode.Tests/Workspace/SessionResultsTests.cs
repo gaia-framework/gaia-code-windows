@@ -66,7 +66,10 @@ public sealed class SessionResultsTests
         var failed = Ready with { AttentionReason = "failure", Failure = new("a", "verification", "failed", false, "rev") };
         var acknowledged = navigator.Results([failed], "", null, true);
         Assert.Empty(acknowledged.Attention);
-        Assert.True(Assert.Single(acknowledged.Review).Acknowledged);
+        var row = Assert.Single(acknowledged.Review);
+        Assert.True(row.Acknowledged);
+        Assert.Contains("Checks failed", row.SidebarLabel);
+        Assert.Equal("\uE7BA", row.ActivityIcon);
         Assert.Equal("failure", Assert.Single(acknowledged.Current).Session.Attention());
 
         CodeSession[] otherAlerts =

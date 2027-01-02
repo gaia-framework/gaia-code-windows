@@ -70,7 +70,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gaia-framework/gaia-windows
-          ref: b79c02ac5049277ff465368b9ae3232ef921f3f1
+          ref: 92eb33fb1eb86b8c75c80906bd15db80ae8ba49d
           path: sdk
           persist-credentials: false
       - name: Build and test unsigned Code

@@ -105,13 +105,14 @@ public sealed partial class Workbench
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
             var capabilities = await candidate.Sessions.RefreshCapabilitiesAsync(timeout.Token);
-            if (capabilities?.CanReview != true || EditorScope.Create(endpoint.AbsoluteUri, capabilities.DraftScope) == null)
+            if (capabilities is not { CanReview: true, DraftScope: { } scope } ||
+                EditorScope.Create(endpoint.AbsoluteUri, scope) == null)
                 throw new InvalidDataException();
             deviceKey = await Task.Run(WindowsDeviceKey.Create);
             var enrollment = await candidate.EnrollDeviceAsync(deviceKey.PublicPoint(), pcName, timeout.Token);
             var removal = CodeConnection.PrepareRemoval(enrollment.Id, deviceKey.Sign);
             var pending = new DeviceRegistration(endpoint, deviceKey.Handle, deviceKey.Hardware, enrollment.Id,
-                capabilities.DraftScope!, removal.Signature, enrollment.VerificationCode, enrollment.ExpiresAt);
+                scope, removal.Signature, enrollment.VerificationCode, enrollment.ExpiresAt);
             await devices.SaveAsync(pending);
             registration = pending;
             pendingPair = candidate;
@@ -171,13 +172,13 @@ public sealed partial class Workbench
     private async Task MatchRegistrationAsync(Uri endpoint, string? draftScope)
     {
         if (registration is not { } device) return;
-        if (device.Endpoint != endpoint || EditorScope.Create(endpoint.AbsoluteUri, draftScope) == null)
+        if (device.Endpoint != endpoint || draftScope == null || EditorScope.Create(endpoint.AbsoluteUri, draftScope) == null)
             throw new InvalidDataException();
         if (device.VerificationCode == null && device.Matches(endpoint, draftScope)) return;
 
         // A change of available repositories can change the server's draft scope.
         // Only restore state that was saved for the exact approved scope.
-        var next = device with { Scope = draftScope!, VerificationCode = null, Bookmark = null };
+        var next = device with { Scope = draftScope, VerificationCode = null, Bookmark = null };
         if (!await devices.UpdateAsync(next)) throw new InvalidDataException();
         registration = next;
     }
@@ -217,30 +218,35 @@ public sealed partial class Workbench
         }
         catch (Exception error) when (AccessFailure(error))
         {
-            if (closed) return;
-            if (connection != null)
-            {
-                Warn("Connected. Refresh the workspace to check the latest task state.");
-                return;
-            }
-            if (generation != restoreGeneration) return;
-            ShowRegistration();
-            if (error is HttpRequestException { StatusCode: HttpStatusCode.Conflict })
-                Warn("Approval is still pending. Check the matching code in Assistant.");
-            else if (!proved && error is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized })
-            {
-                await ForgetRegistrationAsync(false);
-                Warn("This device is no longer approved. Pair again to reconnect.");
-            }
-            else if (error is HttpRequestException { StatusCode: HttpStatusCode.Forbidden } or
-                GaiaApiException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.NotFound })
-                Warn("Device access is unavailable. Check the account and server policy in Assistant.");
-            else
-            {
-                Warn(StorageFailure(error) ? "Unlock Windows to reconnect. The saved key and drafts are unchanged."
-                    : "Offline. GAIA Code will retry when this window is active.");
-                _ = RetryRestoreAsync(generation);
-            }
+            await ReportRestoreFailureAsync(error, generation, proved);
+        }
+    }
+
+    private async Task ReportRestoreFailureAsync(Exception error, int generation, bool proved)
+    {
+        if (closed) return;
+        if (connection != null)
+        {
+            Warn("Connected. Refresh the workspace to check the latest task state.");
+            return;
+        }
+        if (generation != restoreGeneration) return;
+        ShowRegistration();
+        if (error is HttpRequestException { StatusCode: HttpStatusCode.Conflict })
+            Warn("Approval is still pending. Check the matching code in Assistant.");
+        else if (!proved && error is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized })
+        {
+            await ForgetRegistrationAsync(false);
+            Warn("This device is no longer approved. Pair again to reconnect.");
+        }
+        else if (error is HttpRequestException { StatusCode: HttpStatusCode.Forbidden } or
+            GaiaApiException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.NotFound })
+            Warn("Device access is unavailable. Check the account and server policy in Assistant.");
+        else
+        {
+            Warn(StorageFailure(error) ? "Unlock Windows to reconnect. The saved key and drafts are unchanged."
+                : "Offline. GAIA Code will retry when this window is active.");
+            _ = RetryRestoreAsync(generation);
         }
     }
 
@@ -299,7 +305,8 @@ public sealed partial class Workbench
             if (bookmark == device.Bookmark) return true;
             var next = device with { Bookmark = bookmark };
             if (!await devices.UpdateAsync(next)) return false;
-            if (registration?.Id == device.Id && registration.Scope == next.Scope) registration = next;
+            if (registration is { } current && current.Id == device.Id && current.Scope == next.Scope)
+                registration = next;
             return true;
         }
         catch (Exception error) when (StorageFailure(error))
@@ -318,16 +325,8 @@ public sealed partial class Workbench
             await OpenAsync(saved.TaskId);
             if (detail?.Id != saved.TaskId || detail.TargetId != saved.Target) return false;
         }
-        else
-        {
-            if (access?.CanCreate != true) return false;
-            if (saved.Target != null)
-            {
-                var target = access.Targets?.FirstOrDefault(t => t.Id == saved.Target);
-                if (target == null) return false;
-                Target.SelectedItem = target;
-            }
-        }
+        else if (!RestoreNewTaskTarget(saved)) return false;
+
         Prompt.Text = saved.Prompt;
         if (saved.TaskId != null && saved.File != null && Interactive)
         {
@@ -336,6 +335,16 @@ public sealed partial class Workbench
             await LoadFilesAsync();
             await RestoreFileAsync(saved.File);
         }
+        return true;
+    }
+
+    private bool RestoreNewTaskTarget(DeviceBookmark saved)
+    {
+        if (access is not { CanCreate: true }) return false;
+        if (saved.Target == null) return true;
+        var target = access.Targets?.FirstOrDefault(t => t.Id == saved.Target);
+        if (target == null) return false;
+        Target.SelectedItem = target;
         return true;
     }
 

@@ -77,7 +77,7 @@ public sealed partial class Workbench
             return;
         }
         var now = DateTimeOffset.UtcNow;
-        if (!pairing.TryBegin(now, peer.ExpiresAt, active, detail?.InProgress is true || callPanel?.Active is true)) return;
+        if (!pairing.TryBegin(now, peer.ExpiresAt, active, detail is { InProgress: true } || callPanel is { Active: true })) return;
         var request = RefreshTicketAsync(peer);
         renewing = (peer, request);
         try { await request; }
