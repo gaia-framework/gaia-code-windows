@@ -7,7 +7,7 @@ internal static class SessionStatus
     // Review is the server state that unlocks review actions after an agent finishes.
     internal static bool FailedReview(CodeSession session) => session.State == "review" &&
         (session.Attention() == "failure" || session.Failure?.Outcome == "failed" ||
-            session.Review?.Checks?.Any(check => check?.Status == "failed") == true);
+            session.Review?.Checks is { } checks && checks.Any(check => check?.Status == "failed"));
 
     internal static string Label(CodeSession session) => session.State switch
     {

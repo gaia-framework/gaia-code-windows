@@ -138,9 +138,9 @@ public sealed partial class Workbench
             return null;
         }
 
-        private void VerifyToolsRequest(string method, string route, bool authenticated)
+        private static void VerifyToolsRequest(bool withTools, string method, string route, bool authenticated)
         {
-            if (!WithTools) return;
+            if (!withTools) return;
             if (route.EndsWith("/renew", StringComparison.Ordinal)) Ensure(method == "POST" && authenticated);
             if (route.Contains("/activity/", StringComparison.Ordinal)) Ensure(method == "GET" && authenticated);
         }
@@ -150,7 +150,7 @@ public sealed partial class Workbench
         {
             if (DeviceMode && TryDeviceResponse(route, authenticated, payload) is { } device)
                 return device;
-            VerifyToolsRequest(method, route, authenticated);
+            VerifyToolsRequest(WithTools, method, route, authenticated);
             if (WithMedia && route.Contains("/attachments", StringComparison.Ordinal))
             {
                 Ensure(authenticated);
