@@ -37,6 +37,9 @@ blocker. Check-only retry binds a request ID to the current task, version,
 failure and revision. A lost response requires refresh. The client never
 replays a prompt or retries a side effect automatically. Existing review
 reruns, local freshness checks and publication gates remain separate.
+For a local retry with worktree status available, the client compares the
+checkout with the saved revision again before sending the request. The
+comparison grants no interactive editing, terminal or publication access.
 
 ## Feature boundaries
 

@@ -150,6 +150,8 @@ public sealed partial class Workbench
         {
             if (DeviceMode && TryDeviceResponse(route, authenticated, payload) is { } device)
                 return device;
+            if (LocalRetry != null && route.StartsWith(SessionsPath + "/local-retry/", StringComparison.Ordinal))
+                return LocalRetryResponse(method, route, authenticated, payload);
             VerifyToolsRequest(WithTools, method, route, authenticated);
             if (WithMedia && route.Contains("/attachments", StringComparison.Ordinal))
             {

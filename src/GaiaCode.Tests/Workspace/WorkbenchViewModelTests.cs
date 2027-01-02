@@ -14,6 +14,37 @@ public sealed class WorkbenchViewModelTests
         QueuedPrompt: "Continue", QueuedModel: "second");
 
     [Fact]
+    public void OnlyEligibleLocalRetriesCanVerifyWithoutInteractiveAccess()
+    {
+        var local = new CodeTarget("local", "Calendar", "develop", "Local Agent", Local: true);
+        var access = new CodeCapabilities(true, 1, true, true, [local], ["rerun"], WorktreeStatus: true)
+            { FailureRecovery = true };
+        var model = new WorkbenchViewModel();
+        var failed = Session with
+        {
+            TargetId = local.Id,
+            State = "failed",
+            Failure = new("attempt", "verification", "incomplete", true, "rev")
+        };
+        model.Accept(failed);
+        Assert.True(model.CanVerifyWorktree(access));
+        Assert.False(access.CanEdit(failed));
+        Assert.False(model.CanVerifyWorktree(access with { WorktreeStatus = false }));
+        Assert.False(model.CanVerifyWorktree(access with { Targets = [local with { Local = false }] }));
+        Assert.False(model.CanVerifyWorktree(access with { Targets = [local with { Id = "another" }] }));
+        Assert.False(model.CanVerifyWorktree(access with { FailureRecovery = false }));
+        Assert.False(model.CanVerifyWorktree(access with { Actions = [] }));
+        model.Accept(failed with { AccessMode = "read" });
+        Assert.False(model.CanVerifyWorktree(access));
+        model.Accept(failed with { Failure = failed.Failure! with { Outcome = "unknown" } });
+        Assert.False(model.CanVerifyWorktree(access));
+
+        model.Accept(Session with { TargetId = local.Id });
+        Assert.False(model.CanVerifyWorktree(access));
+        Assert.True(model.CanVerifyWorktree(access with { Interactive = true, Targets = [local with { Interactive = true }] }));
+    }
+
+    [Fact]
     public void AcceptPublishesOneConversationAndKeepsDetailsOutOfNavigation()
     {
         var model = new WorkbenchViewModel();

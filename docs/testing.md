@@ -18,6 +18,11 @@ single additional check on the original revision with no new edit or
 model call. A failing verdict in review must offer its normal review
 rerun instead.
 
+Set `GAIA_SMOKE_LOCAL_RETRY=1` for a standalone loopback test with the
+smoke build below. It checks a changed checkout, an offline Local Agent,
+and a fresh retry with no editing permission. After one confirmed check
+the recovery panel disappears and the unsent draft remains.
+
 ## Trusted-device smoke
 
 Use the matching Windows SDK source in `../gaia-windows`. This check uses

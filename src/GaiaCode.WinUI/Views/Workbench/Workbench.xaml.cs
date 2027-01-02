@@ -722,7 +722,7 @@ public sealed partial class Workbench : Window
         RefreshTargets(next);
         if (selected != null)
         {
-            await RefreshSelectedSessionAsync(connection, selected, next);
+            await RefreshSelectedSessionAsync(connection, selected);
         }
         else if (detail != null)
         {
@@ -750,7 +750,7 @@ public sealed partial class Workbench : Window
         else Target.SelectedItem = previous ?? (next.RepositoryOptional ? null : next.Targets?.FirstOrDefault());
     }
 
-    private async Task RefreshSelectedSessionAsync(CodeConnection peer, CodeSession selected, CodeCapabilities capabilities)
+    private async Task RefreshSelectedSessionAsync(CodeConnection peer, CodeSession selected)
     {
         var nextDetail = await peer.Sessions.GetAsync(selected.Id);
         if (closed || peer != connection || detail?.Id != selected.Id) return;
@@ -759,7 +759,7 @@ public sealed partial class Workbench : Window
         var path = opened?.Path;
         if (dirty || changed) ResetFiles();
         Accept(nextDetail);
-        if (HasLocalWorktree && capabilities.WorktreeStatus) await VerifyLocalAsync();
+        await VerifyLocalAsync();
         if (previousScope is not ("branch" or "range") && review.Scope != previousScope && Scope.Visibility == Visibility.Visible)
         {
             Scope.SelectedItem = ReviewViewModel.Scopes.First(item => item.Key == previousScope);
@@ -974,7 +974,8 @@ public sealed partial class Workbench : Window
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(RepositoryMenu, scope);
         ToolTipService.SetToolTip(RepositoryMenu, scope);
         BackToConversation.Visibility = Show(VisibleParent() != null);
-        WorktreeActions.Visibility = Worktree.Visibility = Show(HasLocalWorktree);
+        WorktreeActions.Visibility = Show(HasLocalWorktree || CanVerifyWorktree);
+        Worktree.Visibility = Show(HasLocalWorktree);
         UpdatePermissions();
         Observe(RenderEvidenceAsync(live), "Couldn’t display the browser captures.");
         ConversationBody.Visibility = Show(live != null);

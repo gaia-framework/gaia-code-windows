@@ -25,6 +25,17 @@ public sealed partial class WorkbenchViewModel : ObservableObject
     [ObservableProperty]
     public partial RelatedRepositories Related { get; private set; } = new(null);
 
+    public bool CanVerifyWorktree(CodeCapabilities? access)
+    {
+        if (access is not { WorktreeStatus: true } || Current?.TargetId is not { } id ||
+            access.Targets?.Any(target => target.Id == id && target.Local) != true)
+            return false;
+
+        // A failed check can be verified without granting interactive access to the checkout.
+        return access.CanRetryCheck(Current) ||
+            Current is { Review: not null, Version: > 0 } && access.CanEdit(Current);
+    }
+
     public void SetPrimaryWorktreeStale(bool stale)
     {
         if (Related.Visible && Related.Stale != stale)

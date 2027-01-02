@@ -140,8 +140,9 @@ public sealed partial class Workbench
     {
         if (connection is not { } peer || access is not { } current || !current.CanRetryCheck(task) ||
             detail != task || closed || requiresRefresh || dirty || stale) return;
-        if (CanVerifyWorktree) await VerifyLocalAsync();
-        if (closed || connection != peer || detail != task || stale || agentOffline) return;
+        await VerifyLocalAsync();
+        if (closed || connection != peer || !ReferenceEquals(access, current) || !ReferenceEquals(detail, task) ||
+            requiresRefresh || dirty || stale || agentOffline) return;
 
         if (task.Failure is not { Revision: { } revision } failure) return;
         var key = CheckRequestId(task, failure, revision);

@@ -272,6 +272,17 @@ public partial class App
             }
             finally { workspace.Close(); }
         }
+        else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_LOCAL_RETRY") == "1")
+        {
+            var workspace = new Workbench("local-retry");
+            try
+            {
+                await workspace.VerifyLocalRetryAsync();
+                await File.WriteAllTextAsync(path, "PASS WinUI local retry blocked on changed and offline worktrees, " +
+                    "fresh check ran once, failure panel cleared, draft preserved");
+            }
+            finally { workspace.Close(); }
+        }
         else if (Environment.GetEnvironmentVariable("GAIA_SMOKE_PUBLICATION") == "1")
         {
             var workspace = new Workbench("publication");
