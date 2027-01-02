@@ -10,7 +10,39 @@ Start with [desktop pairing](#pair-your-desktop), [browser sharing](shared-brows
 4. Review the changes and checks. Add a **Session note**, rerun checks or send a follow-up when available. Session notes stay in GAIA and never post a GitHub review. The **Commit** and **Push** buttons require separate confirmations and server permission. A push also requires a reviewed commit ID and a destination.
 5. Choose **Disconnect** to revoke the session. A failed revocation is reported. The app keeps the Code token in memory only. Never enter an Assistant token or a model credential.
 
-The server sets a time limit on each pairing. When renewal is available, the workbench checks on activation, while you are actively working in the foreground and before a message or answer is submitted. A temporary outage delays the next renewal attempt. A poll and a submission share the same pending renewal. The app never replays your message on reconnect. Closing the window ends local access. If access expires, pair again with the same account and server to restore an unsent message, including a new task draft on servers that provide an account scope.
+The server sets a time limit on each temporary pairing. When renewal is available, the workbench checks on activation, while you are actively working in the foreground and before a message or answer is submitted. A temporary outage delays the next renewal attempt. A poll and a submission share the same pending renewal. The app never replays your message on reconnect. Closing the window ends local access. If access expires, pair again with the same account and server to restore an unsent message, including a new task draft on servers that provide an account scope.
+
+### Stay signed in on a trusted PC
+
+In the [trusted-device development build](development.md#test-the-trusted-device-sdk),
+enter your API endpoint and move to the pairing code field. If your server
+supports this feature, **Stay signed in on this PC** appears unchecked.
+Check the PC name, server and inactivity limit before turning it on. Leave
+it off on a shared computer.
+
+Once you enter the one-time code, compare the six digits with **Assistant →
+Code → Paired devices**. Approve only your own request for this account.
+Some servers also allow you to opt into **Keep signed in until removed**.
+Choose **I’ve approved this PC** in GAIA Code. A failed enrollment can use
+temporary access instead. Cancelling a pending request requires a fresh
+one-time code.
+
+Closing the window or quitting from the tray preserves approval. On return,
+the app proves possession of a Windows key, reloads current access and opens
+the last authorized task. It restores the saved message without sending it.
+A running task alone never keeps the PC signed in. While you work, the app
+refreshes access halfway through the token’s lifetime or five minutes
+before expiry, whichever comes later.
+If the server asks for fresh verification, choose **Verify again** in
+Assistant and refresh before reviewing the action. Network interruption or
+a locked key keeps the protected registration intact.
+
+Choose **Sign out and forget this device** to delete the PC key and saved
+drafts. Offline removal is queued for the next online launch or activation.
+For immediate remote removal, use Assistant on another connected device.
+Signing out of the authorizing Assistant session also revokes linked access.
+Use **Stop** separately if you want a running task to end. Local Agent
+enrollment and browser sharing are managed separately.
 
 ### Open an existing session
 

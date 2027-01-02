@@ -11,6 +11,14 @@ public partial class App
         var path = Path.Combine(AppContext.BaseDirectory, "smoke.txt");
         try
         {
+#if GAIA_TRUSTED_DEVICES
+            if (Environment.GetEnvironmentVariable("GAIA_SMOKE_DEVICE") == "1")
+            {
+                await Workbench.VerifyTrustedDeviceAsync();
+                await File.WriteAllTextAsync(path, "PASS opt-in, pending, CNG proof, re-open, encrypted draft, refresh, offline removal");
+                return;
+            }
+#endif
             if (Environment.GetEnvironmentVariable("GAIA_SMOKE_IMPORTS") == "1")
             {
                 var workbench = new Workbench("imports");

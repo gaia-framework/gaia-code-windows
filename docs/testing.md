@@ -1,5 +1,30 @@
 # Native Windows tests
 
+## Trusted-device smoke
+
+Use the matching Windows SDK source in `../gaia-windows`. This check uses
+a temporary PC key, isolated protected storage and a loopback test server.
+It requires no Assistant credentials or live repository.
+
+```powershell
+dotnet build src/GaiaCode.WinUI/GaiaCode.WinUI.csproj -p:UseLocalGaiaSdk=true -p:GaiaSmoke=true --configfile src/NuGet.Config
+$build = Resolve-Path 'src/GaiaCode.WinUI/bin/Debug/net10.0-windows10.0.22621.0/win-x64'
+$env:GAIA_SMOKE_DEVICE = '1'
+try {
+    Start-Process -FilePath "$build/GaiaCode.exe" -WorkingDirectory "$build" -WindowStyle Hidden -Wait
+    Get-Content "$build/smoke.txt"
+} finally {
+    Remove-Item Env:GAIA_SMOKE_DEVICE
+}
+```
+
+Look for a fresh PASS result. The fixture verifies opt-in, pending approval,
+wrong-purpose challenge rejection, signing, a second workbench restoring an
+unsent draft and a one-minute token surviving repeated active polls. It
+also checks concurrent renewal and delayed delivery after offline sign-out.
+The two workbenches run in one process. Windows restart and physical unlock
+require separate checks.
+
 Set `$env:GAIA_SMOKE_IMPORTS = '1'` on a smoke build to run the offscreen GitHub import fixture. It starts with no targets, filters a simulated GitHub catalog, confirms import and refresh, checks that no target was chosen, then disconnects GitHub. It verifies removal cancellation and explicit removal. It uses a loopback peer and makes no GitHub requests. Clear the variable after the run.
 
 Use the [build guide](development.md) first. The standard helper runs xUnit. To test the native controls, use PowerShell 7 from the repository root and set `$app = 'src/GaiaCode.WinUI/GaiaCode.WinUI.csproj'`. Use one fixture per launch, clear previous environment overrides and keep live credentials out of screenshots.

@@ -26,6 +26,23 @@ Shared models and services should be usable without referencing view models. For
 
 When moving a XAML control, mirror its compiled XBF path in the [installer](../Installer/Package.wxs). Run [package verification](../eng/Test-PreviewPackage.ps1) against the release build to compare the extracted MSI with the published layout. Smoke builds recursively include [native checks](../Tests/GaiaCode.Smoke) only when `GaiaSmoke=true` and cannot be published.
 
+## Trusted device lifetime
+
+The local SDK build uses one WinUI activation owner. Later launches bring that
+window forward. If Windows cannot coordinate activation, a separate window
+offers temporary access only. The app stores one registration per Windows
+user and checks its exact endpoint, registration ID, server-provided draft
+scope and current task membership before restoring saved content.
+
+`WindowsDeviceKey` creates a non-exportable user key with the platform
+provider first, falling back to Windows software key storage. `DeviceStore`
+writes protected registration metadata and an independent revocation receipt
+using the local Windows user's data protection provider. A pending request
+requires a matching code in Assistant. A fresh challenge signs the exact
+server request before each new in-memory bearer. Closing disposes interactive
+resources. Explicit sign-out deletes the key and sends the removal receipt.
+Recovery reads snapshots and leaves pending workspace operations untouched.
+
 ## Conversation and workspace lifetime
 
 `ConversationWindow` keeps the active turn separate from up to three pages of

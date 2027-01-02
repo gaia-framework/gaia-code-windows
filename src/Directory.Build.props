@@ -2,6 +2,7 @@
   <Import Project="../eng/CodeVersion.props" />
   <PropertyGroup>
     <Nullable>enable</Nullable>
+    <DefineConstants Condition="'$(UseLocalGaiaSdk)' == 'true'">$(DefineConstants);GAIA_TRUSTED_DEVICES</DefineConstants>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>

@@ -71,6 +71,17 @@
         <ScrollViewer Grid.Row="2" x:Name="Entry" MaxWidth="504" HorizontalContentAlignment="Stretch"
                       HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="16" Padding="24,32">
+                <StackPanel x:Name="ReturnDevice" Spacing="12" Visibility="Collapsed">
+                    <TextBlock x:Name="ReturnHeading" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap"
+                               AutomationProperties.HeadingLevel="Level1"/>
+                    <TextBlock x:Name="ReturnMessage" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock x:Name="MatchingCode" FontSize="32" CharacterSpacing="120" HorizontalAlignment="Center"/>
+                    <Button x:Name="ReturnButton" Click="ResumeDevice" Content="Reconnect" HorizontalAlignment="Stretch"
+                            Style="{StaticResource AccentButtonStyle}"/>
+                    <Button x:Name="TemporaryButton" Click="UseTemporary" Content="Switch to a new temporary pairing" HorizontalAlignment="Stretch"/>
+                    <Button x:Name="ForgetDevice" Click="SignOut" Content="Sign out and forget this device" HorizontalAlignment="Stretch"/>
+                </StackPanel>
+                <StackPanel x:Name="PairForm" Spacing="16">
                 <StackPanel Spacing="8">
                     <TextBlock x:Name="PairHeader" Text="Connect a workspace" TextWrapping="Wrap"
                                Style="{StaticResource TitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level1"/>
@@ -84,15 +95,20 @@
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     </Grid>
                 </StackPanel>
-                <TextBox x:Name="Endpoint" KeyDown="PairKeyDown" Header="GAIA API endpoint" PlaceholderText="https://your-server/api/v1"
+                <TextBox x:Name="Endpoint" KeyDown="PairKeyDown" TextChanged="EndpointChanged" LostFocus="ReadDevicePolicy" Header="GAIA API endpoint" PlaceholderText="https://your-server/api/v1"
                          IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
                 <PasswordBox x:Name="Ticket" KeyDown="PairKeyDown" Header="Pairing code" PlaceholderText="One-time code" MaxLength="256"/>
+                <StackPanel x:Name="TrustChoice" Spacing="4" Visibility="Collapsed">
+                    <CheckBox x:Name="StaySignedIn" Content="Stay signed in on this PC" IsChecked="False"/>
+                    <TextBlock x:Name="TrustDetails" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"/>
+                </StackPanel>
                 <StackPanel Spacing="10">
                     <Button x:Name="ConnectButton" Click="Pair" Style="{StaticResource AccentButtonStyle}" Content="Connect"
                             HorizontalAlignment="Stretch" MinHeight="38"/>
                     <Button x:Name="Forget" Visibility="Collapsed" Content="Forget workspace" Click="SignOut" HorizontalAlignment="Stretch"/>
-                    <TextBlock Text="This window uses temporary access. Your task history stays on the server." TextWrapping="Wrap"
+                    <TextBlock Text="Temporary access ends when you quit or your pairing expires. Your task history stays on the server." TextWrapping="Wrap"
                                HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
                 </StackPanel>
                 <TextBlock Text="On this PC" Margin="0,10,0,-6" Style="{StaticResource BodyStrongTextBlockStyle}"/>
                 <Grid x:Name="LocalActions" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto"

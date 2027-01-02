@@ -249,6 +249,7 @@ public sealed partial class Workbench : Window
                 return;
             }
 
+            if (!await RememberWorkspaceAsync()) return;
             resume = null;
             if (connection != null)
                 await DisconnectAsync(preserveDrafts: true);
@@ -301,12 +302,19 @@ public sealed partial class Workbench : Window
     private async Task ConnectAsync(Uri endpoint, string code)
     {
         var candidate = await CodeConnection.PairAsync(endpoint, code);
+        if (StaySignedIn.IsChecked == true && await EnrollAsync(endpoint, candidate)) return;
+        await EnterWorkspaceAsync(endpoint, candidate);
+    }
+
+    private async Task EnterWorkspaceAsync(Uri endpoint, CodeConnection candidate)
+    {
         try
         {
-            var capabilities = await candidate.Sessions.DiscoverAsync();
+            var capabilities = await candidate.Sessions.RefreshCapabilitiesAsync();
             if (capabilities?.CanReview is not true)
                 throw new InvalidDataException("Code unavailable.");
 
+            await MatchRegistrationAsync(endpoint, capabilities.DraftScope);
             var list = await candidate.Sessions.ListAsync();
             if (capabilities.Projects) navigator.Load(await candidate.ProjectsAsync());
             access = capabilities;
@@ -316,7 +324,8 @@ public sealed partial class Workbench : Window
         }
         catch
         {
-            await RevokeAsync(candidate);
+            if (registration != null) candidate.Dispose();
+            else await RevokeAsync(candidate);
             throw;
         }
 
@@ -324,6 +333,7 @@ public sealed partial class Workbench : Window
         catalogLoad = DiscoverSpeechAsync(candidate);
         pairing.RecordInput(DateTimeOffset.UtcNow);
         pairing.Schedule(DateTimeOffset.UtcNow, candidate.ExpiresAt, candidate.Renewable);
+        SetDisconnectLabel();
         ServerName.Text = endpoint.Authority;
         ToolTipService.SetToolTip(WorkspaceTools, $"Connected to {endpoint.Authority} · Workspace tools");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(WorkspaceTools, $"Connected to {endpoint.Authority}. Workspace tools");
@@ -350,6 +360,7 @@ public sealed partial class Workbench : Window
             await OpenListedSessionAsync(requested, sessions);
             return;
         }
+        if (await RestoreBookmarkAsync()) return;
         if (Sessions.Items.OfType<SessionRow>().FirstOrDefault() is { } first)
             await OpenAsync(first.Session.Id);
     }
@@ -357,18 +368,20 @@ public sealed partial class Workbench : Window
     private async void SignOut(object sender, RoutedEventArgs args)
         => await GuardedAsync(async () =>
         {
-            if ((group?.HasLocalChanges is true || windowGroups.Count > 0 || await HasInactiveDraftsAsync()) &&
+            if (registration != null && !await ConfirmAsync("Sign out and forget this device?",
+                "This removes this PC’s key and saved drafts. Running tasks continue. Other devices stay signed in.", "Sign out")) return;
+            if (registration == null && (group?.HasLocalChanges is true || windowGroups.Count > 0 || await HasInactiveDraftsAsync()) &&
                 !await ConfirmAsync("Disconnect and remove saved drafts?",
                 "Disconnecting removes drafts on this PC for every task under this account and server. Save any edits you want to keep first.",
                 "Disconnect")) return;
             if (!await MayLeaveAsync()) return;
-            await DisconnectAsync();
+            await DisconnectAsync(preserveDrafts: false, signOut: true);
             resume = null;
         });
 
-    private Task DisconnectAsync() => DisconnectAsync(preserveDrafts: false);
+    private Task DisconnectAsync() => DisconnectAsync(preserveDrafts: registration != null);
 
-    private async Task DisconnectAsync(bool preserveDrafts)
+    private async Task DisconnectAsync(bool preserveDrafts, bool signOut = false)
     {
         await EndSpeechAsync();
         await EndDraftAccessAsync(preserveDrafts);
@@ -399,7 +412,13 @@ public sealed partial class Workbench : Window
         Entry.Visibility = Visibility.Visible;
         ResetWorkspace();
         Render();
-        if (previous != null && !await RevokeAsync(previous))
+        if (registration != null)
+        {
+            previous?.Dispose();
+            if (signOut) await ForgetRegistrationAsync();
+            else if (!closing) ShowRegistration();
+        }
+        else if (previous != null && !await RevokeAsync(previous))
             Warn("Disconnected on this device. Server revocation could not be confirmed.");
     }
 
@@ -450,6 +469,7 @@ public sealed partial class Workbench : Window
 
     private async Task HandleOperationFailureAsync(Exception error, bool submitting)
     {
+        if (ExplainVerification(error)) return;
         if (connection != null && error is (GaiaApiException { StatusCode: HttpStatusCode.Unauthorized }
             or HttpRequestException { StatusCode: HttpStatusCode.Unauthorized }))
         {
@@ -460,7 +480,8 @@ public sealed partial class Workbench : Window
         {
             resume = null;
             await DisconnectAsync();
-            Warn("Access is unavailable. Check your endpoint and pair with a fresh code.");
+            Warn(registration != null ? "Workspace access changed. Reconnect to see your available tasks." :
+                "Access is unavailable. Check your endpoint and pair with a fresh code.");
         }
         else if (connection == null)
             Warn("Couldn’t connect. Check the HTTPS or loopback API endpoint and enter a fresh pairing code.");
@@ -514,6 +535,7 @@ public sealed partial class Workbench : Window
         busy = value;
         Progress.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
         Endpoint.IsEnabled = !value && resume == null;
+        ReturnButton.IsEnabled = TemporaryButton.IsEnabled = ForgetDevice.IsEnabled = StaySignedIn.IsEnabled = !value;
         Renew.IsEnabled = Forget.IsEnabled = Ticket.IsEnabled = ConnectButton.IsEnabled = Refresh.IsEnabled = Disconnect.IsEnabled =
             Sessions.IsEnabled = Create.IsEnabled = !value;
         AddProject.IsEnabled = ManageProject.IsEnabled = QuickPinProject.IsEnabled = !value;

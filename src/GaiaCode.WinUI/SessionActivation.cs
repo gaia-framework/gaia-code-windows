@@ -13,6 +13,7 @@ public partial class App
     private async Task LaunchWorkspaceAsync(Workbench workbench)
     {
         var requested = RequestedSession;
+        bool ownerReady = false;
         try
         {
             if (await RedirectSessionAsync(workbench, "Gaia.Code.SessionLinks", requested))
@@ -21,6 +22,7 @@ public partial class App
                 Exit();
                 return;
             }
+            ownerReady = true;
         }
         catch (Exception error) when (error is System.Runtime.InteropServices.COMException or
             InvalidOperationException or UnauthorizedAccessException or ArgumentException or System.IO.IOException)
@@ -28,9 +30,11 @@ public partial class App
             // An instance can exit during redirection. Fall back to a separate, unpaired window.
         }
 
+        if (ownerReady) workbench.PrepareDeviceRestore();
         workbench.Activate();
         workbench.StartTray();
         if (requested != null) await workbench.ReceiveSessionAsync(requested);
+        if (ownerReady) await workbench.StartDeviceRestoreAsync();
     }
 
     private static async Task<bool> RedirectSessionAsync(Workbench workbench, string key, string? requested)
@@ -38,7 +42,9 @@ public partial class App
         var owner = AppInstance.FindOrRegisterForKey(key);
         if (!owner.IsCurrent)
         {
+#if !GAIA_TRUSTED_DEVICES
             if (requested == null) return false;
+#endif
             await owner.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs());
             return true;
         }
@@ -53,6 +59,7 @@ public partial class App
             if (activation.Data is ILaunchActivatedEventArgs launch &&
                 ParseSessionActivation(launch.Arguments) is { } id)
                 dispatcher.TryEnqueue(async () => await workbench.ReceiveSessionAsync(id));
+            else dispatcher.TryEnqueue(workbench.RevealWorkspace);
         }
     }
 

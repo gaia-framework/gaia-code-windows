@@ -151,20 +151,21 @@ public sealed partial class Workbench
             !await ConfirmAsync("Close without saving replies?", "Some question drafts are only available in this window.", "Close"))
             return false;
 
-        if (resume != null)
+        if (resume != null && (registration == null || resume.Fallback != null))
             return await ConfirmAsync("Close the workspace?", resume.Fallback == null
                 ? "Unsent messages will be lost. Encrypted file drafts stay on this PC."
                 : "Windows could not protect the pending file edits. Closing will lose them. Pair again to recover them.", "Close");
 
         if (!dirty || opened == null || CurrentDraft is not { } file)
-            return await MayLeaveAsync();
+            return await MayLeaveAsync(keepMessage: registration != null);
 
         var decision = await new ContentDialog
         {
             XamlRoot = Frame.XamlRoot,
             Title = "Keep your file changes?",
             Content = $"Keep an encrypted draft of {opened.Path} on this PC for up to seven days. " +
-                "Reopen this file after pairing to recover it. Other unsent messages will be discarded.",
+                (registration == null ? "Reopen this file after pairing to recover it. Other unsent messages will be discarded." :
+                    "Reopen this file to recover it. Your current message draft will also be saved."),
             PrimaryButtonText = "Keep draft",
             SecondaryButtonText = "Discard",
             CloseButtonText = "Cancel",
